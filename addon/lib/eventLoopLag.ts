@@ -1,11 +1,46 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { createHistogram, monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import consola from 'consola';
 import { envInt } from '../utils/envNumber';
 import { onStall } from './stallProfiler';
 
-type IntervalHistogram = ReturnType<typeof monitorEventLoopDelay>;
+type IntervalHistogram = Pick<ReturnType<typeof monitorEventLoopDelay>, 'enable' | 'disable' | 'reset' | 'mean' | 'max' | 'percentile'>;
+
+// Bun's monitorEventLoopDelay never records, so on Bun a timer records the
+// time between its own firings, which is what Node's monitor records natively.
+function driftMonitor(resolutionMs: number): IntervalHistogram {
+  const histogram = createHistogram();
+  let timer: NodeJS.Timeout | null = null;
+  let last = 0;
+  return {
+    enable() {
+      if (timer) return false;
+      last = performance.now();
+      timer = setInterval(() => {
+        const now = performance.now();
+        histogram.record(Math.max(1, Math.round((now - last) * 1e6)));
+        last = now;
+      }, resolutionMs);
+      timer.unref?.();
+      return true;
+    },
+    disable() {
+      if (!timer) return false;
+      clearInterval(timer);
+      timer = null;
+      return true;
+    },
+    reset: () => histogram.reset(),
+    get mean() { return histogram.mean; },
+    get max() { return histogram.max; },
+    percentile: (p: number) => histogram.percentile(p),
+  };
+}
+
+function delayMonitor(resolutionMs: number): IntervalHistogram {
+  return typeof process.versions.bun === 'string' ? driftMonitor(resolutionMs) : monitorEventLoopDelay({ resolution: resolutionMs });
+}
 
 const logger = consola.withTag('EventLoop');
 
@@ -48,10 +83,10 @@ function logStall(lateMs: number): void {
 
 export function startEventLoopMonitor(): void {
   if (histogram) return;
-  histogram = monitorEventLoopDelay({ resolution: 20 });
+  histogram = delayMonitor(20);
   histogram.enable();
   startedAt = Date.now();
-  window = monitorEventLoopDelay({ resolution: 20 });
+  window = delayMonitor(20);
   window.enable();
   timer = setInterval(() => {
     if (!histogram) return;

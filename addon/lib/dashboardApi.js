@@ -1212,7 +1212,7 @@ class DashboardAPI {
 
       // --- Check for manual Node.js heap limit ---
       // This is less of a container limit and more of a process limit, but still useful.
-      if (process.env.NODE_OPTIONS) {
+      if (process.env.NODE_OPTIONS && !process.versions.bun) {
         const match = process.env.NODE_OPTIONS.match(
           /--max-old-space-size=(\d+)/,
         );
@@ -1384,7 +1384,8 @@ class DashboardAPI {
       caches.configCache = { entries: configCache.cache.size, pendingLoads: configCache.pendingLoads.size };
     } catch {}
 
-    const heapLimit = v8.getHeapStatistics().heap_size_limit;
+    // JavaScriptCore has no fixed heap limit; Bun's heap_size_limit is not one it enforces.
+    const heapLimit = process.versions.bun ? 0 : v8.getHeapStatistics().heap_size_limit;
 
     return {
       process: {
