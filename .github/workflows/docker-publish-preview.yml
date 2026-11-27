@@ -60,11 +60,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Node.js
-        uses: actions/setup-node@v4
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
+          bun-version-file: .bun-version
 
+      # bun.lock does not record the package's own version, so only package.json changes.
       - name: Set preview version
         env:
           PREVIEW_TAG: ${{ needs.resolve.outputs.tag }}
@@ -72,18 +73,10 @@ jobs:
           DATE=$(date -u +'%Y%m%d')
           SHORT_SHA=$(git rev-parse --short=7 HEAD)
           export SEMVER="0.0.0-preview.${PREVIEW_TAG}.${DATE}.${SHORT_SHA}"
-          node -e "
-            const fs = require('fs');
-            const version = process.env.SEMVER;
-            const pkg = JSON.parse(fs.readFileSync('package.json'));
-            pkg.version = version;
-            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
-            if (fs.existsSync('package-lock.json')) {
-              const lock = JSON.parse(fs.readFileSync('package-lock.json'));
-              lock.version = version;
-              if (lock.packages && lock.packages['']) lock.packages[''].version = version;
-              fs.writeFileSync('package-lock.json', JSON.stringify(lock, null, 2) + '\n');
-            }
+          bun -e "
+            const pkg = await Bun.file('package.json').json();
+            pkg.version = process.env.SEMVER;
+            await Bun.write('package.json', JSON.stringify(pkg, null, 2) + '\n');
           "
 
       - name: Set up QEMU for multi-arch builds
