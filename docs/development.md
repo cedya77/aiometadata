@@ -5,7 +5,7 @@ This guide will help you set up your development environment and understand the 
 ## Prerequisites
 
 - Bun 1.4.5 (the version in `.bun-version`)
-- Node.js 24.x, for `dev:server:ts` and the `start:backend:node` fallback
+- Node.js 24.x, only for the `start:backend:node` fallback
 - Git
 - MongoDB (local or Atlas)
 - Basic knowledge of TypeScript and React
@@ -106,7 +106,7 @@ Future stricter target:
 
 ## Hot Reload
 
-- Backend uses `nodemon` for automatic reloading
+- Backend runs the TypeScript sources with `bun --watch`, which restarts on every change
 - Frontend uses Vite's hot module replacement
 
 ## Debugging
