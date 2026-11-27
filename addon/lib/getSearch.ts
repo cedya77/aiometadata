@@ -2850,4 +2850,3 @@ async function getSearch(id: string, type: string, language: string, extra: any,
 
 
 export { getSearch };
-module.exports = { getSearch };

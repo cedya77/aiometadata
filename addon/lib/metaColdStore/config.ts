@@ -73,10 +73,3 @@ export function getColdStoreStatsTtlSeconds(): number {
   const parsed = parseDuration(process.env.COLD_STORE_STATS_TTL);
   return parsed !== null && parsed >= 0 ? parsed : 30;
 }
-
-module.exports = {
-  parseSize, parseDuration, isTruthy, isColdStoreEnabled, isColdStoreCompressionEnabled,
-  isColdStoreStrict,
-  getColdStorePath, getColdStoreMaxBytes, getColdTtlSeconds, getSettleSeconds,
-  getFrozenAgeSeconds, getInactiveDays, getColdStoreStatsTtlSeconds,
-};

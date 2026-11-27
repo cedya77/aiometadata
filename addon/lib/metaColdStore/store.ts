@@ -315,8 +315,3 @@ export function stats(): ColdStoreStats {
 export function close(): void {
   if (db) { db.close(); db = null; hot = null; }
 }
-
-module.exports = {
-  init, getEncoded, put, flushNow, invalidate, invalidateKey, invalidateByToken,
-  countByToken, countByMetaId, purge, sweep, stats, close, evictIfNeeded,
-};

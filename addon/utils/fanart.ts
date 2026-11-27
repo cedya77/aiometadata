@@ -261,15 +261,5 @@ function selectFanartImageByLang(images: FanartImage[], config: any, key: string
 }
 
 
-module.exports = {
-  getBestSeriesBackground,
-  getBestMovieBackground,
-  getBestSeriesPoster,
-  getBestMoviePoster,
-  getMovieImages,
-  getShowImages,
-  getBestMovieLogo,
-  getBestTVLogo,
-  selectFanartImageByLang,
-  getMemoryStats: () => ({ clientCache: clientCache.size }),
-};
+export const getMemoryStats = () => ({ clientCache: clientCache.size });
+export { getBestSeriesBackground, getBestMovieBackground, getBestSeriesPoster, getBestMoviePoster, getMovieImages, getShowImages, getBestMovieLogo, getBestTVLogo, selectFanartImageByLang };

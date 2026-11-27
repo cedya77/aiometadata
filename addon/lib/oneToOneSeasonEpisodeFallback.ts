@@ -38,4 +38,3 @@ function resolveOneToOneSeasonEpisodeFallback(mappedImdbSeasons: any[], tmdbEpis
 }
 
 export { resolveOneToOneSeasonEpisodeFallback };
-module.exports = { resolveOneToOneSeasonEpisodeFallback };

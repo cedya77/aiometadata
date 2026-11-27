@@ -53,9 +53,3 @@ export {
   computeDiscoverSignature,
   applyDiscoverSignature,
 };
-module.exports = {
-  isDiscoverCatalogId,
-  getDiscoverParams,
-  computeDiscoverSignature,
-  applyDiscoverSignature,
-};

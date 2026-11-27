@@ -314,4 +314,3 @@ function validateAndFilterEntries(parsed: any[]): Suggestion[] {
 }
 
 export { performGeminiSearch, buildPrompt, parseAIResponse, GEMINI_MODELS, supportsGrounding, resolveGeminiModel, DEFAULT_GEMINI_MODEL };
-module.exports = { performGeminiSearch, buildPrompt, parseAIResponse, GEMINI_MODELS, supportsGrounding, resolveGeminiModel, DEFAULT_GEMINI_MODEL };

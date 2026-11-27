@@ -40,5 +40,3 @@ export function classifyTmdbLocalization(
     overviewLang: hasLocalizedOverview ? 'exact' : 'fallback',
   };
 }
-
-module.exports = { classifyTmdbLocalization };

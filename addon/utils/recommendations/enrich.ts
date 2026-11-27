@@ -221,5 +221,3 @@ export async function enrichRows(rows: WatchedRow[], config: any): Promise<FactM
   );
   return facts;
 }
-
-module.exports = { enrichRows, attachRatings };

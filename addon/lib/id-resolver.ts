@@ -780,8 +780,3 @@ function resetPerformanceStats(): void {
 }
 
 export { resolveAllIds, getPerformanceStats, resetPerformanceStats };
-module.exports = {
-  resolveAllIds,
-  getPerformanceStats,
-  resetPerformanceStats
-};

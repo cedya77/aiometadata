@@ -143,15 +143,3 @@ export function hostLabel(instanceUrl: string): string {
     return instanceUrl;
   }
 }
-
-module.exports = {
-  normalizeInstanceUrl,
-  isHttpUrl,
-  accountsOf,
-  findAccount,
-  resolveAccountKey,
-  upsertAccount,
-  removeAccount,
-  migrateLegacyManagers,
-  hostLabel,
-};

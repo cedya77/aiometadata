@@ -232,24 +232,3 @@ export const mappings = {
   getSeriesByTvmaze,
   getStats: getMappingStats,
 };
-
-module.exports = {
-  mappingsReady,
-  mappings,
-  initializeMappings,
-  refreshChangedMappings,
-  getSeriesByImdb,
-  getMovieByImdb,
-  getSeriesByTmdb,
-  getMovieByTmdb,
-  getSeriesByTvdb,
-  getMovieByTvdb,
-  getSeriesByTvmaze,
-  getByTvdbId,
-  getByTmdbId,
-  getByImdbId,
-  getByParsedId,
-  getMappingStats,
-  forceUpdateIdMappings,
-  getIdMappingsStats,
-};

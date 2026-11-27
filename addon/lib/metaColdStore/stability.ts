@@ -103,10 +103,3 @@ export function classifyMetaStability(meta: any, now: number = Date.now()): Stab
   const tier: 'frozen' | 'stable' = ageSec >= getFrozenAgeSeconds() ? 'frozen' : 'stable';
   return { stable: true, tier, reason: `finished ${Math.floor(ageSec / 86400)}d ago` };
 }
-
-module.exports = {
-  normalizeStatus,
-  deriveStabilityStamp,
-  classifyMetaStability,
-  SUPPORTED_STABILITY_PROVIDERS,
-};

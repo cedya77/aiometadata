@@ -45,13 +45,3 @@ export function tmdbLandscapeSize(nativeWidth?: number): string {
 export function tmdbImageUrl(size: string, filePath: string): string {
   return `${TMDB_IMAGE_HOST}/${size}${filePath}`;
 }
-
-module.exports = {
-  TMDB_IMAGE_HOST,
-  TMDB_POSTER_SIZE,
-  tmdbPosterSize,
-  tmdbLogoSize,
-  tmdbBackdropSize,
-  tmdbLandscapeSize,
-  tmdbImageUrl,
-};

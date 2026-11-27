@@ -223,20 +223,3 @@ export {
   importImdbCsv,
   imdbIdFromMovie,
 };
-module.exports = {
-  MovieLensAuthError,
-  encryptSecret,
-  decryptSecret,
-  login,
-  connect,
-  disconnect,
-  explore,
-  topPicks,
-  wishlist,
-  getLists,
-  getListItems,
-  getGenres,
-  getUserMeta,
-  importImdbCsv,
-  imdbIdFromMovie,
-};

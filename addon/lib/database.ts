@@ -3,11 +3,8 @@
 //
 // The database every module uses: the core store, with the v4 feature
 // modules' tables and queries on top.
-import { FeatureDatabase } from './featureDatabase';
+import featureDatabase = require('./featureDatabase');
 
-export type { WatchPatch } from './databaseCore';
+const database = new featureDatabase.FeatureDatabase();
 
-const database = new FeatureDatabase();
-
-export default database;
-module.exports = database;
+export = database;

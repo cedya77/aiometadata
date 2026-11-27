@@ -24,4 +24,3 @@ function sourceRefetchRequested(): boolean {
 }
 
 export { runWithSourceRefetch, sourceRefetchRequested };
-module.exports = { runWithSourceRefetch, sourceRefetchRequested };

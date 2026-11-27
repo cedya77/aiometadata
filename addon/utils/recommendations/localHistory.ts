@@ -231,5 +231,3 @@ export async function collectLocalRows(config: any, userUUID: string, profile: s
   logger.debug(`Read ${merged.size} titles from ${plays.length} Jellyfin plays (${ordered.length} found, ${looked} looked up, ${unnamed} without a name)`);
   return [...merged.values()].map(({ row, episodic, episodes }) => (episodic ? { ...row, watchedEpisodes: episodes.size } : row));
 }
-
-module.exports = { collectLocalRows, localPlayVersion, localWatchedKeys };

@@ -21,4 +21,3 @@ function requestIsAuthenticated(): boolean {
 }
 
 export { runWithRequestAuth, inRequest, requestIsAuthenticated };
-module.exports = { runWithRequestAuth, inRequest, requestIsAuthenticated };

@@ -621,16 +621,3 @@ export {
   getShowById,
   getFullSchedule
 };
-
-// CommonJS compatibility
-module.exports = {
-  getShowByImdbId,
-  getShowDetails,
-  getShowEpisodes,
-  getShowByTvdbId,
-  searchShows,
-  searchPeople,
-  getPersonCastCredits,
-  getShowById,
-  getFullSchedule
-};

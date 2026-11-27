@@ -124,4 +124,3 @@ async function runCachePathMigration(): Promise<void> {
 }
 
 export { runCachePathMigration };
-module.exports = { runCachePathMigration };

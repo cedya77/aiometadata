@@ -195,9 +195,3 @@ export {
   bootstrapMovieLensAccount,
   syncAllMovieLensAccounts,
 };
-module.exports = {
-  gatherRatings,
-  syncMovieLensAccount,
-  bootstrapMovieLensAccount,
-  syncAllMovieLensAccounts,
-};

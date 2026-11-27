@@ -144,4 +144,3 @@ async function closeAgent(): Promise<void> {
 }
 
 export { generateContent, getAgentStats, closeAgent };
-module.exports = { generateContent, getAgentStats, closeAgent };

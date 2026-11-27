@@ -103,11 +103,4 @@ export const put = store.put;
 export const flushNow = store.flushNow;
 export const close = store.close;
 
-module.exports = {
-  isEnabled, init, classify, classifyMetaCompleteness, deriveStabilityStamp, writeThrough, readThrough,
-  invalidate: store.invalidate, invalidateKey: store.invalidateKey,
-  invalidateByToken: store.invalidateByToken,
-  countByToken: store.countByToken, countByMetaId: store.countByMetaId,
-  purge: store.purge, sweep: store.sweep, stats: store.stats,
-  getEncoded: store.getEncoded, put: store.put, flushNow: store.flushNow, close: store.close,
-};
+export { classifyMetaCompleteness, deriveStabilityStamp };

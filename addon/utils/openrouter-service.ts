@@ -85,4 +85,3 @@ async function performOpenRouterSearch(apiKey: string, query: string, type: 'mov
 }
 
 export { performOpenRouterSearch };
-module.exports = { performOpenRouterSearch };

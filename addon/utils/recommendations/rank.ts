@@ -559,4 +559,4 @@ export async function recommend(
   return picks;
 }
 
-module.exports = { recommend, parsePicks, eraBrief, picksKey };
+export { parsePicks };

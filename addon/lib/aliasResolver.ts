@@ -149,13 +149,3 @@ export async function initializeUserAliases(): Promise<void> {
   await seedAliasesFromEnv();
   logger.info(`User aliases enabled (${aliasToUuid.size} configured)`);
 }
-
-module.exports = {
-  isAliasFeatureEnabled,
-  loadAliasMap,
-  resolveAliasSync,
-  getAliasForUuid,
-  setAliasForUser,
-  clearAliasForUser,
-  initializeUserAliases,
-};

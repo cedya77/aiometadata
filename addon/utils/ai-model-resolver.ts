@@ -88,12 +88,3 @@ export {
   defaultModelFor,
   DEFAULT_OPENROUTER_MODEL,
 };
-module.exports = {
-  resolveCatalogModel,
-  resolveRecommendationModel,
-  isValidModelId,
-  isPresetModel,
-  withWebSearch,
-  defaultModelFor,
-  DEFAULT_OPENROUTER_MODEL,
-};

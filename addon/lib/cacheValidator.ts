@@ -452,5 +452,4 @@ class CacheValidator {
 }
 
 const instance = new CacheValidator();
-export { instance as default };
-module.exports = instance;
+export = instance;

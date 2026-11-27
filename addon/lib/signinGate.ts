@@ -130,14 +130,3 @@ export {
   isProtectedApi,
   signinRequired,
 };
-module.exports = {
-  requireSigninForAppPages,
-  requireSigninForApi,
-  isAuthenticatedRequest,
-  assertConfigWriteAllowed,
-  isSigninRequiredError,
-  respondIfSigninRequired,
-  isAppPage,
-  isProtectedApi,
-  signinRequired,
-};

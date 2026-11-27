@@ -207,12 +207,3 @@ export {
   getDateRangeFromRelativePreset,
   resolveDynamicTmdbDiscoverParams
 };
-module.exports = {
-  TMDB_DISCOVER_DATE_TOKEN_PREFIX,
-  RELATIVE_DATE_PRESET_KEYS,
-  isRelativeDatePreset,
-  TMDB_DYNAMIC_DATE_FIELDS,
-  parseDateToken,
-  getDateRangeFromRelativePreset,
-  resolveDynamicTmdbDiscoverParams
-};

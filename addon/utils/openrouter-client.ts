@@ -170,4 +170,3 @@ async function closeAgent() {
 }
 
 export { generateContent, getAgentStats, closeAgent };
-module.exports = { generateContent, getAgentStats, closeAgent };

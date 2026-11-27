@@ -28,5 +28,3 @@ export function defaultsToNoneGenre(catalogId: string): boolean {
   if (FIRST_OPTION_CATALOGS.has(catalogId)) return false;
   return NONE_IDS.has(catalogId) || NONE_PREFIXES.some((prefix) => catalogId.startsWith(prefix));
 }
-
-module.exports = { defaultsToNoneGenre };

@@ -99,5 +99,3 @@ export function createAliasResolutionMiddleware({
     next();
   };
 }
-
-module.exports = { createAliasResolutionMiddleware };

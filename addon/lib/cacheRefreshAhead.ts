@@ -155,12 +155,4 @@ function __resetForTests(): void {
   activeCount = 0;
 }
 
-module.exports = {
-  isRefreshAheadEnabled,
-  isDueForRefresh,
-  mayReplaceOnRefresh,
-  runRefreshAhead,
-  getRefreshAheadStats,
-  resetRefreshAheadStats,
-  __resetForTests,
-};
+export { isRefreshAheadEnabled, isDueForRefresh, mayReplaceOnRefresh, runRefreshAhead, getRefreshAheadStats, resetRefreshAheadStats, __resetForTests };

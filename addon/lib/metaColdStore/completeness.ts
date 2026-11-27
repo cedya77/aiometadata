@@ -33,5 +33,3 @@ export function classifyMetaCompleteness(meta: any): CompletenessResult {
 
   return { verdict: reasons.length > 0 ? 'partial' : 'complete', reasons };
 }
-
-module.exports = { classifyMetaCompleteness };

@@ -85,5 +85,3 @@ export async function noteRebuild(key: string, ok: boolean): Promise<void> {
     logger.debug(`Could not note a rebuild: ${error?.message || error}`);
   }
 }
-
-module.exports = { readLastPicks, hasLastPicks, writeLastPicks, heldPicks, rebuildDue, noteRebuild };

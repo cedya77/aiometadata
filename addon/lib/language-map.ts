@@ -140,11 +140,3 @@ export {
   to3LetterCodeResolved,
   to3LetterCountryCode
 };
-
-// CommonJS compatibility
-module.exports = {
-  getLanguageListForConfig,
-  to3LetterCode,
-  to3LetterCodeResolved,
-  to3LetterCountryCode
-};

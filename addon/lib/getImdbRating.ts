@@ -11,4 +11,3 @@ async function getImdbRating(imdbId: string): Promise<string | undefined> {
 }
 
 export { getImdbRating };
-module.exports = { getImdbRating };

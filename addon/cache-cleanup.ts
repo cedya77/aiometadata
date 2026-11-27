@@ -91,5 +91,3 @@ export async function runCacheCleanup() {
     // We'll let the app continue, but this is a serious warning.
   }
 }
-
-module.exports = { runCacheCleanup };

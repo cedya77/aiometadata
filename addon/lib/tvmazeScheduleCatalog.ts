@@ -110,4 +110,4 @@ async function getTvmazeScheduleCatalog({
   return { metas: metasFromSchedule.filter((meta): meta is MetaData => Boolean(meta)) };
 }
 
-module.exports = { getTvmazeScheduleCatalog };
+export { getTvmazeScheduleCatalog };

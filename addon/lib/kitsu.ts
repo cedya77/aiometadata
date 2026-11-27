@@ -563,11 +563,3 @@ export {
   getAnimeEpisodes,
   getAnimeDetails
 };
-
-// CommonJS compatibility
-module.exports = {
-  searchByName,
-  getMultipleAnimeDetails,
-  getAnimeEpisodes,
-  getAnimeDetails
-};

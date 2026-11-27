@@ -64,4 +64,3 @@ async function scanKeys(pattern: string, cb: (key: string) => Promise<void>, opt
 }
 
 export { deleteKeysByPattern, scanKeys };
-module.exports = { deleteKeysByPattern, scanKeys };

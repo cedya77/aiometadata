@@ -144,10 +144,4 @@ async function resolveSeriesRuntime(details: any, seasons: any = null): Promise<
   return runtimeFromDetails(details);
 }
 
-module.exports = {
-  runtimeFromEpisodes,
-  runtimeFromDetails,
-  rememberSeriesRuntime,
-  recallSeriesRuntime,
-  resolveSeriesRuntime,
-};
+export { runtimeFromEpisodes, runtimeFromDetails, rememberSeriesRuntime, recallSeriesRuntime, resolveSeriesRuntime };

@@ -6,12 +6,17 @@
  * Redis read and decode on every request. A missing-key memo lets a request
  * for a config that does not exist answer without another database read.
  */
-import { createHash } from 'crypto';
-import { LRUCache } from 'lru-cache';
-import consola from 'consola';
-import redis from './redisClient';
-import { decodeCachePayload, encodeCachePayload } from './cacheCodec';
-import { envInt } from '../utils/envNumber';
+import crypto = require('crypto');
+import lruCache = require('lru-cache');
+import redis = require('./redisClient');
+import cacheCodec = require('./cacheCodec');
+import envNumber = require('../utils/envNumber');
+const consola: any = require('consola');
+
+const { createHash } = crypto;
+const { LRUCache } = lruCache;
+const { decodeCachePayload, encodeCachePayload } = cacheCodec;
+const { envInt } = envNumber;
 
 const logger = consola.withTag('ConfigCache');
 
@@ -252,5 +257,4 @@ const configCache = {
   pendingLoads,
 };
 
-export default configCache;
-module.exports = configCache;
+export = configCache;

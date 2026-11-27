@@ -186,4 +186,3 @@ async function getWatchList(type: string, language: string, page: number, genre:
 
 
 export { getFavorites, getWatchList };
-module.exports = { getFavorites, getWatchList };

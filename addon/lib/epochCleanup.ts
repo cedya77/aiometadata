@@ -80,8 +80,3 @@ async function cleanSupersededKeys(currentEpoch: number): Promise<void> {
     throw error;
   }
 }
-
-// NOTE: this assignment replaces the whole CommonJS exports object, so every
-// symbol consumers need must be listed here — the `export` keywords above do
-// not survive it.
-module.exports = { EPOCH_STATE_KEY, performEpochCleanup };

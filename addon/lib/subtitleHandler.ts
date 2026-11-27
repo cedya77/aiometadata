@@ -1013,20 +1013,3 @@ export {
   shouldTrackMdblistWatch,
   shouldTrackAniList
 };
-module.exports = {
-  handleSubtitleRequest,
-  parseMediaId,
-  checkinSimkl,
-  trackMdblistWatchStatus,
-  checkinPublicMetaDB,
-  unwatch,
-  clearResumePoint,
-  creditWatch,
-  creditHistory,
-  redateHistory,
-  historyTarget,
-  markEpisodes,
-  resolveSeriesIds,
-  shouldTrackMdblistWatch,
-  shouldTrackAniList
-};

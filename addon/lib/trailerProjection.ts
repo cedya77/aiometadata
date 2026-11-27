@@ -455,11 +455,3 @@ export {
   resetTrailerWarm,
   usesTrailerAddon,
 };
-module.exports = {
-  applyAddonTrailersProjection,
-  applyAddonTrailersToList,
-  queueTrailerWarm,
-  trailerWarmStats,
-  resetTrailerWarm,
-  usesTrailerAddon,
-};

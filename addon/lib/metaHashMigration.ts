@@ -42,7 +42,3 @@ export async function sweepLegacyMetaComponentKeys(): Promise<number> {
   logger.info(`Removed ${total} per-component meta keys left from before the hash layout`);
   return total;
 }
-
-// NOTE: this assignment replaces the whole CommonJS exports object, so every
-// symbol consumers need must be listed here.
-module.exports = { LEGACY_META_COMPONENT_PREFIXES, META_HASH_MIGRATION_STATE_KEY, sweepLegacyMetaComponentKeys };

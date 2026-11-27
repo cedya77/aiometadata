@@ -130,4 +130,3 @@ async function runClaimedSearch<T>(claim: SearchClaim | null, run: () => Promise
 }
 
 export { claimSearch, claimSuperseded, noteSearchArrival, throwIfSearchSuperseded, isSearchSuperseded, joinSearchFlight, runClaimedSearch, SearchSupersededError };
-module.exports = { claimSearch, claimSuperseded, noteSearchArrival, throwIfSearchSuperseded, isSearchSuperseded, joinSearchFlight, runClaimedSearch, SearchSupersededError };

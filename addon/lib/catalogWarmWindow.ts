@@ -131,8 +131,4 @@ async function clampTtlToWarmWindow(userUUID: string, ttl: number): Promise<numb
   return Math.max(MIN_TTL_SECONDS, budget);
 }
 
-module.exports = {
-  clampTtlToWarmWindow,
-  markWarmRunStarted,
-  markWarmRunFinished,
-};
+export { clampTtlToWarmWindow, markWarmRunStarted, markWarmRunFinished };

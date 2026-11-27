@@ -75,5 +75,3 @@ export function pickArtwork(
   }
   return undefined;
 }
-
-module.exports = { tvdbLanguageChain, pickTranslation, pickTranslationWithLang, pickArtwork, classifyTvdbLocalization };

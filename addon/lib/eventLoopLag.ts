@@ -91,5 +91,3 @@ export function stopEventLoopMonitor(): void {
   window = null;
   timer = null;
 }
-
-module.exports = { startEventLoopMonitor, eventLoopLag, stopEventLoopMonitor, registerStallActivity };

@@ -229,5 +229,4 @@ class RedisIdCache {
 }
 
 const instance = new RedisIdCache();
-export { instance as default };
-module.exports = instance;
+export = instance;

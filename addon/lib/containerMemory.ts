@@ -77,5 +77,3 @@ export function containerMemory(): ContainerMemory {
 
   return empty;
 }
-
-module.exports = { containerMemory };

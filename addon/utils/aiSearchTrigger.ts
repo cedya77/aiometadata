@@ -84,10 +84,3 @@ export {
   MIN_AI_TRIGGER_KEYWORD_LENGTH,
   MAX_AI_TRIGGER_KEYWORD_LENGTH,
 };
-module.exports = {
-  getAiTriggerKeyword,
-  applyAiTrigger,
-  sanitizeAiTriggerKeyword,
-  MIN_AI_TRIGGER_KEYWORD_LENGTH,
-  MAX_AI_TRIGGER_KEYWORD_LENGTH,
-};

@@ -325,4 +325,4 @@ async function applyCatalogFilters(metas: any[], { type, config, catalogConfig, 
   return metas;
 }
 
-module.exports = { applyCatalogFilters, catalogFiltersActive, isUnreleasedShow };
+export { applyCatalogFilters, catalogFiltersActive, isUnreleasedShow };

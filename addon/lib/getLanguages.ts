@@ -21,4 +21,3 @@ async function getLanguages(config: any): Promise<Array<{ iso_639_1: string; nam
 }
 
 export { getLanguages };
-module.exports = { getLanguages };

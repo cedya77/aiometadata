@@ -56,4 +56,3 @@ async function applyImdbRatingProjectionToList(metas: any[]): Promise<any[]> {
 }
 
 export { applyImdbRatingProjection, applyImdbRatingProjectionToList, NO_RATING };
-module.exports = { applyImdbRatingProjection, applyImdbRatingProjectionToList, NO_RATING };

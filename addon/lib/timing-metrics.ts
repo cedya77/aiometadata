@@ -338,5 +338,4 @@ class TimingMetrics {
 }
 
 const instance = new TimingMetrics();
-export { instance as default };
-module.exports = instance;
+export = instance;

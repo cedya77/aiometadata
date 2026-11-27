@@ -123,5 +123,3 @@ export function pruneJobs(maxAgeMs = 30 * 60 * 1000): void {
     if (job.finishedAt && job.finishedAt < cutoff) jobs.delete(key);
   }
 }
-
-module.exports = { startJob, listJobs, isRunning, pruneJobs };

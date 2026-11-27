@@ -213,7 +213,4 @@ export function formatHistory(
   };
 }
 
-module.exports = {
-  summarise, stratify, formatRow, formatHistory, standingOf, isNegative,
-  tuningFrom, DEFAULT_TUNING, DEFAULT_LIMIT,
-};
+export { DEFAULT_LIMIT };

@@ -449,5 +449,3 @@ export async function watchedIndex(config: any, userUUID: string): Promise<{ row
   for (const row of rows) for (const key of titleKeys(row)) keys.add(key);
   return { rows, keys };
 }
-
-module.exports = { collectWatchedRows, isWatched, isAnimeRow, rowKind, resolveSources, viewerKey, viewerOf, trackerAvailability, hasOwnHistory, runAsProfile, canReadHistory, titleKeys, watchedIndex };

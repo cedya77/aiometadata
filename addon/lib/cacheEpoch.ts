@@ -45,13 +45,3 @@ export function isSupersededCacheKey(key: string, currentEpoch: number = getCach
   if (!match) return false;
   return Number.parseInt(match[1], 10) < currentEpoch;
 }
-
-module.exports = {
-  DEFAULT_CACHE_EPOCH,
-  getCacheEpoch,
-  CACHE_KEY_SCAN_PATTERNS,
-  withEpoch,
-  withGlobalEpoch,
-  stripCachePrefix,
-  isSupersededCacheKey,
-};

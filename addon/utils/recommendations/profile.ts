@@ -237,4 +237,4 @@ export async function getTasteProfile(
   });
 }
 
-module.exports = { getTasteProfile, profileCacheKey, buildProfilePrompt, parseProfile, PROFILE_TTL };
+export { buildProfilePrompt, parseProfile, PROFILE_TTL };

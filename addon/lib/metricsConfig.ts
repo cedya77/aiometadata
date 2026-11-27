@@ -5,4 +5,3 @@ function isMetricsDisabled(): boolean {
 }
 
 export { isMetricsDisabled };
-module.exports = { isMetricsDisabled };

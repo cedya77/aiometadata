@@ -135,5 +135,3 @@ export function startRecommendationRefresh(): void {
   timer.unref?.();
   logger.info(`Recommendation refresh sweep every ${Math.round(every / 60000)} min, ${envInt('RECOMMENDATION_REFRESH_LEAD', 3600, 60) / 60} min before a row lapses`);
 }
-
-module.exports = { markSeen, rowStamp, bumpRowStamp, sweepRecommendations, startRecommendationRefresh };

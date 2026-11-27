@@ -102,6 +102,4 @@ function clampMetaTtlToAirWindow(meta: any, ttl: number, now: number = Date.now(
   return Math.max(MIN_TTL_SECONDS, budget);
 }
 
-module.exports = {
-  clampMetaTtlToAirWindow,
-};
+export { clampMetaTtlToAirWindow };

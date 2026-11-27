@@ -44,7 +44,4 @@ function createResponseCompression(): any {
   return compressionMiddleware({ filter: shouldCompressResponse });
 }
 
-module.exports = {
-  createResponseCompression,
-  shouldCompressResponse,
-};
+export { createResponseCompression, shouldCompressResponse };

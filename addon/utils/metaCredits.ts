@@ -61,7 +61,4 @@ function normalizeCreditsInPayload<T extends PayloadWithMetas | null | undefined
   return payload;
 }
 
-module.exports = {
-  normalizeMetaCredits,
-  normalizeCreditsInPayload,
-};
+export { normalizeMetaCredits, normalizeCreditsInPayload };

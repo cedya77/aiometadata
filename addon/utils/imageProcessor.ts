@@ -247,4 +247,3 @@ async function streamProcessedImage(imageUrl: string, outputStream: any, configu
 }
 
 export { blurImage, convertBannerToBackground, normaliseBannerOptions, validateImageUrl };
-module.exports = { blurImage, convertBannerToBackground, normaliseBannerOptions, validateImageUrl };

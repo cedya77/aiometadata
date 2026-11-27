@@ -140,14 +140,6 @@ export async function getRecommendationCatalog(
   }
 }
 
-module.exports = {
-  RECOMMENDATION_PREFIX,
-  RECOMMENDATION_CATALOGS,
-  isRecommendationCatalog,
-  getRecommendationCatalog,
-  arrange,
-};
-
 /** Builds the saved configuration's rows off the request path, on save: it is
  *  already asynchronous, and it is when the inputs changed. */
 export async function warmRecommendations(config: any, userUUID: string): Promise<void> {
@@ -180,5 +172,3 @@ export async function warmRecommendations(config: any, userUUID: string): Promis
     logger.warn(`Recommendation warm failed for ${userUUID}: ${error.message}`);
   }
 }
-
-module.exports.warmRecommendations = warmRecommendations;

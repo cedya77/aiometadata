@@ -15,14 +15,3 @@ export {
   resolveEntities,
   buildCatalogConfigs,
 };
-
-module.exports = {
-  buildCatalogCreationPrompt,
-  parseCatalogAIResponse,
-  normalizeCatalog,
-  normalizeCatalogMediaTypes,
-  stripUnknownParams,
-  validateCatalogParams,
-  resolveEntities,
-  buildCatalogConfigs,
-};

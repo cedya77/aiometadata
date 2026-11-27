@@ -517,12 +517,3 @@ export {
     getBackgroundFromImdb,
     getPosterFromImdb
 };
-module.exports = {
-    getMetaFromImdb,
-    scrapeSingleImdbResultByTitle,
-    getMetaFromImdbIo,
-    getLogoFromImdb,
-    metahubImageExists,
-    getBackgroundFromImdb,
-    getPosterFromImdb
-};

@@ -1857,4 +1857,3 @@ function getDefaultCatalogs(): any[] {
 }
 
 export { getManifest, resolveManifestTags, DEFAULT_LANGUAGE };
-module.exports = { getManifest, resolveManifestTags, DEFAULT_LANGUAGE };

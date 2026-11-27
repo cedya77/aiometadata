@@ -99,13 +99,3 @@ export function parseAliasSeed(raw: string | undefined): {
 
   return { entries, errors };
 }
-
-module.exports = {
-  MIN_ALIAS_LENGTH,
-  MAX_ALIAS_LENGTH,
-  ALIAS_PATTERN,
-  looksLikeAlias,
-  normalizeAlias,
-  validateAlias,
-  parseAliasSeed,
-};

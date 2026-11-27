@@ -30,4 +30,3 @@ async function getGenreList(catalogType: string, language: string, type: string,
 }
 
 export { getGenreList };
-module.exports = { getGenreList };

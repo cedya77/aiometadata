@@ -153,9 +153,3 @@ export {
   mergeRatings,
   normalizedToImdbCsv,
 };
-module.exports = {
-  fromMovieRatingItems,
-  fromSimklRatings,
-  mergeRatings,
-  normalizedToImdbCsv,
-};

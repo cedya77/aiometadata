@@ -134,8 +134,3 @@ export function resolveProvider(config: any): ResolvedProvider | null {
     clientPath: provider === 'openrouter' ? '../openrouter-client' : '../gemini-client',
   };
 }
-
-module.exports = {
-  resolveProvider, instanceGeminiKey, reasoningEffort, budgetFor, REASONING_EFFORTS, RECOMMENDATION_EPOCH,
-  refreshTtl, REFRESH_HOURS, pickOrder, PICK_ORDERS, voteFloor, reasonLanguage,
-};
