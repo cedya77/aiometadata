@@ -4,30 +4,31 @@
   "description": "Metadata provider for Stremio",
   "main": "dist/server/server.js",
   "scripts": {
-    "generate:build-info": "node scripts/generate-build-info.js",
-    "predev:server": "npm run generate:build-info",
+    "generate:build-info": "bun scripts/generate-build-info.js",
+    "predev:server": "bun run generate:build-info",
     "dev": "vite",
     "dev:server": "nodemon addon/server.js",
-    "predev:server:ts": "npm run generate:build-info",
+    "predev:server:ts": "bun run generate:build-info",
     "dev:server:ts": "nodemon --exec ts-node addon/server.ts",
-    "prebuild": "npm run generate:build-info && npm run notices",
+    "prebuild": "bun run generate:build-info && bun run notices",
     "build": "vite build",
     "build:dev": "vite build --mode development",
-    "prebuild:backend": "npm run generate:build-info",
+    "prebuild:backend": "bun run generate:build-info",
     "build:backend": "tsc -p tsconfig.backend.json",
     "build:backend:watch": "tsc -p tsconfig.backend.json --watch",
-    "start:backend": "node dist/server/server.js",
-    "prestart:backend:ts": "npm run generate:build-info",
+    "start:backend": "bun dist/server/server.js",
+    "start:backend:node": "node dist/server/server.js",
+    "prestart:backend:ts": "bun run generate:build-info",
     "start:backend:ts": "ts-node addon/server.ts",
     "lint": "eslint .",
     "lint:backend": "eslint addon scripts",
     "lint:frontend": "eslint configure/src",
     "lint:repo": "eslint eslint.config.js tailwind.config.mts vite.config.mts",
-    "check:licenses": "node scripts/check-licenses.mjs",
-    "notices": "node scripts/generate-third-party-notices.mjs",
+    "check:licenses": "bun scripts/check-licenses.mjs",
+    "notices": "bun scripts/generate-third-party-notices.mjs",
     "check:env": "ts-node --skip-project --transpile-only --compiler-options '{\"module\":\"commonjs\",\"target\":\"es2020\",\"esModuleInterop\":true,\"ignoreDeprecations\":\"6.0\"}' scripts/check-env-registry.ts",
     "preview": "vite preview",
-    "start": "npm run start:backend"
+    "start": "bun run start:backend"
   },
   "repository": {
     "type": "git",
@@ -44,7 +45,8 @@
   "author": "cedya",
   "license": "SEE LICENSE IN LICENSING.md",
   "engines": {
-    "node": ">=24.0.0 <25"
+    "node": ">=24.0.0 <25",
+    "bun": ">=1.4.5"
   },
   "bugs": {
     "url": "https://github.com/cedya77/aiometadata/issues"

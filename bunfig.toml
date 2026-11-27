@@ -1,0 +1,6 @@
+# The app loads .env itself through dotenv; Bun's own loader would also read
+# .env.<NODE_ENV> and .env.local, which Node never did.
+env = false
+
+[install]
+linker = "hoisted"

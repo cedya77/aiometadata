@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
 //
@@ -6,15 +6,17 @@
 //   1. Every source file starts with the SPDX header its path calls for:
 //      FSL-1.1-ALv2 for the paths LICENSING.md lists between the fsl-paths
 //      markers, the AGPL core expression for everything else.
-//   2. Every production dependency in package-lock.json has a license on the
-//      allowlist below.
+//   2. Every production dependency in bun.lock has a license on the allowlist
+//      below. Licenses are read from node_modules, so install every platform's
+//      packages first: bun install --os='*' --cpu='*' --libc='*'
 //
-// Usage: node scripts/check-licenses.mjs [--fix] [--headers-only] [--deps-only]
+// Usage: bun scripts/check-licenses.mjs [--fix] [--headers-only] [--deps-only]
 //   --fix  writes or corrects the headers instead of only reporting them.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { productionPackages } from './production-packages.mjs';
 
 const ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 const args = new Set(process.argv.slice(2));
@@ -93,15 +95,14 @@ function allowedExpression(expr, name) {
 }
 
 function checkDependencies() {
-  const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'));
   const problems = [];
-  for (const [path, pkg] of Object.entries(lock.packages || {})) {
-    if (!path || pkg.dev) continue;
-    const name = path.replace(/^.*node_modules\//, '');
-    const license = typeof pkg.license === 'string' ? pkg.license : null;
-    if (!license) problems.push(`${name}@${pkg.version}: no license in package-lock.json`);
-    else if (!allowedExpression(license, name)) problems.push(`${name}@${pkg.version}: license "${license}" is not on the allowlist`);
+  const skipped = [];
+  for (const { name, version, installed, license } of productionPackages(ROOT)) {
+    if (!installed) skipped.push(`${name}@${version}`);
+    else if (!license) problems.push(`${name}@${version}: no license in its package.json`);
+    else if (!allowedExpression(license, name)) problems.push(`${name}@${version}: license "${license}" is not on the allowlist`);
   }
+  if (skipped.length) console.warn(`licenses: skipped ${skipped.length} platform package(s) not installed here: ${skipped.join(', ')}`);
   return problems;
 }
 
@@ -111,7 +112,7 @@ const problems = [
 ];
 if (problems.length) {
   console.error(problems.join('\n'));
-  console.error(`\n${problems.length} license problem(s). Run "node scripts/check-licenses.mjs --fix" for headers.`);
+  console.error(`\n${problems.length} license problem(s). Run "bun scripts/check-licenses.mjs --fix" for headers.`);
   process.exit(1);
 }
 console.log('licenses: ok');

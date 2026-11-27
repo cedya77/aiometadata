@@ -1,16 +1,18 @@
-FROM mirror.gcr.io/library/node:24-alpine AS builder
+FROM mirror.gcr.io/oven/bun:1.4.5-alpine AS builder
 WORKDIR /app
-COPY package*.json package-lock.json* ./
-RUN --mount=type=cache,target=/root/.npm npm ci
+COPY package.json bun.lock bunfig.toml ./
+# Native addon install scripts are skipped: the build needs none of them, and on
+# Bun better-sqlite3 is replaced by bun:sqlite.
+RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile --ignore-scripts
 COPY . .
-RUN npm run build && npm run build:backend
+RUN bun run build && bun run build:backend
 
-FROM mirror.gcr.io/library/node:24-alpine AS runner
+FROM mirror.gcr.io/oven/bun:1.4.5-alpine AS runner
 WORKDIR /app
 LABEL org.opencontainers.image.licenses="AGPL-3.0-or-later AND FSL-1.1-ALv2"
 RUN apk add --no-cache ca-certificates wget
-COPY package*.json package-lock.json* ./
-RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
+COPY package.json bun.lock bunfig.toml ./
+RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile --production --ignore-scripts
 COPY --from=builder /app/addon ./addon
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/public ./public
@@ -20,7 +22,6 @@ COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh && \
     chmod +x /usr/local/bin/entrypoint.sh
 
-ENV UV_THREADPOOL_SIZE=16
 ENV DOTENV_CONFIG_QUIET=true
 
 ARG PORT=3232

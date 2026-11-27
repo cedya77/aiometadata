@@ -25,7 +25,7 @@ both parts are welcome.
   The pull request template has a box for this, and a pull request can't pass
   the intake check without it.
 - **Add the license header.** Every source file starts with an SPDX header.
-  `npm run check:licenses -- --fix` writes the right one for the file's path.
+  `bun run check:licenses -- --fix` writes the right one for the file's path.
   A new file under an FSL path, or a new FSL module, also needs its path in
   `LICENSING.md`.
 - **Only contribute what you may.** Don't copy code from other projects unless
@@ -87,7 +87,7 @@ Before marking a PR ready for review, make sure you have:
 - added or updated tests when needed;
 - added or updated documentation when needed;
 - kept the diff focused and reviewable.
-- confirmed in the template that the change is under the project's licenses, and checked that new files carry the license header (`npm run check:licenses`).
+- confirmed in the template that the change is under the project's licenses, and checked that new files carry the license header (`bun run check:licenses`).
 
 ## Fast-path exceptions
 

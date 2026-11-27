@@ -4,8 +4,8 @@ This guide will help you set up your development environment and understand the 
 
 ## Prerequisites
 
-- Node.js 22.x
-- npm 9.x or higher
+- Bun 1.4.5 (the version in `.bun-version`)
+- Node.js 24.x, for `dev:server:ts` and the `start:backend:node` fallback
 - Git
 - MongoDB (local or Atlas)
 - Basic knowledge of TypeScript and React
@@ -31,7 +31,7 @@ cd tmdb-addon
 
 2. Install dependencies:
 ```bash
-npm install
+bun install
 ```
 
 3. Set up environment variables:
@@ -52,10 +52,10 @@ PORT=3232
 4. Start development server:
 ```bash
 # Terminal 1 - Backend
-npm run dev:server
+bun run dev:server
 
 # Terminal 2 - Frontend
-npm run dev
+bun run dev
 ```
 
 ## Development Workflow
@@ -71,21 +71,19 @@ git checkout -b feature/your-feature-name
 
 3. **Testing**:
 ```bash
-# Run tests
-npm test
 
 # Run all lint scopes
-npm run lint
+bun run lint
 
 # Or run one scope while iterating
-npm run lint:backend
-npm run lint:frontend
-npm run lint:repo
+bun run lint:backend
+bun run lint:frontend
+bun run lint:repo
 ```
 
 4. **Building**:
 ```bash
-npm run build
+bun run build
 ```
 
 ## Code Style
@@ -104,7 +102,7 @@ Future stricter target:
 
 - re-enable stronger TS rules once backend migration work reduces `any` and legacy CommonJS usage
 - tighten hook dependency enforcement after the frontend state/effect flows are cleaned up
-- keep `npm run lint` focused on actionable defects rather than style churn
+- keep `bun run lint` focused on actionable defects rather than style churn
 
 ## Hot Reload
 

@@ -17,11 +17,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Node.js
-        uses: actions/setup-node@v4
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
+          bun-version-file: .bun-version
 
-      # Reads package-lock.json and LICENSING.md only, so no install is needed.
+      # Licenses are read from node_modules, so every platform's packages are installed.
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts --os='*' --cpu='*' --libc='*'
+
       - name: Check SPDX headers and dependency licenses
-        run: node scripts/check-licenses.mjs
+        run: bun scripts/check-licenses.mjs

@@ -169,7 +169,7 @@ For development and testing, you can use the following tools:
 
 2. **Development Environment**:
    ```bash
-   npm run dev:server
+   bun run dev:server
    ```
 
 ## Additional Resources

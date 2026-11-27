@@ -356,7 +356,7 @@ export function DashboardOverview({ data, loading, onNavigate }: DashboardOvervi
               <span className="font-medium">{detectEnvironment(s.system)}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Node</span>
+              <span className="text-muted-foreground">Runtime</span>
               <span className="font-medium">{s.system.nodeVersion}</span>
             </div>
           </CardContent>

@@ -84,7 +84,7 @@ cd tmdb-addon
 
 2. Install dependencies:
 ```bash
-npm install
+bun install
 ```
 
 3. Configure environment variables:
@@ -93,13 +93,15 @@ npm install
 
 4. Build the project:
 ```bash
-npm run build
+bun run build && bun run build:backend
 ```
 
 5. Start the server:
 ```bash
-node addon/server.js
+bun run start
 ```
+
+The server runs on Bun 1.4.5 (see `.bun-version`). `bun run start:backend:node` runs the same build on Node.js 24 instead.
 
 ## Environment Variables
 

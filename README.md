@@ -157,10 +157,10 @@ All configuration is managed via the `/configure` UI and saved per-user (UUID) i
 
 ```bash
 # Backend
-npm run dev:server
+bun run dev:server
 
 # Frontend
-npm run dev
+bun run dev
 ```
 
 - Edit `/addon` for backend, `/configure` for frontend.

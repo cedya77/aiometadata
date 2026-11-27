@@ -3,4 +3,4 @@
 # Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 set -e
 
-exec node dist/server/server.js
+exec bun dist/server/server.js

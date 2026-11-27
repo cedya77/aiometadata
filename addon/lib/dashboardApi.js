@@ -168,7 +168,7 @@ class DashboardAPI {
       memoryUsage: process.memoryUsage(),
       platform: os.platform(),
       arch: os.arch(),
-      nodeVersion: process.version,
+      nodeVersion: process.versions.bun ? `Bun ${process.versions.bun}` : `Node ${process.version}`,
       processId: process.pid,
       startTime: persistentUptime.startTime,
     };

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-import BetterSqlite3 from 'better-sqlite3';
+import { openSqlite, type SqliteDatabase, type SqliteStatement } from '../sqliteDriver';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import consola from 'consola';
@@ -19,7 +19,7 @@ const logger = consola.withTag('ColdStore');
 
 export type PutRow = { k: string; metaId: string; component: string; tier: 'frozen' | 'stable' | 'partial'; componentData: any };
 
-let db: BetterSqlite3.Database | null = null;
+let db: SqliteDatabase | null = null;
 const writeQueue: PutRow[] = [];
 let flushScheduled = false;
 let bytesSinceEvictCheck = 0;
@@ -31,13 +31,13 @@ let currentEpoch = 0;
 
 // Compiled once per open database; reads are keyed by how many keys they bind.
 type HotStatements = {
-  selectByCount: Map<number, BetterSqlite3.Statement>;
+  selectByCount: Map<number, SqliteStatement>;
   touchMany: (now: number, ks: string[]) => void;
   upsertMany: (items: any[]) => void;
 };
 let hot: HotStatements | null = null;
 
-function hotStatements(database: BetterSqlite3.Database): HotStatements {
+function hotStatements(database: SqliteDatabase): HotStatements {
   if (hot) return hot;
   const touch = database.prepare(`UPDATE meta_components SET last_access = ? WHERE k = ?`);
   // `epoch` is part of the update set: a row left behind by a newer release is
@@ -58,7 +58,7 @@ function hotStatements(database: BetterSqlite3.Database): HotStatements {
   return hot;
 }
 
-function selectStatement(database: BetterSqlite3.Database, count: number): BetterSqlite3.Statement {
+function selectStatement(database: SqliteDatabase, count: number): SqliteStatement {
   const statements = hotStatements(database).selectByCount;
   let statement = statements.get(count);
   if (!statement) {
@@ -75,7 +75,7 @@ function selectStatement(database: BetterSqlite3.Database, count: number): Bette
  * Rows predating the epoch column carry the addon version inside `k` and have no
  * recorded payload shape. Epoch 0 marks them, and the purge in init() drops them.
  */
-function ensureEpochColumn(database: BetterSqlite3.Database): void {
+function ensureEpochColumn(database: SqliteDatabase): void {
   const columns = database.prepare(`PRAGMA table_info(meta_components)`).all() as Array<{ name: string }>;
   if (columns.some((c) => c.name === 'epoch')) return;
   database.exec(`ALTER TABLE meta_components ADD COLUMN epoch INTEGER NOT NULL DEFAULT 0`);
@@ -86,7 +86,7 @@ export function init(): void {
   if (db) return;
   const file = getColdStorePath();
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  db = new BetterSqlite3(file);
+  db = openSqlite(file);
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
   db.pragma('busy_timeout = 5000');
