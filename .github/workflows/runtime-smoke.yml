@@ -57,6 +57,11 @@ jobs:
       - name: Check the server
         run: sh scripts/smoke-runtime.sh http://localhost:3232
 
+      # Bun's own undici stub ignores dispatchers and timeouts, so these would
+      # fail silently in production rather than at startup.
+      - name: Check outbound guard, proxies, SOCKS and timeouts
+        run: docker run --rm -v "$PWD/scripts:/checks:ro" --entrypoint bun aiometadata:smoke /checks/check-outbound.cjs
+
       - name: Check graceful shutdown
         run: |
           docker stop smoke
