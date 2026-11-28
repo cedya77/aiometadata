@@ -1333,12 +1333,7 @@ export class DatabaseCore {
   }
 
   async getCachedMappingByAnyId(contentType: string, tmdbId: string | null = null, tvdbId: string | null = null, imdbId: string | null = null, tvmazeId: string | null = null): Promise<any> {
-    const redisCached = await redisIdCache.searchByAnyId(contentType, tmdbId, tvdbId, imdbId, tvmazeId);
-    if (redisCached) {
-      return redisCached;
-    }
-
-    return null;
+    return (await redisIdCache.getCachedIdMapping(contentType, tmdbId, tvdbId, imdbId, tvmazeId)) || null;
   }
 
   async verifyUserAndGetConfig(userUUID: string, password: string): Promise<any> {
