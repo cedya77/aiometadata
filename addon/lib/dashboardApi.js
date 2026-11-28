@@ -195,7 +195,7 @@ class DashboardAPI {
   // Get persistent uptime (survives process restarts)
   async getPersistentUptime() {
     try {
-      if (this.cache && this.cache.status === "ready") {
+      if (this.cache && this.cache.connected) {
         const startTimeStr = await this.cache.get("addon:start_time");
         if (startTimeStr) {
           const startTime = parseInt(startTimeStr);
@@ -275,25 +275,15 @@ class DashboardAPI {
 
     // Check Redis connection (critical - mark as error if unavailable)
     try {
-      if (this.cache && this.cache.status === "ready") {
+      if (this.cache && this.cache.connected) {
         await this.cache.ping();
         healthChecks.redis = true;
-      } else if (this.cache && this.cache.status) {
-        logger.debug(`Redis status: ${this.cache.status}`);
-        if (
-          this.cache.status === "connecting" ||
-          this.cache.status === "reconnecting"
-        ) {
-          issues.push(`Redis ${this.cache.status}...`);
-          overallStatus = "warning";
-        } else if (
-          this.cache.status === "end" ||
-          this.cache.status === "close"
-        ) {
-          issues.push("Redis connection closed");
-          overallStatus = "error";
-        }
-      } else if (!this.cache) {
+      } else if (this.cache) {
+        // The client reconnects until shutdown, so a dropped connection is one being retried.
+        logger.debug("Redis status: disconnected");
+        issues.push("Redis reconnecting...");
+        overallStatus = "warning";
+      } else {
         logger.info("[Dashboard API] Redis not available");
       }
     } catch (error) {
@@ -2110,13 +2100,11 @@ class DashboardAPI {
 
       totalKeys += keys.length;
 
-      const pipeline = this.cache.pipeline();
-      keys.forEach(key => pipeline.ttl(key));
-      const ttls = await pipeline.exec();
+      const ttls = await Promise.all(keys.map((key) => this.cache.ttl(key).catch(() => null)));
 
       const expiringKeysBatch = [];
-      ttls.forEach(([err, ttl], index) => {
-        if (err) {
+      ttls.forEach((ttl, index) => {
+        if (ttl === null) {
           return;
         }
 

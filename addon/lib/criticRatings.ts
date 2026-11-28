@@ -3,6 +3,7 @@
 import consola from 'consola';
 import { LRUCache } from 'lru-cache';
 import redis from './redisClient';
+import { isRedisReady } from './redisReady';
 import { envInt } from '../utils/envNumber';
 import { publicMetaDbRatings } from './ratingProviders/publicMetaDb';
 import { RatingsPaused, ratingKey as keyOf, type RatingRef, type RatingSource, type RatingsProvider, type Scores } from './ratingProviders/types';
@@ -162,13 +163,9 @@ async function runBatch(batch: Pending[]): Promise<void> {
 }
 
 async function save(writes: Array<[string, Entry, number]>): Promise<void> {
-  if (!redis || redis.status !== 'ready' || writes.length === 0) return;
+  if (!isRedisReady() || writes.length === 0) return;
   try {
-    const pipeline = redis.pipeline();
-    for (const [key, entry, ttl] of writes) {
-      pipeline.set(KEY_PREFIX + key, JSON.stringify(entry), 'PX', ttl * 2);
-    }
-    await pipeline.exec();
+    await Promise.all(writes.map(([key, entry, ttl]) => redis.set(KEY_PREFIX + key, JSON.stringify(entry), 'PX', ttl * 2)));
   } catch (error) {
     logger.debug(`Could not store ratings: ${(error as Error).message}`);
   }
@@ -176,7 +173,7 @@ async function save(writes: Array<[string, Entry, number]>): Promise<void> {
 
 async function load(keys: string[]): Promise<Map<string, Entry>> {
   const found = new Map<string, Entry>();
-  if (!redis || redis.status !== 'ready' || keys.length === 0) return found;
+  if (!isRedisReady() || keys.length === 0) return found;
   try {
     const values = await redis.mget(...keys.map((key) => KEY_PREFIX + key));
     values.forEach((value, index) => {

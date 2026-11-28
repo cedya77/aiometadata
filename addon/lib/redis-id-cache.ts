@@ -4,7 +4,8 @@ const redis: any = require('./redisClient');
 const consola: any = require('consola');
 
 const logger: any = consola.withTag('Redis-ID-Cache');
-const { deleteKeysByPattern }: any = require('./redisUtils');
+import type { RedisCommand } from './redisUtils';
+const { deleteKeysByPattern, transaction }: typeof import('./redisUtils') = require('./redisUtils');
 
 interface IdMapping {
   tmdb_id: string | null;
@@ -151,12 +152,10 @@ class RedisIdCache {
     };
 
     try {
-      const transaction = this.redis.multi();
-      transaction.setex(canonicalKey, this.ttl, JSON.stringify(mapping));
-      for (const ptrKey of pointerKeys) {
-        transaction.setex(ptrKey, this.ttl, canonicalKey);
-      }
-      await transaction.exec();
+      await transaction([
+        ['SETEX', canonicalKey, this.ttl, JSON.stringify(mapping)],
+        ...pointerKeys.map((ptrKey): RedisCommand => ['SETEX', ptrKey, this.ttl, canonicalKey]),
+      ], this.redis);
 
       logger.debug(`[Redis ID Cache] SAVED mapping with canonical key: ${canonicalKey}`);
     } catch (error: any) {

@@ -81,19 +81,18 @@ export async function recordSigninFailure(
     const ttl = logTtlSeconds();
     const index = indexFor(entry.reason);
     const keep = indexMax();
-    await redis
-      .pipeline()
-      .set(`${FAILURE_PREFIX}${entry.id}`, JSON.stringify(entry), 'EX', ttl)
-      .zadd(index, Date.now(), entry.id)
-      .expire(index, ttl)
-      .exec();
+    await Promise.all([
+      redis.set(`${FAILURE_PREFIX}${entry.id}`, JSON.stringify(entry), 'EX', ttl),
+      redis.zadd(index, Date.now(), entry.id),
+      redis.expire(index, ttl),
+    ]);
 
     const stale: string[] = await redis.zrange(index, 0, String(-(keep + 1)));
     if (stale.length > 0) {
-      const pipeline = redis.pipeline();
-      for (const id of stale) pipeline.del(`${FAILURE_PREFIX}${id}`);
-      pipeline.zremrangebyrank(index, 0, -(keep + 1));
-      await pipeline.exec();
+      await Promise.all([
+        redis.del(...stale.map((id) => `${FAILURE_PREFIX}${id}`)),
+        redis.zremrangebyrank(index, 0, -(keep + 1)),
+      ]);
     }
   } catch (error: any) {
     logger.warn(`Could not record the sign-in failure: ${error.message}`);
@@ -102,7 +101,7 @@ export async function recordSigninFailure(
 
 async function readFailures(ids: string[]): Promise<SigninFailure[]> {
   if (ids.length === 0) return [];
-  const raw = await redis.mget(ids.map((id) => `${FAILURE_PREFIX}${id}`));
+  const raw = await redis.mget(...ids.map((id) => `${FAILURE_PREFIX}${id}`));
   const failures: SigninFailure[] = [];
   for (const value of raw) {
     if (!value) continue;
@@ -147,11 +146,7 @@ export async function clearSigninFailures(): Promise<void> {
       redis.zrange(FAILURE_INDEX, 0, '-1'),
       redis.zrange(UNVERIFIED_INDEX, 0, '-1'),
     ]);
-    const pipeline = redis.pipeline();
-    for (const id of [...refusals, ...unverified]) pipeline.del(`${FAILURE_PREFIX}${id}`);
-    pipeline.del(FAILURE_INDEX);
-    pipeline.del(UNVERIFIED_INDEX);
-    await pipeline.exec();
+    await redis.del(...[...refusals, ...unverified].map((id) => `${FAILURE_PREFIX}${id}`), FAILURE_INDEX, UNVERIFIED_INDEX);
   } catch (error: any) {
     logger.warn(`Could not clear the sign-in failures: ${error.message}`);
   }

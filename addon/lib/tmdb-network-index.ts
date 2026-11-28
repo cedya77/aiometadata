@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { request } from 'undici';
 import consola from 'consola';
 import redis from './redisClient';
+import { isRedisReady } from './redisReady';
 
 const logger = consola.withTag('TMDB-Networks');
 const gunzipAsync = promisify(gunzip);
@@ -161,7 +162,7 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
 async function loadNetworkExport(): Promise<NetworkIndexPayload> {
   const cacheKey = 'tmdb:tv_networks:export:index';
 
-  if (redis?.status === 'ready') {
+  if (isRedisReady()) {
     try {
       const cached = await withTimeout(redis.get(cacheKey), 1500, 'TMDB network cache read');
       if (cached) {
@@ -178,7 +179,7 @@ async function loadNetworkExport(): Promise<NetworkIndexPayload> {
 
   const payload = await downloadNetworkExport();
 
-  if (redis?.status === 'ready') {
+  if (isRedisReady()) {
     try {
       await withTimeout(redis.setex(cacheKey, networkExportTtl(), JSON.stringify(payload)), 1500, 'TMDB network cache write');
     } catch (error: any) {

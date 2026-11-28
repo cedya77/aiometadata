@@ -254,7 +254,7 @@ export async function recallReleases(keys: string[]): Promise<Array<string | nul
   const missing = keys.filter((_, i) => found[i] === null);
   if (!redis || !missing.length) return found;
   try {
-    const stored: Array<string | null> = await redis.mget(missing.map((key) => `jf:sp:rel:${key}`));
+    const stored: Array<string | null> = await redis.mget(...missing.map((key) => `jf:sp:rel:${key}`));
     let at = 0;
     return found.map((value, i) => {
       if (value !== null) return value;

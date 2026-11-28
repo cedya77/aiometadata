@@ -2,7 +2,9 @@
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import consola from 'consola';
 
-const redis: any = require('./redisClient');
+import type { RedisClient } from 'bun';
+
+const redis: RedisClient = require('./redisClient');
 
 const logger = consola.withTag('Redis-Tune');
 
@@ -24,9 +26,10 @@ const TUNINGS: Tuning[] = [
 
 const isDenied = (error: any): boolean => /NOPERM|unknown command|ERR unknown/i.test(String(error?.message || error));
 
+// RESP3 answers CONFIG GET with a map of parameter to value.
 async function currentValue(param: string): Promise<string | null> {
-  const reply = await redis.config('GET', param);
-  return Array.isArray(reply) && reply.length >= 2 ? String(reply[1]) : null;
+  const reply: Record<string, unknown> | null = await redis.send('CONFIG', ['GET', param]);
+  return reply && param in reply ? String(reply[param]) : null;
 }
 
 export async function applyRedisTuning(): Promise<{ changed: string[]; kept: number; skipped: string | null }> {
@@ -60,7 +63,7 @@ export async function applyRedisTuning(): Promise<{ changed: string[]; kept: num
     }
 
     try {
-      await redis.config('SET', param, value);
+      await redis.send('CONFIG', ['SET', param, value]);
       result.changed.push(`${param} ${current} -> ${value}`);
       logger.debug(`${param}: ${current} -> ${value} (${why})`);
     } catch (error: any) {

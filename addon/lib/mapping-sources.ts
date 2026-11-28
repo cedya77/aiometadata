@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import consola from 'consola';
 const redis = require('./redisClient');
+import { isRedisReady } from './redisReady';
 const { request } = require('undici');
 const logger = consola.withTag('ID Mappings');
 
@@ -38,7 +39,7 @@ export async function downloadCsv<T>(source: MappingSource, parse: (csv: string)
   };
 
   let unchanged = false;
-  if (redis && redis.status === 'ready') {
+  if (isRedisReady()) {
     try {
       const savedEtag = await redis.get(etagKey);
       if (savedEtag && fs.existsSync(cachePath)) {
@@ -97,7 +98,7 @@ export async function downloadCsv<T>(source: MappingSource, parse: (csv: string)
       }
       fs.mkdirSync(path.dirname(cachePath), { recursive: true });
       fs.writeFileSync(cachePath, csv);
-      if (redis && redis.status === 'ready' && headers.etag) await redis.set(etagKey, headers.etag);
+      if (isRedisReady() && headers.etag) await redis.set(etagKey, headers.etag);
       return parsed;
     } catch (error: any) {
       lastError = error;

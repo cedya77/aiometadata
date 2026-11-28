@@ -72,19 +72,20 @@ export async function flushMetrics(): Promise<void> {
   }
   if (!counters.size && !zincrs.size && !lists.size && !sets.size) return;
 
-  const pipeline = redis.pipeline();
-  for (const [key, by] of counters) pipeline.incrby(key, by);
-  for (const [key, bucket] of zincrs) for (const [member, by] of bucket) pipeline.zincrby(key, by, member);
+  // Issued in one tick, so they reach Redis in this order as one pipelined batch.
+  const sent: Promise<unknown>[] = [];
+  for (const [key, by] of counters) sent.push(redis.incrby(key, by));
+  for (const [key, bucket] of zincrs) for (const [member, by] of bucket) sent.push(redis.zincrby(key, by, member));
   for (const [key, bucket] of lists) {
-    pipeline.lpush(key, ...bucket.values);
-    pipeline.ltrim(key, 0, bucket.keep - 1);
+    sent.push(redis.lpush(key, ...bucket.values));
+    sent.push(redis.ltrim(key, 0, bucket.keep - 1));
   }
-  for (const [key, bucket] of sets) pipeline.sadd(key, ...bucket);
-  for (const [key, seconds] of expiries) pipeline.expire(key, seconds);
+  for (const [key, bucket] of sets) sent.push(redis.sadd(key, ...bucket));
+  for (const [key, seconds] of expiries) sent.push(redis.expire(key, seconds));
   counters.clear();
   zincrs.clear();
   lists.clear();
   sets.clear();
   expiries.clear();
-  await pipeline.exec();
+  await Promise.all(sent.map((reply) => reply.catch(() => undefined)));
 }

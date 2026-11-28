@@ -4,6 +4,7 @@ import consola from 'consola';
 import { IdField, IdMap, IndexStats, MappingIndex, ParsedMappings, buildIndex, lookup, parseMappingCsv } from './id-mapping-index';
 import { MappingSource, SOURCES, downloadCsv, readCachedCsv } from './mapping-sources';
 const redis = require('./redisClient');
+import { isRedisReady } from './redisReady';
 const logger = consola.withTag('ID Mappings');
 
 const UPDATE_INTERVAL_HOURS = parseInt(process.env.WIKI_MAPPER_UPDATE_INTERVAL_HOURS || '24');
@@ -49,7 +50,7 @@ async function loadAll(): Promise<Record<MediaType, MappingIndex>> {
 
 // Downloads save the ETag before the index is built; reset them so a failed load is re-fetched next time.
 async function clearSourceEtags(): Promise<void> {
-  if (!redis || redis.status !== 'ready') return;
+  if (!isRedisReady()) return;
   try {
     await redis.del(...Object.values(SOURCES).map((source) => source.etagKey));
   } catch (error: any) {
@@ -58,7 +59,7 @@ async function clearSourceEtags(): Promise<void> {
 }
 
 async function markUpdated(): Promise<void> {
-  if (!redis || redis.status !== 'ready') return;
+  if (!isRedisReady()) return;
   try {
     await redis.set(MAINTENANCE_KEY, Date.now().toString());
   } catch (error: any) {

@@ -80,12 +80,11 @@ class TimingMetrics {
         metadata
       });
 
-      this.redis.pipeline()
-        .lpush(key, data)
-        .ltrim(key, 0, this.maxSamples - 1)
-        .expire(key, this.ttl)
-        .exec()
-        .catch((error: any) => {
+      Promise.all([
+        this.redis.lpush(key, data),
+        this.redis.ltrim(key, 0, this.maxSamples - 1),
+        this.redis.expire(key, this.ttl),
+      ]).catch((error: any) => {
           logger.error(`Failed to record timing metric ${metric}:`, error.message);
         });
 

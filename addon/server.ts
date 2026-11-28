@@ -264,7 +264,7 @@ async function startServer(): Promise<void> {
       warn('redis', `not ready yet — attempt ${attempt}, ${Math.round(elapsedMs / 1000)}s elapsed`);
     }
   });
-  shutdownSequence.register('redis', () => redis.quit().then(() => undefined));
+  shutdownSequence.register('redis', async () => redis.close());
   require('./lib/eventLoopLag').startEventLoopMonitor();
   require('./lib/httpTiming').startHttpTiming();
   // Before anything is cached, so an unusable Redis stops the boot outright.

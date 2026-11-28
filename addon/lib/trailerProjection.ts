@@ -421,11 +421,10 @@ async function queueTrailerWarm(metas: any[], config: any, nextRunAt: number): P
   const keys = [...targets.keys()];
   let due: string[];
   try {
-    const replies = await redis.pipeline(keys.map((key) => ['pttl', key])).exec();
+    const replies = await Promise.all(keys.map((key) => redis.pttl(key)));
     const readAt = Date.now();
     due = keys.filter((_key, index) => {
-      const [error, remaining] = replies?.[index] || [];
-      if (error) throw error;
+      const remaining = replies[index];
       // -1 is a key that never expires, -2 one that is not there.
       const lasts = remaining === -1 || (typeof remaining === 'number' && remaining > 0 && readAt + remaining > nextRunAt);
       return !lasts;

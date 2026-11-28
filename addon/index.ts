@@ -7416,7 +7416,7 @@ addon.get('/api/cache/test-essential', requireDashboardAdmin, async (req, res) =
     const results = {};
     for (const key of essentialKeys) {
       const exists = await redis.exists(key);
-      results[key] = exists === 1;
+      results[key] = exists;
     }
     
     const allCached = Object.values(results).every(exists => exists);

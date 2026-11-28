@@ -180,9 +180,7 @@ async function deleteKeysByPattern(pattern: string, options: any = {}): Promise<
 
     for (let i = 0; i < keys.length; i += batchSize) {
       const chunk = keys.slice(i, i + batchSize);
-      const pipeline = redis.pipeline();
-      for (const k of chunk) pipeline.del(k);
-      await pipeline.exec();
+      await redis.del(...chunk);
       totalDeleted += chunk.length;
     }
   } while (cursor !== '0');

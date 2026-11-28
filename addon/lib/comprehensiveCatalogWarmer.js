@@ -14,6 +14,7 @@ const jikan = require('./mal');
 const { buildProxyArtUrl } = require('./posterCache/proxyArt.js');
 const database = require('./database');
 const redis = require('./redisClient');
+const { scanBatches } = require('./redisUtils');
 const { runWindow, insideWindow, msUntilWindow } = require('./runWindow');
 /** Slack for clock skew, so a key already sitting on the target is left alone. */
 const EXPIRY_TOLERANCE_MS = 1000;
@@ -332,34 +333,26 @@ class ComprehensiveCatalogWarmer {
 
       let scanned = 0;
       let adjusted = 0;
-      let cursor = '0';
 
-      do {
-        const [next, keys] = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', 500);
-        cursor = next;
-        if (!keys || keys.length === 0) continue;
+      for await (const keys of scanBatches(pattern, 500)) {
         scanned += keys.length;
 
-        const ttls = await redis.pipeline(keys.map((k) => ['pttl', k])).exec();
+        // A key whose TTL cannot be read is left as it is.
+        const ttls = await Promise.all(keys.map((k) => redis.pttl(k).catch(() => null)));
         // Read the clock next to the reply the TTLs came back in, so the round trip
         // is not mistaken for the key expiring late.
         const readAt = Date.now();
-        const pipeline = redis.pipeline();
-        let queued = 0;
-
-        keys.forEach((key, i) => {
-          const pttl = ttls?.[i]?.[1];
-          if (typeof pttl !== 'number' || pttl <= 0) return;
-          if (readAt + pttl <= targetAt + EXPIRY_TOLERANCE_MS) return;
-          pipeline.pexpireat(key, targetAt);
-          queued++;
+        const due = keys.filter((key, i) => {
+          const pttl = ttls[i];
+          if (typeof pttl !== 'number' || pttl <= 0) return false;
+          return readAt + pttl > targetAt + EXPIRY_TOLERANCE_MS;
         });
 
-        if (queued > 0) {
-          await pipeline.exec();
-          adjusted += queued;
+        if (due.length > 0) {
+          await Promise.all(due.map((key) => redis.pexpireat(key, targetAt).catch(() => undefined)));
+          adjusted += due.length;
         }
-      } while (cursor !== '0');
+      }
 
       const due = this.formatNextRunTime(nextRun);
       this.log('success', `Lined up ${adjusted} of ${scanned} catalog keys to expire before the next warmup ${due}`);

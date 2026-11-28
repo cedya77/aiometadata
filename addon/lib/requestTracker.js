@@ -387,9 +387,8 @@ class RequestTracker {
 
       const contentMap = new Map();
       for (const dayData of results) {
-        for (let i = 0; i < dayData.length; i += 2) {
-          const contentKey = dayData[i];
-          const score = parseInt(dayData[i + 1]) || 0;
+        for (const [contentKey, rawScore] of dayData) {
+          const score = parseInt(rawScore) || 0;
           contentMap.set(contentKey, (contentMap.get(contentKey) || 0) + score);
         }
       }
@@ -472,9 +471,8 @@ class RequestTracker {
         );
         const map = new Map();
         for (const dayData of results) {
-          for (let i = 0; i < dayData.length; i += 2) {
-            const key = dayData[i];
-            const score = parseInt(dayData[i + 1]) || 0;
+          for (const [key, rawScore] of dayData) {
+            const score = parseInt(rawScore) || 0;
             map.set(key, (map.get(key) || 0) + score);
           }
         }
@@ -538,17 +536,15 @@ class RequestTracker {
       const successMap = new Map();
 
       for (const dayData of searchResults) {
-        for (let i = 0; i < dayData.length; i += 2) {
-          const query = dayData[i];
-          const count = parseInt(dayData[i + 1]) || 0;
+        for (const [query, rawCount] of dayData) {
+          const count = parseInt(rawCount) || 0;
           searchMap.set(query, (searchMap.get(query) || 0) + count);
         }
       }
 
       for (const dayData of successResults) {
-        for (let i = 0; i < dayData.length; i += 2) {
-          const query = dayData[i];
-          const count = parseInt(dayData[i + 1]) || 0;
+        for (const [query, rawCount] of dayData) {
+          const count = parseInt(rawCount) || 0;
           successMap.set(query, (successMap.get(query) || 0) + count);
         }
       }
@@ -1015,12 +1011,11 @@ class RequestTracker {
   }
 
   async topErrorPaths(hours, limit) {
-    const pipeline = redis.pipeline();
-    for (const h of hours) pipeline.zrange(`error_paths:${h}`, 0, -1, "WITHSCORES");
+    const replies = await Promise.all(hours.map((h) => redis.zrange(`error_paths:${h}`, 0, -1, "WITHSCORES").catch(() => [])));
     const totals = new Map();
-    for (const [, flat] of (await pipeline.exec()) || []) {
-      for (let i = 0; i + 1 < (flat || []).length; i += 2) {
-        totals.set(flat[i], (totals.get(flat[i]) || 0) + (Number(flat[i + 1]) || 0));
+    for (const pairs of replies) {
+      for (const [member, score] of pairs) {
+        totals.set(member, (totals.get(member) || 0) + (Number(score) || 0));
       }
     }
     return [...totals]
@@ -1171,16 +1166,14 @@ class RequestTracker {
         timestamps.push(hour);
       }
 
-      const pipeline = redis.pipeline();
-      for (const key of keys) pipeline.get(key);
-      const results = await pipeline.exec();
+      const results = await Promise.all(keys.map((key) => redis.get(key).catch(() => null)));
 
       const grid = Array.from({ length: 7 }, () => new Array(24).fill(0));
       let peak = 0;
 
       const fmt = tz ? { timeZone: tz } : undefined;
       for (let i = 0; i < timestamps.length; i++) {
-        const val = results[i]?.[1] ? parseInt(results[i][1]) : 0;
+        const val = results[i] ? parseInt(results[i]) : 0;
         if (val <= 0) continue;
         let day, hour;
         if (fmt) {
@@ -1297,12 +1290,11 @@ class RequestTracker {
       };
 
       // Store in Redis with 7 day TTL using pipeline (fire-and-forget)
-      redis.pipeline()
-        .set(`error_log:${errorId}`, JSON.stringify(errorLog), "EX", 86400 * 7)
-        .zadd("error_logs", Date.now(), errorId)
-        .expire("error_logs", 86400 * 7)
-        .exec()
-        .catch(() => {});
+      Promise.all([
+        redis.set(`error_log:${errorId}`, JSON.stringify(errorLog), "EX", 86400 * 7),
+        redis.zadd("error_logs", Date.now(), errorId),
+        redis.expire("error_logs", 86400 * 7),
+      ]).catch(() => {});
 
       logger.info(`[Request Tracker] Logged ${level}: ${message}`);
     } catch (error) {
@@ -1379,12 +1371,8 @@ class RequestTracker {
       }
 
       // Delete all error log entries and the sorted set
-      const pipeline = redis.pipeline();
-      for (const key of keysToDelete) {
-        pipeline.del(key);
-      }
-      pipeline.del("error_logs");
-      await pipeline.exec();
+      const allKeys = [...keysToDelete, "error_logs"];
+      for (let i = 0; i < allKeys.length; i += 500) await redis.del(...allKeys.slice(i, i + 500));
 
       const clearedCount = keysToDelete.size;
       logger.info(`[Request Tracker] Cleared ${clearedCount} error logs`);

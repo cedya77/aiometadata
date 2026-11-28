@@ -8,6 +8,7 @@ import { pipeline } from 'stream';
 import { request } from 'undici';
 import consola from 'consola';
 import redis from './redisClient';
+import { isRedisReady } from './redisReady';
 import { RatingsTable, type ImdbRating } from './imdbRatingsTable';
 const buildInfo = require('./buildInfo');
 
@@ -51,7 +52,7 @@ function install(next: RatingsTable, etag: string | null): void {
 }
 
 async function dropLegacyRedisCopy(): Promise<void> {
-  if (legacyRedisCopyDropped || redis?.status !== 'ready') return;
+  if (legacyRedisCopyDropped || !isRedisReady()) return;
   legacyRedisCopyDropped = true;
   try {
     await redis.unlink(...LEGACY_REDIS_KEYS);
@@ -92,7 +93,7 @@ async function saveSnapshot(): Promise<void> {
 }
 
 async function markUpdated(): Promise<void> {
-  if (redis?.status !== 'ready') return;
+  if (!isRedisReady()) return;
   try {
     await redis.set('maintenance:last_imdb_ratings_update', Date.now().toString());
   } catch (error) {

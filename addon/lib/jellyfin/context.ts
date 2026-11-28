@@ -9,6 +9,7 @@ import { noteAccountOwner, noteMarksUnaired, noteProfile, noteWantsPeople, runIn
 import { accountOwner } from '../accounts';
 
 const redis: any = require('../redisClient');
+import { transaction } from '../redisUtils';
 const { envInt } = require('../../utils/envNumber');
 
 const seenRecently = new LRUCache<string, true>({ max: 10000, ttl: 60 * 60 * 1000 });
@@ -22,12 +23,11 @@ function markSeen(userUUID: string): void {
   if (!redis || seenRecently.has(userUUID)) return;
   seenRecently.set(userUUID, true);
   const ttl = envInt('JELLYFIN_ACTIVE_DAYS', 7, 1) * 24 * 60 * 60;
-  redis.multi()
-    .hsetex(SEEN_KEY, 'EX', ttl, 'FIELDS', 1, userUUID, String(Date.now()))
-    .expire(SEEN_KEY, ttl, 'NX')
-    .expire(SEEN_KEY, ttl, 'GT')
-    .exec()
-    .catch(() => undefined);
+  transaction([
+    ['HSETEX', SEEN_KEY, 'EX', ttl, 'FIELDS', 1, userUUID, String(Date.now())],
+    ['EXPIRE', SEEN_KEY, ttl, 'NX'],
+    ['EXPIRE', SEEN_KEY, ttl, 'GT'],
+  ]).catch(() => undefined);
 }
 
 /** Every configuration a client signed in to within the active window. */
@@ -71,7 +71,7 @@ export async function seenRecentlyBy(userUUID: string): Promise<boolean> {
   if (seenRecently.has(userUUID)) return true;
   if (!redis) return false;
   try {
-    return (await redis.hexists(SEEN_KEY, userUUID)) === 1;
+    return await redis.hexists(SEEN_KEY, userUUID);
   } catch {
     return false;
   }

@@ -6,6 +6,7 @@ import { request } from 'undici';
 import consola from 'consola';
 import { LRUCache } from 'lru-cache';
 import redis from './redisClient';
+import { isRedisReady } from './redisReady';
 
 const logger = consola.withTag('TMDB-Keywords');
 const gunzipAsync = promisify(gunzip);
@@ -169,7 +170,7 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
 async function loadKeywordExport(): Promise<KeywordIndexPayload> {
   const cacheKey = 'tmdb:keywords:export:index';
 
-  if (redis?.status === 'ready') {
+  if (isRedisReady()) {
     try {
       const cached = await withTimeout(redis.get(cacheKey), 1500, 'TMDB keyword cache read');
       if (cached) {
@@ -186,7 +187,7 @@ async function loadKeywordExport(): Promise<KeywordIndexPayload> {
 
   const payload = await downloadKeywordExport();
 
-  if (redis?.status === 'ready') {
+  if (isRedisReady()) {
     try {
       await withTimeout(redis.setex(cacheKey, keywordExportTtl(), JSON.stringify(payload)), 1500, 'TMDB keyword cache write');
     } catch (error: any) {

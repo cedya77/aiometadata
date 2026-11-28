@@ -4,6 +4,7 @@ const fs = require('fs').promises;
 const path = require('path');
 const axios = require('axios');
 const redis = require('./redisClient');
+const { isRedisReady } = require('./redisReady');
 const xml2js = require('xml2js');
 const consola = require('consola');
 
@@ -106,7 +107,7 @@ function processAndIndexXmlData(xmlData) {
  * @param {boolean} force - If true, bypass ETag check and force re-download
  */
 async function downloadAndProcessAnimeList(force = false, skipReloadOnUnchangedEtag = false) {
-  const useRedisCache = redis && redis.status === 'ready';
+  const useRedisCache = isRedisReady();
 
   try {
     if (useRedisCache && !force) {

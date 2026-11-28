@@ -13,6 +13,7 @@ import { EMPTY_USER_DATA } from './dto';
 import { walkRecords } from './walkRecords';
 import { placeholderSources } from './streams';
 import redis from '../redisClient';
+import { transaction, type RedisCommand } from '../redisUtils';
 import type { CatalogRef } from './views';
 import { viewerAccountOwner, viewerMarksUnaired, viewerProfile, viewerReadsExtensions, viewerWantsPeople } from './viewer';
 import { SERVER_WATCHLIST_PREFIX } from '../serverWatchlist';
@@ -148,17 +149,17 @@ export async function flushRememberedImages(): Promise<void> {
   // One hash per scope rather than a key per item: a key each grew to six
   // figures on a busy instance and slowed every scan of the keyspace.
   try {
-    const tx = redis.multi();
+    const commands: RedisCommand[] = [];
     for (const [hash, fields] of batches) {
       // Spread arguments are bounded by the stack, so a burst of art goes in slices.
       const entries = [...fields];
       for (let at = 0; at < entries.length; at += IMAGE_FIELDS_PER_COMMAND) {
         const slice = entries.slice(at, at + IMAGE_FIELDS_PER_COMMAND);
-        tx.hsetex(hash, 'EX', ttl, 'FIELDS', slice.length, ...slice.flat());
+        commands.push(['HSETEX', hash, 'EX', ttl, 'FIELDS', slice.length, ...slice.flat()]);
       }
-      tx.expire(hash, ttl, 'NX').expire(hash, ttl, 'GT');
+      commands.push(['EXPIRE', hash, ttl, 'NX'], ['EXPIRE', hash, ttl, 'GT']);
     }
-    await tx.exec();
+    await transaction(commands);
   } catch {
     // Art is a cache; a lost write is read from the meta again.
   }

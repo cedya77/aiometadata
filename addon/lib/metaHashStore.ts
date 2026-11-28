@@ -1,12 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import type { RedisClient } from 'bun';
 import consola from 'consola';
+import { transaction, type RedisCommand } from './redisUtils';
 
-const redis: any = require('./redisClient');
+const redis: RedisClient | null = require('./redisClient');
 const { encodeCachePayload }: any = require('./cacheCodec');
 const { forgetHeld }: any = require('./metaMemory');
 
 const logger = consola.withTag('Meta-Hash');
+
+// Bun's client reads hash fields only as UTF-8 text, so compressed (binary)
+// payloads are kept in the hash as base64 behind this marker.
+const BASE64_MARKER = 'AIOMC1:B64:';
+// A field the binary format wrote; it does not survive a UTF-8 read.
+const BINARY_HEADER = 'AIOMC1:LZ4:';
+
+function toHashValue(value: Buffer | string): string {
+  return Buffer.isBuffer(value) ? BASE64_MARKER + value.toString('base64') : value;
+}
+
+function fromHashValue(value: string | null): Buffer | string | null {
+  if (value === null) return null;
+  return value.startsWith(BASE64_MARKER) ? Buffer.from(value.slice(BASE64_MARKER.length), 'base64') : value;
+}
 
 /** Per-field hash expiry, which the meta cache is built on: Redis 8.0 and up. */
 const REQUIRED_COMMANDS = ['HSETEX', 'HTTL'];
@@ -30,7 +47,7 @@ export async function assertMetaHashSupport(): Promise<void> {
   for (const name of REQUIRED_COMMANDS) {
     let reply: any;
     try {
-      reply = await redis.command('INFO', name.toLowerCase());
+      reply = await redis.send('COMMAND', ['INFO', name.toLowerCase()]);
     } catch (error: any) {
       logger.info(`This Redis does not answer COMMAND (${error?.message}), so ${REQUIRED_COMMANDS.join(' and ')} were taken on trust`);
       return;
@@ -71,24 +88,24 @@ export type MetaHashEntry = {
   encoded?: Buffer;
 };
 
-async function encodeEntries(entries: MetaHashEntry[]): Promise<Array<Buffer | string>> {
-  return Promise.all(entries.map((entry) => entry.encoded ?? encodeCachePayload(entry.componentData)));
+async function encodeEntries(entries: MetaHashEntry[]): Promise<string[]> {
+  const values: Array<Buffer | string> = await Promise.all(entries.map((entry) => entry.encoded ?? encodeCachePayload(entry.componentData)));
+  return values.map(toHashValue);
 }
 
 // The key's own TTL only keeps it evictable under volatile-* policies (a hash
 // with field TTLs alone reports -1); freshness lives on the fields. NX gives a
 // new key its TTL and GT only ever extends it, so it covers the longest field.
-function queueKeyExpiry(tx: any, key: string, ttl: number): void {
-  tx.expire(key, ttl, 'NX');
-  tx.expire(key, ttl, 'GT');
+function keyExpiry(key: string, ttl: number): RedisCommand[] {
+  return [['EXPIRE', key, ttl, 'NX'], ['EXPIRE', key, ttl, 'GT']];
 }
 
-async function execOrWarn(tx: any, key: string): Promise<any[] | null> {
+async function execOrWarn(commands: RedisCommand[], key: string): Promise<unknown[] | null> {
   try {
-    const results = await tx.exec();
-    const failed = results?.find(([error]: any) => error);
+    const results = await transaction(commands);
+    const failed = results?.find((reply) => reply instanceof Error) as Error | undefined;
     if (failed) {
-      logger.warn(`Meta hash write failed for ${key}: ${failed[0]?.message}`);
+      logger.warn(`Meta hash write failed for ${key}: ${failed.message}`);
       return null;
     }
     return results;
@@ -99,17 +116,18 @@ async function execOrWarn(tx: any, key: string): Promise<any[] | null> {
 }
 
 /** Reads the given fields and `basic`'s remaining TTL in one round trip. */
-export async function readMetaHash(key: string, fields: string[]): Promise<{ values: Array<Buffer | null>; basicTtl: number }> {
+export async function readMetaHash(key: string, fields: string[]): Promise<{ values: Array<Buffer | string | null>; basicTtl: number }> {
   const empty = { values: fields.map(() => null), basicTtl: -2 };
   if (!redis || fields.length === 0) return empty;
-  const results = await redis.pipeline()
-    .hmgetBuffer(key, ...fields)
-    .httl(key, 'FIELDS', 1, 'basic')
-    .exec();
-  const [readError, values] = results[0];
-  if (readError) throw readError;
-  const [ttlError, ttls] = results[1];
-  return { values, basicTtl: ttlError ? -2 : Number(ttls?.[0] ?? -2) };
+  const [raw, ttls] = await Promise.all([
+    redis.hmget(key, ...fields) as Promise<Array<string | null>>,
+    redis.send('HTTL', [key, 'FIELDS', '1', 'basic']).catch(() => null) as Promise<number[] | null>,
+  ]);
+  // A binary-format field is a miss; dropping it lets the fill path rewrite it.
+  const unreadable = fields.filter((_field, index) => raw[index]?.startsWith(BINARY_HEADER));
+  if (unreadable.length > 0) redis.send('HDEL', [key, ...unreadable]).catch(() => undefined);
+  const values = raw.map((value) => (value?.startsWith(BINARY_HEADER) ? null : fromHashValue(value)));
+  return { values, basicTtl: Number(ttls?.[0] ?? -2) };
 }
 
 /**
@@ -121,7 +139,7 @@ export async function writeMetaHashReplace({ key, entries, ttl, hdelFields = [] 
   const seconds = Math.floor(ttl);
   if (!redis || entries.length === 0 || !(seconds >= 1)) return false;
 
-  let values: Array<Buffer | string>;
+  let values: string[];
   try {
     values = await encodeEntries(entries);
   } catch (error: any) {
@@ -129,14 +147,14 @@ export async function writeMetaHashReplace({ key, entries, ttl, hdelFields = [] 
     return false;
   }
 
-  const fieldValues: Array<Buffer | string> = [];
+  const fieldValues: string[] = [];
   entries.forEach((entry, index) => fieldValues.push(entry.field, values[index]));
 
-  const tx = redis.multi();
-  if (hdelFields.length > 0) tx.hdel(key, ...hdelFields);
-  tx.hsetex(key, 'EX', seconds, 'FIELDS', entries.length, ...fieldValues);
-  queueKeyExpiry(tx, key, seconds);
-  const results = await execOrWarn(tx, key);
+  const commands: RedisCommand[] = [];
+  if (hdelFields.length > 0) commands.push(['HDEL', key, ...hdelFields]);
+  commands.push(['HSETEX', key, 'EX', seconds, 'FIELDS', entries.length, ...fieldValues]);
+  commands.push(...keyExpiry(key, seconds));
+  const results = await execOrWarn(commands, key);
   forgetHeld(key);
   return results !== null;
 }
@@ -153,7 +171,7 @@ export async function writeMetaHashFill({ key, entries, ttl, basicTtl }: { key: 
   const cap = Math.floor(carriesBasic ? ttl : Math.min(ttl, basicTtl));
   if (!(cap >= 1)) return 0;
 
-  let values: Array<Buffer | string>;
+  let values: string[];
   try {
     values = await encodeEntries(entries);
   } catch (error: any) {
@@ -161,11 +179,10 @@ export async function writeMetaHashFill({ key, entries, ttl, basicTtl }: { key: 
     return 0;
   }
 
-  const tx = redis.multi();
-  entries.forEach((entry, index) => tx.hsetex(key, 'FNX', 'EX', cap, 'FIELDS', 1, entry.field, values[index]));
-  queueKeyExpiry(tx, key, cap);
-  const results = await execOrWarn(tx, key);
+  const commands: RedisCommand[] = entries.map((entry, index) => ['HSETEX', key, 'FNX', 'EX', cap, 'FIELDS', 1, entry.field, values[index]]);
+  commands.push(...keyExpiry(key, cap));
+  const results = await execOrWarn(commands, key);
   forgetHeld(key);
   if (!results) return 0;
-  return results.slice(0, entries.length).filter(([, written]: any) => written === 1).length;
+  return results.slice(0, entries.length).filter((written) => written === 1).length;
 }

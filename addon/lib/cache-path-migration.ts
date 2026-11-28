@@ -3,6 +3,7 @@
 const fs: any = require('fs').promises;
 const path: any = require('path');
 const redis: any = require('./redisClient');
+import { isRedisReady } from './redisReady';
 import consola from 'consola';
 const logger = consola.withTag('Cache Migration');
 
@@ -43,7 +44,7 @@ async function runCachePathMigration(): Promise<void> {
       }
     }
 
-    if (redis && redis.status === 'ready') {
+    if (isRedisReady()) {
       try {
         const migrationCompleted = await redis.get(MIGRATION_KEY);
         if (migrationCompleted === 'completed') {
@@ -79,7 +80,7 @@ async function runCachePathMigration(): Promise<void> {
       }
     }
 
-    if (redis && redis.status === 'ready') {
+    if (isRedisReady()) {
       for (const etagKey of ETAG_KEYS) {
         try {
           await redis.del(etagKey);

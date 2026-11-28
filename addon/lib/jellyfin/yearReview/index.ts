@@ -90,7 +90,7 @@ function markOpened(key: string): void {
 async function openedLately(key: string): Promise<boolean> {
   if (!redis || saveRebuildDays() === 0) return false;
   try {
-    return (await redis.exists(openedKey(key))) === 1;
+    return await redis.exists(openedKey(key));
   } catch {
     return false;
   }

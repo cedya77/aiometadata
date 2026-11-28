@@ -3,6 +3,7 @@
 import crypto from 'crypto';
 import consola from 'consola';
 import redis from './redisClient';
+import { isRedisReady } from './redisReady';
 import { getSetting } from './settingsService';
 
 const logger = consola.withTag('DeviceAuth');
@@ -125,7 +126,7 @@ function parseSession(raw: unknown): DeviceAuthSession | null {
 const NO_ANSWER = Symbol('no answer');
 
 async function readFromRedis(id: string): Promise<DeviceAuthSession | null | typeof NO_ANSWER> {
-  if (!redis || redis.status !== 'ready') return NO_ANSWER;
+  if (!isRedisReady()) return NO_ANSWER;
   try {
     const raw = await within(redis.get(sessionKey(id)), REDIS_READ_WAIT_MS);
     if (raw === TIMED_OUT) {

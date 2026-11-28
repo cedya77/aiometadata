@@ -3,6 +3,7 @@
 import crypto from 'crypto';
 import consola from 'consola';
 import redis from './redisClient';
+import { scanBatches } from './redisUtils';
 import { getSetting } from './settingsService';
 import { isPermission, type Permission } from './permissions';
 import { isOidcConfigured, readOidcConfig, resolvePermissions } from './oidc';
@@ -16,7 +17,7 @@ const INDEX_COMPLETE_KEY = 'auth:account-sessions-complete';
 
 async function indexComplete(): Promise<boolean> {
   try {
-    return (await redis.exists(INDEX_COMPLETE_KEY)) === 1;
+    return await redis.exists(INDEX_COMPLETE_KEY);
   } catch {
     return false;
   }
@@ -33,8 +34,9 @@ function accountSessionsKey(accountId: string): string {
  * after a longer one, stranding live sessions outside the index.
  */
 async function refreshIndexExpiry(key: string): Promise<void> {
-  const top: string[] = await redis.zrange(key, -1, '-1', 'WITHSCORES');
-  if (top.length === 2) await redis.pexpireat(key, Number(top[1]) + 60000);
+  // RESP3 pairs each member with its score: [[member, score]].
+  const top = await redis.send('ZRANGE', [key, '-1', '-1', 'WITHSCORES']) as Array<[string, number]>;
+  if (top.length === 1) await redis.pexpireat(key, Number(top[0][1]) + 60000);
 }
 const DEFAULT_TTL_SECONDS = 24 * 60 * 60;
 
@@ -132,10 +134,7 @@ export async function countAccountSessions(accountId: string): Promise<number> {
 async function scanSessions(
   visit: (id: string, record: any) => Promise<void>
 ): Promise<void> {
-  let cursor = '0';
-  do {
-    const [next, keys] = await redis.scan(cursor, 'MATCH', `${SESSION_PREFIX}*`, 'COUNT', 1000);
-    cursor = next;
+  for await (const keys of scanBatches(`${SESSION_PREFIX}*`, 1000)) {
     for (const key of keys) {
       const raw = await redis.get(key);
       if (!raw) continue;
@@ -148,7 +147,7 @@ async function scanSessions(
       }
       await visit(key.slice(SESSION_PREFIX.length), record);
     }
-  } while (cursor !== '0');
+  }
 }
 
 /**

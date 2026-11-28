@@ -5,6 +5,7 @@ import { envInt } from '../envNumber';
 
 const logger = consola.withTag('Recommendations');
 const redis: any = require('../../lib/redisClient');
+import { scanBatches } from '../../lib/redisUtils';
 const { runWithRequestContext }: any = require('../../lib/logBuffer');
 
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -64,12 +65,9 @@ export async function sweepRecommendations(): Promise<{ checked: number; refresh
     const leadMs = envInt('RECOMMENDATION_REFRESH_LEAD', 3600, 60) * 1000;
 
     const seen: string[] = [];
-    let cursor = '0';
-    do {
-      const [next, keys]: [string, string[]] = await redis.scan(cursor, 'MATCH', 'recommendations:seen:*', 'COUNT', 500);
-      cursor = next;
+    for await (const keys of scanBatches('recommendations:seen:*', 500)) {
       for (const key of keys) seen.push(key.slice('recommendations:seen:'.length));
-    } while (cursor !== '0');
+    }
 
     for (const viewer of seen) {
       await new Promise((resolve) => setImmediate(resolve));

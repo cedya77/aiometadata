@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import type { RedisClient } from 'bun';
 import redis from './redisClient';
 
 const READY_EVENT_TIMEOUT_MS = parseInt(process.env.REDIS_READY_TIMEOUT_MS || '15000', 10);
@@ -42,37 +43,34 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-/** Resolves on `ready`; rejects (retryably) on `end` or when the attempt budget runs out. */
-function waitForReadyEvent(client: any, timeoutMs: number, signal?: AbortSignal): Promise<void> {
+/** Whether the client holds an open connection. */
+export function isRedisReady(client: RedisClient | null = redis): boolean {
+  return !!client && client.connected;
+}
+
+export function redisStatus(client: RedisClient | null = redis): 'ready' | 'disconnected' {
+  return isRedisReady(client) ? 'ready' : 'disconnected';
+}
+
+function connectWithin(client: RedisClient, timeoutMs: number, signal?: AbortSignal): Promise<void> {
   return new Promise<void>((resolve, reject) => {
-    let timer: NodeJS.Timeout | undefined;
-
-    const cleanup = () => {
-      if (timer) clearTimeout(timer);
-      client.off('ready', onReady);
-      client.off('end', onEnd);
+    const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort);
-    };
-
-    const onReady = () => { cleanup(); resolve(); };
-    const onEnd = () => { cleanup(); reject(new Error('Redis connection ended before becoming ready')); };
-    const onAbort = () => { cleanup(); reject(new Error('Redis wait aborted')); };
-
-    client.on('ready', onReady);
-    client.on('end', onEnd);
-    signal?.addEventListener('abort', onAbort, { once: true });
-
-    timer = setTimeout(() => {
-      cleanup();
-      reject(new Error(`Redis did not become ready within ${timeoutMs}ms (status: ${client.status})`));
+      reject(new Error(`Redis did not become ready within ${timeoutMs}ms`));
     }, timeoutMs);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error('Redis wait aborted'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    client.connect().then(
+      () => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); resolve(); },
+      (error) => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); reject(error); },
+    );
   });
 }
 
-const isBenignConnectError = (message: string): boolean =>
-  message.includes('Redis is already connecting') || message.includes('Redis is already connected');
-
-export async function waitForClientReady(client: any, options: WaitOptions = {}): Promise<void> {
+export async function waitForClientReady(client: RedisClient, options: WaitOptions = {}): Promise<void> {
   const readyTimeoutMs = options.readyTimeoutMs ?? READY_EVENT_TIMEOUT_MS;
   const retryDelayMs = options.retryDelayMs ?? defaultRetryDelay;
   const startedAt = Date.now();
@@ -80,28 +78,11 @@ export async function waitForClientReady(client: any, options: WaitOptions = {})
 
   for (;;) {
     throwIfAborted(options.signal);
-
-    if (String(client.status) === 'ready') {
-      return;
-    }
+    if (isRedisReady(client)) return;
 
     attempt++;
     try {
-      if (['wait', 'end', 'close'].includes(String(client.status))) {
-        try {
-          await client.connect();
-        } catch (error: any) {
-          if (!isBenignConnectError(error?.message || '')) {
-            throw error;
-          }
-        }
-      }
-
-      if (String(client.status) === 'ready') {
-        return;
-      }
-
-      await waitForReadyEvent(client, readyTimeoutMs, options.signal);
+      await connectWithin(client, readyTimeoutMs, options.signal);
       return;
     } catch (error: any) {
       throwIfAborted(options.signal);
@@ -109,7 +90,7 @@ export async function waitForClientReady(client: any, options: WaitOptions = {})
       options.onWaiting?.({
         attempt,
         elapsedMs: Date.now() - startedAt,
-        status: String(client.status),
+        status: redisStatus(client),
         reason: error?.message || String(error)
       });
 

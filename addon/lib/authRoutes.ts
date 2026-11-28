@@ -142,7 +142,7 @@ async function ssoRateLimit(req: any, res: any, next: any): Promise<void> {
       // Recording the refusal must not decide whether it is refused: anything
       // thrown here would reach the outer catch and let the request through.
       try {
-        const first = await redis.set(`${key}:logged`, '1', 'EX', windowSeconds + 10, 'NX');
+        const first = await redis.set(`${key}:logged`, '1', 'EX', String(windowSeconds + 10), 'NX');
         if (first) {
           await recordSigninFailure({
             reason: 'rate-limited',

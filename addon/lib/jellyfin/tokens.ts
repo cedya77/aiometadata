@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import consola from 'consola';
 import { LRUCache } from 'lru-cache';
 import redis from '../redisClient';
+import { scanBatches } from '../redisUtils';
 import { envInt } from '../../utils/envNumber';
 
 const logger = consola.withTag('JellyfinAuth');
@@ -143,7 +144,7 @@ export async function revokeUserTokens(userUUID: string, profileId?: string | nu
   else await database.deleteJellyfinTokensForProfile(userUUID, profileId);
   if (!redis) return;
   const keys: string[] = [];
-  for await (const batch of redis.scanStream({ match: `${LEGACY_PREFIX}*`, count: 500 })) keys.push(...batch);
+  for await (const batch of scanBatches(`${LEGACY_PREFIX}*`, 500)) keys.push(...batch);
   for (const key of keys) {
     if (matches(decodeLegacy(await redis.get(key)))) await redis.del(key);
   }

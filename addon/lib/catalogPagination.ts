@@ -4,6 +4,7 @@ import consola from 'consola';
 import { createHash } from 'crypto';
 import { LRUCache } from 'lru-cache';
 import redis from './redisClient.js';
+import { transaction } from './redisUtils';
 import { envInt } from '../utils/envNumber';
 
 const logger = consola.withTag('CatalogPagination');
@@ -124,10 +125,10 @@ export async function readCursor(key: string, served: number): Promise<CatalogCu
 export async function writeCursor(key: string, cursor: CatalogCursor): Promise<void> {
   if (redis) {
     try {
-      await redis.multi()
-        .hset(key, String(cursor.served), JSON.stringify(cursor))
-        .expire(key, cursorTtlSeconds())
-        .exec();
+      await transaction([
+        ['HSET', key, String(cursor.served), JSON.stringify(cursor)],
+        ['EXPIRE', key, cursorTtlSeconds()],
+      ]);
     } catch (error: any) {
       logger.debug(`Cursor write failed for ${key}: ${error.message}`);
     }

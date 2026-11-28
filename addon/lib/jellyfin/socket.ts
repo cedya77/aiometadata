@@ -5,6 +5,7 @@ import { LRUCache } from 'lru-cache';
 import { createHash, randomUUID } from 'crypto';
 import { envInt } from '../../utils/envNumber';
 import redis from '../redisClient';
+import { transaction } from '../redisUtils';
 import { readTokenSession } from './tokens';
 import { profileKey, profileUserId } from './profiles';
 import { dashedGuid } from './idsCodec';
@@ -120,25 +121,42 @@ function deliver(scope: string, list: any[]): void {
   }
 }
 
+function onMessage(raw: string, channel: string): void {
+  try {
+    const message = JSON.parse(raw);
+    if (message?.o === ORIGIN || typeof message?.s !== 'string') return;
+    if (channel === CHANNEL && Array.isArray(message.l)) deliver(message.s, message.l);
+    else if (channel === COMMANDS && typeof message.d === 'string' && typeof message.t === 'string') command(message.s, message.d, message.t, message.p);
+  } catch {
+    /* not ours */
+  }
+}
+
+// A subscriber does not resubscribe after its connection drops, so it is made again.
+function resubscribeSoon(): void {
+  subscribed = false;
+  setTimeout(subscribe, 2000).unref?.();
+}
+
 function subscribe(): void {
   if (subscribed || !redis) return;
   subscribed = true;
-  const subscriber = redis.duplicate();
-  subscriber.on('error', (error: Error) => logger.debug(`User data subscriber: ${error.message}`));
-  subscriber.on('message', (channel: string, raw: string) => {
+  redis.duplicate().then(async (subscriber) => {
+    subscriber.onclose = (error: Error) => {
+      logger.debug(`User data subscriber: ${error?.message}`);
+      resubscribeSoon();
+    };
     try {
-      const message = JSON.parse(raw);
-      if (message?.o === ORIGIN || typeof message?.s !== 'string') return;
-      if (channel === CHANNEL && Array.isArray(message.l)) deliver(message.s, message.l);
-      else if (channel === COMMANDS && typeof message.d === 'string' && typeof message.t === 'string') command(message.s, message.d, message.t, message.p);
-    } catch {
-      /* not ours */
+      await subscriber.subscribe(CHANNEL, onMessage);
+      await subscriber.subscribe(COMMANDS, onMessage);
+    } catch (error: any) {
+      subscriber.onclose = null;
+      subscriber.close();
+      throw error;
     }
-  });
-  subscriber.subscribe(CHANNEL, COMMANDS).catch((error: Error) => {
-    subscribed = false;
-    subscriber.disconnect();
+  }).catch((error: Error) => {
     logger.debug(`User data subscribe failed: ${error.message}`);
+    resubscribeSoon();
   });
 }
 
@@ -221,13 +239,11 @@ function markListening(scope: string, deviceId: string | null): void {
   const ttl = pingMs() * 3;
   redis?.set(`${LISTENING}${scope}`, '1', 'PX', ttl).catch(() => undefined);
   if (!deviceId || !redis) return;
-  redis
-    .multi()
-    .hset(`${DEVICES}${scope}`, deviceId, String(Date.now()))
-    .pexpire(`${DEVICES}${scope}`, ttl)
-    .pexpire(`${CAPABILITIES}${scope}:${deviceId}`, detailsMs())
-    .exec()
-    .catch(() => undefined);
+  transaction([
+    ['HSET', `${DEVICES}${scope}`, deviceId, String(Date.now())],
+    ['PEXPIRE', `${DEVICES}${scope}`, ttl],
+    ['PEXPIRE', `${CAPABILITIES}${scope}:${deviceId}`, detailsMs()],
+  ]).catch(() => undefined);
 }
 
 function command(scope: string, deviceId: string, MessageType: string, Data: any): number {
@@ -296,8 +312,8 @@ export async function liveDevices(userUUID: string, profile: string): Promise<Li
   let named: Array<string | null> = [];
   if (redis && ids.length) {
     [stored, named] = await Promise.all([
-      redis.mget(ids.map((id) => `${CAPABILITIES}${scope}:${id}`)).catch(() => []),
-      redis.mget(ids.map((id) => `${DEVICE_NAME}${userUUID}:${id}`)).catch(() => []),
+      redis.mget(...ids.map((id) => `${CAPABILITIES}${scope}:${id}`)).catch(() => []),
+      redis.mget(...ids.map((id) => `${DEVICE_NAME}${userUUID}:${id}`)).catch(() => []),
     ]);
   }
   const parse = (value: string | null | undefined): any => {
@@ -343,7 +359,7 @@ export async function hasListeners(userUUID: string, profile: string): Promise<b
   if (listeners.get(scope)?.size) return true;
   if (!redis) return false;
   try {
-    return (await redis.exists(`${LISTENING}${scope}`)) === 1;
+    return await redis.exists(`${LISTENING}${scope}`);
   } catch {
     return false;
   }

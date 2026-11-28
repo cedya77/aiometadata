@@ -1,9 +1,40 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-const redis: any = require('./redisClient');
-const consola: any = require('consola');
-const logger: any = consola.withTag('Redis-Utils');
+import type { RedisClient } from 'bun';
+const redis: RedisClient | null = require('./redisClient');
 const { forgetAllHeld }: any = require('./metaMemory');
+
+export type RedisArg = string | number | Buffer | Uint8Array;
+export type RedisCommand = [string, ...RedisArg[]];
+
+const toArg = (value: RedisArg): any => (typeof value === 'number' ? String(value) : value);
+
+/**
+ * MULTI ... EXEC on the shared connection. Every command is written in the same
+ * tick, so no other caller's command can land inside the transaction. Resolves
+ * to EXEC's replies; a command that failed inside the transaction has its Error
+ * as its reply. Rejects when the transaction itself is refused.
+ */
+export function transaction(commands: RedisCommand[], client: RedisClient | null = redis): Promise<unknown[]> {
+  if (!client) return Promise.reject(new Error('Redis client is not available'));
+  const sent = [
+    client.send('MULTI', []),
+    ...commands.map(([command, ...args]) => client.send(command, args.map(toArg))),
+    client.send('EXEC', []),
+  ];
+  return Promise.all(sent).then((replies) => replies[replies.length - 1] as unknown[]);
+}
+
+/** Keys matching `pattern`, one SCAN page at a time. */
+export async function* scanBatches(pattern: string, count = 1000, client: RedisClient | null = redis): AsyncGenerator<string[]> {
+  if (!client) return;
+  let cursor = '0';
+  do {
+    const [next, keys] = await client.send('SCAN', [cursor, 'MATCH', pattern, 'COUNT', String(count)]) as [string, string[]];
+    cursor = next;
+    if (keys.length) yield keys;
+  } while (cursor !== '0');
+}
 
 interface DeleteKeysByPatternOptions {
   scanCount?: number;
@@ -11,32 +42,22 @@ interface DeleteKeysByPatternOptions {
   filter?: ((key: string) => boolean) | null;
 }
 
-async function deleteKeysByPattern(pattern: string, options: DeleteKeysByPatternOptions = {}): Promise<number> {
+export async function deleteKeysByPattern(pattern: string, options: DeleteKeysByPatternOptions = {}): Promise<number> {
   if (!redis) return 0;
   const scanCount = options.scanCount || 1000;
   const batchSize = options.batchSize || 500;
   const filter = options.filter || null;
-  let cursor = '0';
   let totalDeleted = 0;
   forgetAllHeld();
 
-  do {
-    const res = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', scanCount);
-    cursor = res[0];
-    const keys: string[] = res[1] || [];
-    if (keys.length === 0) continue;
-
+  for await (const keys of scanBatches(pattern, scanCount)) {
     const keysToDelete = filter ? keys.filter(filter) : keys;
-    if (keysToDelete.length === 0) continue;
-
     for (let i = 0; i < keysToDelete.length; i += batchSize) {
       const chunk = keysToDelete.slice(i, i + batchSize);
-      const pipeline = redis.pipeline();
-      for (const k of chunk) pipeline.del(k);
-      await pipeline.exec();
+      await redis.del(...chunk);
       totalDeleted += chunk.length;
     }
-  } while (cursor !== '0');
+  }
 
   forgetAllHeld();
   return totalDeleted;
@@ -46,21 +67,14 @@ interface ScanKeysOptions {
   scanCount?: number;
 }
 
-async function scanKeys(pattern: string, cb: (key: string) => Promise<void>, options: ScanKeysOptions = {}): Promise<number> {
+export async function scanKeys(pattern: string, cb: (key: string) => Promise<void>, options: ScanKeysOptions = {}): Promise<number> {
   if (!redis) return 0;
-  const scanCount = options.scanCount || 1000;
-  let cursor = '0';
   let processed = 0;
-  do {
-    const res = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', scanCount);
-    cursor = res[0];
-    const keys: string[] = res[1] || [];
+  for await (const keys of scanBatches(pattern, options.scanCount || 1000)) {
     for (const k of keys) {
       await cb(k);
       processed++;
     }
-  } while (cursor !== '0');
+  }
   return processed;
 }
-
-export { deleteKeysByPattern, scanKeys };

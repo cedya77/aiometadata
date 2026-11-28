@@ -32,7 +32,7 @@ export async function readLastPicks(key: string): Promise<any[] | null> {
 export async function hasLastPicks(key: string): Promise<boolean> {
   if (!redis) return false;
   try {
-    return (await redis.exists(lastKey(key))) === 1;
+    return await redis.exists(lastKey(key));
   } catch {
     return false;
   }

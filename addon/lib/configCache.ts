@@ -9,6 +9,8 @@
 import crypto = require('crypto');
 import lruCache = require('lru-cache');
 import redis = require('./redisClient');
+import redisState = require('./redisReady');
+import redisUtils = require('./redisUtils');
 import cacheCodec = require('./cacheCodec');
 import envNumber = require('../utils/envNumber');
 const consola: any = require('consola');
@@ -80,7 +82,7 @@ function compressionEnabled(): boolean {
 }
 
 function redisReady(): boolean {
-  return !!redis && String(redis.status) === 'ready';
+  return redisState.isRedisReady();
 }
 
 function holdInMemory(key: string, value: any): void {
@@ -89,12 +91,7 @@ function holdInMemory(key: string, value: any): void {
 
 async function forEachRedisKeyBatch(cb: (keys: string[]) => Promise<void>): Promise<void> {
   if (!redis) return;
-  let cursor = '0';
-  do {
-    const [next, keys] = await redis.scan(cursor, 'MATCH', `${KEY_PREFIX}*`, 'COUNT', SCAN_COUNT);
-    cursor = next;
-    if (keys && keys.length > 0) await cb(keys);
-  } while (cursor !== '0');
+  for await (const keys of redisUtils.scanBatches(`${KEY_PREFIX}*`, SCAN_COUNT)) await cb(keys);
 }
 
 async function get(key: string): Promise<any> {
@@ -104,7 +101,8 @@ async function get(key: string): Promise<any> {
   if (!redisReady()) return null;
 
   try {
-    const payload = await redis!.getBuffer(redisKey(key));
+    // Typed Uint8Array, but Bun returns a Buffer.
+    const payload = await redis!.getBuffer(redisKey(key)) as Buffer | null;
     if (payload === null || payload === undefined) return null;
     const value = await decodeCachePayload(payload);
     if (value === null || value === undefined) return null;

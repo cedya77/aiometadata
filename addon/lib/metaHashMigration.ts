@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import redis from './redisClient';
+import { isRedisReady } from './redisReady';
 import consola from 'consola';
 
 const { deleteKeysByPattern } = require('./redisUtils');
@@ -25,7 +26,7 @@ export const META_HASH_MIGRATION_STATE_KEY = 'system:meta_hash_migration';
  * clean sweep, so a failure retries on the next boot.
  */
 export async function sweepLegacyMetaComponentKeys(): Promise<number> {
-  if (!redis || redis.status !== 'ready') {
+  if (!isRedisReady()) {
     logger.warn('Redis not ready, skipping legacy meta key sweep');
     return 0;
   }

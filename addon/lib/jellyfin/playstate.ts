@@ -4,6 +4,7 @@ import consola from 'consola';
 import { LRUCache } from 'lru-cache';
 import { envInt } from '../../utils/envNumber';
 import redis from '../redisClient';
+import { transaction } from '../redisUtils';
 import { dashedGuid, decodeJellyfinId, encodeJellyfinId, normaliseJellyfinId, parseStremioId, stremioIdFor } from './ids';
 import { mapWithConcurrency } from '../../utils/concurrency';
 import { fetchMeta } from './items';
@@ -168,23 +169,28 @@ function setPosition(key: string, value: SessionPosition, tick = false): void {
   positionStoredAt.set(key, value.at);
   const ttl = sessionTtlSeconds();
   const own = accountIndex(key.split(':')[0]);
-  redis.multi()
-    .hsetex(POSITIONS_KEY, 'EX', ttl, 'FIELDS', 1, key, JSON.stringify(value))
-    .expire(POSITIONS_KEY, ttl, 'NX')
-    .expire(POSITIONS_KEY, ttl, 'GT')
-    .zadd(POSITIONS_INDEX, value.at, key)
-    .expire(POSITIONS_INDEX, ttl, 'NX')
-    .expire(POSITIONS_INDEX, ttl, 'GT')
-    .zadd(own, value.at, key)
-    .expire(own, liveWindowSeconds())
-    .exec()
-    .catch(() => undefined);
+  transaction([
+    ['HSETEX', POSITIONS_KEY, 'EX', ttl, 'FIELDS', 1, key, JSON.stringify(value)],
+    ['EXPIRE', POSITIONS_KEY, ttl, 'NX'],
+    ['EXPIRE', POSITIONS_KEY, ttl, 'GT'],
+    ['ZADD', POSITIONS_INDEX, value.at, key],
+    ['EXPIRE', POSITIONS_INDEX, ttl, 'NX'],
+    ['EXPIRE', POSITIONS_INDEX, ttl, 'GT'],
+    ['ZADD', own, value.at, key],
+    ['EXPIRE', own, liveWindowSeconds()],
+  ]).catch(() => undefined);
 }
 
 function deletePosition(key: string): void {
   positions.delete(key);
   positionStoredAt.delete(key);
-  if (redis) redis.multi().hdel(POSITIONS_KEY, key).zrem(POSITIONS_INDEX, key).zrem(accountIndex(key.split(':')[0]), key).exec().catch(() => undefined);
+  if (redis) {
+    transaction([
+      ['HDEL', POSITIONS_KEY, key],
+      ['ZREM', POSITIONS_INDEX, key],
+      ['ZREM', accountIndex(key.split(':')[0]), key],
+    ]).catch(() => undefined);
+  }
 }
 
 export type LiveSession = { userUUID: string; profile: string; viewer: string | null; itemId: string; positionMs: number; at: number; paused: boolean; device: string | null; app: SessionPosition['app'] | null; playSession: string | null };

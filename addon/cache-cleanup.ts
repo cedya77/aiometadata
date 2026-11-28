@@ -3,6 +3,8 @@
 // Place this in server.ts or a new migrations.ts file
 import redisClient from './lib/redisClient.js'; // Your connected Redis client
 import consola from 'consola';
+import { isRedisReady } from './lib/redisReady';
+import { scanBatches } from './lib/redisUtils';
 
 const logger = consola.withTag('Cache-Cleanup');
 
@@ -22,12 +24,7 @@ async function findKeysByPattern(pattern: string): Promise<string[]> {
   if (!redisClient) return [];
   
   const foundKeys: string[] = [];
-  let cursor = '0';
-  do {
-    const [newCursor, keys] = await redisClient.scan(cursor, 'MATCH', pattern, 'COUNT', '1000');
-    cursor = newCursor;
-    foundKeys.push(...keys);
-  } while (cursor !== '0');
+  for await (const keys of scanBatches(pattern, 1000)) foundKeys.push(...keys);
   return foundKeys;
 }
 
@@ -53,7 +50,7 @@ async function holdJikanDetailsToTheirTtl(): Promise<void> {
 }
 
 export async function runCacheCleanup() {
-  if (!redisClient || redisClient.status !== 'ready') {
+  if (!isRedisReady()) {
     logger.error('Redis client is not connected. Skipping cache migration.');
     return;
   }
@@ -76,7 +73,7 @@ export async function runCacheCleanup() {
 
     if (keysToDelete.length > 0) {
       logger.info(`Found ${keysToDelete.length} old cache keys to delete.`);
-      await redisClient.del(keysToDelete);
+      for (let i = 0; i < keysToDelete.length; i += 500) await redisClient.del(...keysToDelete.slice(i, i + 500));
       logger.success(`Successfully deleted ${keysToDelete.length} old cache keys.`);
     } else {
       logger.info('No old-format cache keys were found.');

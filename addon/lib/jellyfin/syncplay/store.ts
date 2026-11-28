@@ -3,6 +3,7 @@
 import { randomUUID } from 'crypto';
 import consola from 'consola';
 import { Group, Result, nextDeadline } from './engine';
+import { transaction, type RedisCommand } from '../../redisUtils';
 
 const logger = consola.withTag('SyncPlay');
 
@@ -56,7 +57,7 @@ export function createRedisStore(redis: any, prefix = 'jf:sp:', options: { lockM
   }
 
   const forget = async (id: string): Promise<void> => {
-    await redis.multi().zrem(DUE, id).srem(GROUPS, id).exec();
+    await transaction([['ZREM', DUE, id], ['SREM', GROUPS, id]], redis);
   };
 
   return {
@@ -65,7 +66,7 @@ export function createRedisStore(redis: any, prefix = 'jf:sp:', options: { lockM
     async list() {
       const ids: string[] = await redis.smembers(GROUPS);
       if (!ids.length) return [];
-      const raw: Array<string | null> = await redis.mget(ids.map(groupKey));
+      const raw: Array<string | null> = await redis.mget(...ids.map(groupKey));
       const groups: Group[] = [];
       for (const [i, value] of raw.entries()) {
         const g = parse(value);
@@ -88,21 +89,21 @@ export function createRedisStore(redis: any, prefix = 'jf:sp:', options: { lockM
         const result = fn(copy(before));
         const after = result.group;
         if (!before && !after) return result;
-        const tx = redis.multi();
+        const commands: RedisCommand[] = [];
         if (after) {
           const kept = new Set(keysOf(after));
-          tx.set(groupKey(id), JSON.stringify(after), 'EX', GROUP_TTL_S);
-          for (const key of kept) tx.set(memberKey(key), id, 'EX', GROUP_TTL_S);
-          for (const key of keysOf(before)) if (!kept.has(key)) tx.eval(DELETE_IF, 1, memberKey(key), id);
-          tx.sadd(GROUPS, id);
-          tx.zadd(DUE, nextDeadline(after), id);
+          commands.push(['SET', groupKey(id), JSON.stringify(after), 'EX', GROUP_TTL_S]);
+          for (const key of kept) commands.push(['SET', memberKey(key), id, 'EX', GROUP_TTL_S]);
+          for (const key of keysOf(before)) if (!kept.has(key)) commands.push(['EVAL', DELETE_IF, 1, memberKey(key), id]);
+          commands.push(['SADD', GROUPS, id]);
+          commands.push(['ZADD', DUE, nextDeadline(after), id]);
         } else {
-          tx.del(groupKey(id));
-          for (const key of keysOf(before)) tx.eval(DELETE_IF, 1, memberKey(key), id);
-          tx.srem(GROUPS, id);
-          tx.zrem(DUE, id);
+          commands.push(['DEL', groupKey(id)]);
+          for (const key of keysOf(before)) commands.push(['EVAL', DELETE_IF, 1, memberKey(key), id]);
+          commands.push(['SREM', GROUPS, id]);
+          commands.push(['ZREM', DUE, id]);
         }
-        await tx.exec();
+        await transaction(commands, redis);
         return result;
       } finally {
         await redis.eval(DELETE_IF, 1, lockKey(id), token).catch(() => undefined);
