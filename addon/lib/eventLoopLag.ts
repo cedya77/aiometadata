@@ -1,49 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { createHistogram, performance } from 'node:perf_hooks';
+import { createHistogram, performance, type RecordableHistogram } from 'node:perf_hooks';
 import consola from 'consola';
 import { envInt } from '../utils/envNumber';
 import { onStall } from './stallProfiler';
-
-interface IntervalHistogram {
-  enable(): boolean;
-  disable(): boolean;
-  reset(): void;
-  readonly mean: number;
-  readonly max: number;
-  percentile(p: number): number;
-}
-
-// Bun's monitorEventLoopDelay never records, so a timer records the time
-// between its own firings, as Node's monitor does.
-function delayMonitor(resolutionMs: number): IntervalHistogram {
-  const histogram = createHistogram();
-  let timer: NodeJS.Timeout | null = null;
-  let last = 0;
-  return {
-    enable() {
-      if (timer) return false;
-      last = performance.now();
-      timer = setInterval(() => {
-        const now = performance.now();
-        histogram.record(Math.max(1, Math.round((now - last) * 1e6)));
-        last = now;
-      }, resolutionMs);
-      timer.unref?.();
-      return true;
-    },
-    disable() {
-      if (!timer) return false;
-      clearInterval(timer);
-      timer = null;
-      return true;
-    },
-    reset: () => histogram.reset(),
-    get mean() { return histogram.mean; },
-    get max() { return histogram.max; },
-    percentile: (p: number) => histogram.percentile(p),
-  };
-}
 
 const logger = consola.withTag('EventLoop');
 
@@ -56,13 +16,16 @@ export interface EventLoopLag {
   sinceMs: number;
 }
 
-let histogram: IntervalHistogram | null = null;
+const RESOLUTION_MS = 20;
+
+let histogram: RecordableHistogram | null = null;
 let startedAt = 0;
 let stalls = 0;
 let lastMax = 0;
 let timer: NodeJS.Timeout | null = null;
+let sampler: NodeJS.Timeout | null = null;
 // Reset each second, so its max is the longest stall in that second alone.
-let window: IntervalHistogram | null = null;
+let window: RecordableHistogram | null = null;
 
 // Background work that says what it is doing, so a stall is logged beside it.
 const activities: Array<() => string | null> = [];
@@ -86,11 +49,20 @@ function logStall(lateMs: number): void {
 
 export function startEventLoopMonitor(): void {
   if (histogram) return;
-  histogram = delayMonitor(20);
-  histogram.enable();
+  histogram = createHistogram();
+  window = createHistogram();
   startedAt = Date.now();
-  window = delayMonitor(20);
-  window.enable();
+  // Bun's monitorEventLoopDelay never records, so a timer records the time
+  // between its own firings, as Node's monitor does.
+  let last = performance.now();
+  sampler = setInterval(() => {
+    const now = performance.now();
+    const lag = Math.max(1, Math.round((now - last) * 1e6));
+    histogram?.record(lag);
+    window?.record(lag);
+    last = now;
+  }, RESOLUTION_MS);
+  sampler.unref?.();
   timer = setInterval(() => {
     if (!histogram) return;
     if (window) {
@@ -123,9 +95,9 @@ export function eventLoopLag(): EventLoopLag | null {
 
 export function stopEventLoopMonitor(): void {
   if (timer) clearInterval(timer);
-  histogram?.disable();
+  if (sampler) clearInterval(sampler);
   histogram = null;
-  window?.disable();
   window = null;
   timer = null;
+  sampler = null;
 }
