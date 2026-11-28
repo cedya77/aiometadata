@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { openSqlite, type SqliteDatabase, type SqliteStatement } from '../sqliteDriver';
+import { Database, type Statement } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import consola from 'consola';
@@ -19,7 +19,7 @@ const logger = consola.withTag('ColdStore');
 
 export type PutRow = { k: string; metaId: string; component: string; tier: 'frozen' | 'stable' | 'partial'; componentData: any };
 
-let db: SqliteDatabase | null = null;
+let db: Database | null = null;
 const writeQueue: PutRow[] = [];
 let flushScheduled = false;
 let bytesSinceEvictCheck = 0;
@@ -31,13 +31,13 @@ let currentEpoch = 0;
 
 // Compiled once per open database; reads are keyed by how many keys they bind.
 type HotStatements = {
-  selectByCount: Map<number, SqliteStatement>;
+  selectByCount: Map<number, Statement>;
   touchMany: (now: number, ks: string[]) => void;
   upsertMany: (items: any[]) => void;
 };
 let hot: HotStatements | null = null;
 
-function hotStatements(database: SqliteDatabase): HotStatements {
+function hotStatements(database: Database): HotStatements {
   if (hot) return hot;
   const touch = database.prepare(`UPDATE meta_components SET last_access = ? WHERE k = ?`);
   // `epoch` is part of the update set: a row left behind by a newer release is
@@ -58,7 +58,7 @@ function hotStatements(database: SqliteDatabase): HotStatements {
   return hot;
 }
 
-function selectStatement(database: SqliteDatabase, count: number): SqliteStatement {
+function selectStatement(database: Database, count: number): Statement {
   const statements = hotStatements(database).selectByCount;
   let statement = statements.get(count);
   if (!statement) {
@@ -75,7 +75,7 @@ function selectStatement(database: SqliteDatabase, count: number): SqliteStateme
  * Rows predating the epoch column carry the addon version inside `k` and have no
  * recorded payload shape. Epoch 0 marks them, and the purge in init() drops them.
  */
-function ensureEpochColumn(database: SqliteDatabase): void {
+function ensureEpochColumn(database: Database): void {
   const columns = database.prepare(`PRAGMA table_info(meta_components)`).all() as Array<{ name: string }>;
   if (columns.some((c) => c.name === 'epoch')) return;
   database.exec(`ALTER TABLE meta_components ADD COLUMN epoch INTEGER NOT NULL DEFAULT 0`);
@@ -86,12 +86,12 @@ export function init(): void {
   if (db) return;
   const file = getColdStorePath();
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  db = openSqlite(file);
-  db.pragma('journal_mode = WAL');
-  db.pragma('synchronous = NORMAL');
-  db.pragma('busy_timeout = 5000');
-  db.pragma('temp_store = MEMORY');
-  db.pragma('mmap_size = 268435456');
+  db = new Database(file, { strict: true });
+  db.run('PRAGMA journal_mode = WAL');
+  db.run('PRAGMA synchronous = NORMAL');
+  db.run('PRAGMA busy_timeout = 5000');
+  db.run('PRAGMA temp_store = MEMORY');
+  db.run('PRAGMA mmap_size = 268435456');
   db.exec(`
     CREATE TABLE IF NOT EXISTS meta_components (
       k          TEXT PRIMARY KEY,
@@ -127,12 +127,13 @@ export function getEncoded(keys: string[]): Map<string, Buffer> {
   if (!db || keys.length === 0) return out;
   const now = Date.now();
   const rows = selectStatement(db, keys.length)
-    .all(...keys, currentEpoch) as Array<{ k: string; payload: Buffer; expires_at: number }>;
+    .all(...keys, currentEpoch) as Array<{ k: string; payload: Uint8Array; expires_at: number }>;
 
   const hits: string[] = [];
   for (const row of rows) {
     if (row.expires_at <= now) continue;
-    out.set(row.k, row.payload);
+    // bun:sqlite reads BLOBs as Uint8Array; the cache codec expects a Buffer.
+    out.set(row.k, Buffer.from(row.payload.buffer, row.payload.byteOffset, row.payload.byteLength));
     hits.push(row.k);
   }
   if (hits.length) hotStatements(db).touchMany(now, hits);
@@ -313,5 +314,5 @@ export function stats(): ColdStoreStats {
 }
 
 export function close(): void {
-  if (db) { db.close(); db = null; hot = null; }
+  if (db) { db.close(true); db = null; hot = null; }
 }

@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { createHistogram, monitorEventLoopDelay, performance } from 'node:perf_hooks';
+import { createHistogram, performance } from 'node:perf_hooks';
 import consola from 'consola';
 import { envInt } from '../utils/envNumber';
 import { onStall } from './stallProfiler';
 
-type IntervalHistogram = Pick<ReturnType<typeof monitorEventLoopDelay>, 'enable' | 'disable' | 'reset' | 'mean' | 'max' | 'percentile'>;
+interface IntervalHistogram {
+  enable(): boolean;
+  disable(): boolean;
+  reset(): void;
+  readonly mean: number;
+  readonly max: number;
+  percentile(p: number): number;
+}
 
-// Bun's monitorEventLoopDelay never records, so on Bun a timer records the
-// time between its own firings, which is what Node's monitor records natively.
-function driftMonitor(resolutionMs: number): IntervalHistogram {
+// Bun's monitorEventLoopDelay never records, so a timer records the time
+// between its own firings, as Node's monitor does.
+function delayMonitor(resolutionMs: number): IntervalHistogram {
   const histogram = createHistogram();
   let timer: NodeJS.Timeout | null = null;
   let last = 0;
@@ -36,10 +43,6 @@ function driftMonitor(resolutionMs: number): IntervalHistogram {
     get max() { return histogram.max; },
     percentile: (p: number) => histogram.percentile(p),
   };
-}
-
-function delayMonitor(resolutionMs: number): IntervalHistogram {
-  return typeof process.versions.bun === 'string' ? driftMonitor(resolutionMs) : monitorEventLoopDelay({ resolution: resolutionMs });
 }
 
 const logger = consola.withTag('EventLoop');

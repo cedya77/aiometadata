@@ -34,7 +34,7 @@
       "isolatedModules": false,
       "experimentalDecorators": true,
       "emitDecoratorMetadata": true,
-      "types": ["node"]
+      "types": ["node", "bun"]
     },
     "include": [
       "addon/**/*",

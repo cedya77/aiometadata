@@ -1,0 +1,68 @@
+name: Runtime Smoke
+
+# Builds the image and checks the server in it end to end.
+on:
+  pull_request:
+    paths:
+      - 'addon/**'
+      - 'configure/**'
+      - 'scripts/**'
+      - 'docker/**'
+      - 'Dockerfile'
+      - 'package.json'
+      - 'bun.lock'
+      - 'bunfig.toml'
+  push:
+    branches:
+      - dev
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: mirror.gcr.io/library/redis:alpine
+        ports:
+          - 6379:6379
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+
+      - name: Build the image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          load: true
+          tags: aiometadata:smoke
+          cache-from: type=gha,scope=smoke
+          cache-to: type=gha,scope=smoke,mode=max
+
+      - name: Start the server
+        run: |
+          docker run -d --name smoke --network host \
+            -e PORT=3232 -e HOST_NAME=http://localhost:3232 \
+            -e DATABASE_URI=sqlite://data/db.sqlite -e REDIS_URL=redis://localhost:6379 \
+            -e META_COLD_STORE_ENABLED=true \
+            aiometadata:smoke
+
+      - name: Check the server
+        run: sh scripts/smoke-runtime.sh http://localhost:3232
+
+      - name: Check graceful shutdown
+        run: |
+          docker stop smoke
+          test "$(docker inspect -f '{{.State.ExitCode}}' smoke)" = 0
+          docker logs smoke 2>&1 | grep -q 'Closed:'
+
+      - name: Server log
+        if: always()
+        run: docker logs smoke 2>&1 | tail -200

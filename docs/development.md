@@ -5,7 +5,6 @@ This guide will help you set up your development environment and understand the 
 ## Prerequisites
 
 - Bun 1.4.5 (the version in `.bun-version`)
-- Node.js 24.x, only for the `start:backend:node` fallback
 - Git
 - MongoDB (local or Atlas)
 - Basic knowledge of TypeScript and React

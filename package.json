@@ -15,7 +15,6 @@
     "build:backend": "tsc -p tsconfig.backend.json",
     "build:backend:watch": "tsc -p tsconfig.backend.json --watch",
     "start:backend": "bun dist/server/server.js",
-    "start:backend:node": "node dist/server/server.js",
     "prestart:backend:ts": "bun run generate:build-info",
     "start:backend:ts": "bun addon/server.ts",
     "lint": "eslint .",
@@ -43,7 +42,6 @@
   "author": "cedya",
   "license": "SEE LICENSE IN LICENSING.md",
   "engines": {
-    "node": ">=24.0.0 <25",
     "bun": ">=1.4.5"
   },
   "bugs": {
@@ -71,7 +69,6 @@
     "@tanstack/react-virtual": "^3.13.25",
     "axios": "^1.21.1",
     "bcrypt": "^6.0.0",
-    "better-sqlite3": "^12.11.1",
     "cheerio": "^1.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -110,6 +107,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.2.2",
+    "@types/bun": "1.4.5",
     "@types/d3-geo": "3.1.1",
     "@types/express": "^5.0.6",
     "@types/node": "^24.19.2",

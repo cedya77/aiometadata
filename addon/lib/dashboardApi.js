@@ -2,7 +2,6 @@
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 const os = require("os");
 const process = require("process");
-const v8 = require("node:v8");
 const consola = require('consola');
 const logger = consola.withTag('DashboardAPI');
 
@@ -168,7 +167,7 @@ class DashboardAPI {
       memoryUsage: process.memoryUsage(),
       platform: os.platform(),
       arch: os.arch(),
-      nodeVersion: process.versions.bun ? `Bun ${process.versions.bun}` : `Node ${process.version}`,
+      nodeVersion: `Bun ${process.versions.bun}`,
       processId: process.pid,
       startTime: persistentUptime.startTime,
     };
@@ -1182,51 +1181,35 @@ class DashboardAPI {
   async getContainerMemoryLimit() {
     const fs = require("fs").promises;
 
+    // --- Check for cgroup v2 (modern systems) ---
+    const cgroupV2Path = "/sys/fs/cgroup/memory.max";
     try {
-      // --- Check for cgroup v2 (modern systems) ---
-      const cgroupV2Path = "/sys/fs/cgroup/memory.max";
-      try {
-        const max = await fs.readFile(cgroupV2Path, "utf8");
-        if (max.trim() !== "max") {
-          const limit = parseInt(max.trim(), 10);
-          if (limit > 0 && limit < os.totalmem()) {
-            return limit;
-          }
-        }
-      } catch (e) {
-        // File doesn't exist or is unreadable, proceed to next check.
-      }
-
-      // --- Check for cgroup v1 (older systems) ---
-      const cgroupV1Path = "/sys/fs/cgroup/memory/memory.limit_in_bytes";
-      try {
-        const limitStr = await fs.readFile(cgroupV1Path, "utf8");
-        const limit = parseInt(limitStr.trim(), 10);
-        // Check if it's a real, restrictive limit (not the default huge value)
+      const max = await fs.readFile(cgroupV2Path, "utf8");
+      if (max.trim() !== "max") {
+        const limit = parseInt(max.trim(), 10);
         if (limit > 0 && limit < os.totalmem()) {
           return limit;
         }
-      } catch (e) {
-        // File doesn't exist, proceed to next check.
       }
-
-      // --- Check for manual Node.js heap limit ---
-      // This is less of a container limit and more of a process limit, but still useful.
-      if (process.env.NODE_OPTIONS && !process.versions.bun) {
-        const match = process.env.NODE_OPTIONS.match(
-          /--max-old-space-size=(\d+)/,
-        );
-        if (match && match[1]) {
-          return parseInt(match[1], 10) * 1024 * 1024; // Convert MB to bytes
-        }
-      }
-
-      // No container limit was detected
-      return null;
-    } catch (error) {
-      // Silently fail if we can't read cgroup files (e.g., permissions, non-Linux OS)
-      return null;
+    } catch (e) {
+      // File doesn't exist or is unreadable, proceed to next check.
     }
+
+    // --- Check for cgroup v1 (older systems) ---
+    const cgroupV1Path = "/sys/fs/cgroup/memory/memory.limit_in_bytes";
+    try {
+      const limitStr = await fs.readFile(cgroupV1Path, "utf8");
+      const limit = parseInt(limitStr.trim(), 10);
+      // Check if it's a real, restrictive limit (not the default huge value)
+      if (limit > 0 && limit < os.totalmem()) {
+        return limit;
+      }
+    } catch (e) {
+      // File doesn't exist, proceed to next check.
+    }
+
+    // No container limit was detected
+    return null;
   }
 
   // Get disk usage
@@ -1384,9 +1367,6 @@ class DashboardAPI {
       caches.configCache = { entries: configCache.cache.size, pendingLoads: configCache.pendingLoads.size };
     } catch {}
 
-    // JavaScriptCore has no fixed heap limit; Bun's heap_size_limit is not one it enforces.
-    const heapLimit = process.versions.bun ? 0 : v8.getHeapStatistics().heap_size_limit;
-
     return {
       process: {
         rss: mem.rss,
@@ -1394,16 +1374,6 @@ class DashboardAPI {
         heapUsed: mem.heapUsed,
         external: mem.external,
         arrayBuffers: mem.arrayBuffers,
-      },
-      // Against the limit V8 will actually enforce, not the heap it has committed
-      // so far. heapTotal grows on demand, so a ratio against it reads near 100%
-      // on a perfectly healthy process and says nothing about how much room is
-      // left. The limit is read from V8 rather than NODE_OPTIONS so it is present
-      // whether or not anyone configured one.
-      v8: {
-        heapLimitMb: Math.round(heapLimit / 1024 / 1024),
-        heapLimitConfigured: /--max-old-space-size=\d+/.test(process.env.NODE_OPTIONS || ''),
-        heapUsedPct: heapLimit > 0 ? Math.round((mem.heapUsed / heapLimit) * 100) : 0,
       },
       caches,
       timestamp: Date.now(),

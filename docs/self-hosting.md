@@ -101,7 +101,7 @@ bun run build && bun run build:backend
 bun run start
 ```
 
-The server runs on Bun 1.4.5 (see `.bun-version`). `bun run start:backend:node` runs the same build on Node.js 24 instead.
+The server runs on Bun 1.4.5 (see `.bun-version`).
 
 ## Environment Variables
 

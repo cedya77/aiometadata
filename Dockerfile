@@ -1,8 +1,7 @@
 FROM mirror.gcr.io/oven/bun:1.4.5-alpine AS builder
 WORKDIR /app
 COPY package.json bun.lock bunfig.toml ./
-# Native addon install scripts are skipped: the build needs none of them, and on
-# Bun better-sqlite3 is replaced by bun:sqlite.
+# The build runs no native addon, so their install scripts are skipped.
 RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile --ignore-scripts
 COPY . .
 RUN bun run build && bun run build:backend

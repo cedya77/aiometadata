@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { Pool } from 'pg';
-import { openSqlite } from './sqliteDriver';
+import { Database, type Statement } from 'bun:sqlite';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -52,6 +52,20 @@ function postgresTokenRefs(doc: string, uuid: string): string {
                     CASE WHEN jsonb_typeof(${doc} -> 'jellyfinUsers') = 'array' THEN ${doc} -> 'jellyfinUsers' ELSE '[]'::jsonb END) u) s
     CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(s.keys) = 'object' THEN s.keys ELSE '{}'::jsonb END) k
     WHERE k.key IN (${TOKEN_REF_NAMES}) AND jsonb_typeof(k.value) = 'string' AND length(k.value #>> '{}') <= ${TOKEN_REF_MAX}`;
+}
+
+// What better-sqlite3 accepted as a parameter value.
+function isBindable(value: unknown): boolean {
+  return value == null || typeof value === 'number' || typeof value === 'string' || typeof value === 'bigint' || ArrayBuffer.isView(value);
+}
+
+// bun:sqlite reads BLOBs as Uint8Array; better-sqlite3 gave Buffers.
+function withBuffers(row: Record<string, unknown>): Record<string, unknown> {
+  for (const key in row) {
+    const value = row[key];
+    if (value instanceof Uint8Array && !Buffer.isBuffer(value)) row[key] = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+  }
+  return row;
 }
 
 function dbTypeFromUri(uri: string | undefined): DbType | null {
@@ -106,16 +120,21 @@ export class DatabaseCore {
     await new Promise((resolve) => setImmediate(resolve));
   }
 
-  executeSQLiteStatement(statement: any, method: string, params: any = []) {
-    if (params == null) {
-      return statement[method]();
+  // Binds as better-sqlite3 did: bun:sqlite alone would leave an unbound `?` NULL and store booleans as 1/0.
+  executeSQLiteStatement(statement: Statement, method: 'run' | 'get' | 'all', params: any = []) {
+    const values = params ?? [];
+    if (Array.isArray(values)) {
+      if (values.length !== statement.paramsCount) {
+        throw new RangeError(`Too ${values.length < statement.paramsCount ? 'few' : 'many'} parameter values were provided`);
+      }
+      if (!values.every(isBindable)) {
+        throw new TypeError('SQLite3 can only bind numbers, strings, bigints, buffers, and null');
+      }
     }
-
-    if (Array.isArray(params)) {
-      return params.length > 0 ? statement[method](params) : statement[method]();
-    }
-
-    return statement[method](params);
+    const result = Array.isArray(values) ? (statement[method] as any)(...values) : (statement[method] as any)(values);
+    if (method === 'get') return result === null ? undefined : withBuffers(result);
+    if (method === 'all') for (const row of result) withBuffers(row);
+    return result;
   }
 
   async hashPassword(password: string): Promise<string> {
@@ -190,16 +209,17 @@ export class DatabaseCore {
       fs.mkdirSync(dir, { recursive: true });
     }
 
-    this.db = openSqlite(fullPath);
+    // strict: a named parameter missing from the bound object throws instead of binding NULL.
+    this.db = new Database(fullPath, { strict: true });
     this.type = 'sqlite';
 
-    this.db.pragma('foreign_keys = ON');
-    this.db.pragma('journal_mode = WAL');
-    this.db.pragma('busy_timeout = 5000');
-    this.db.pragma('synchronous = NORMAL');
-    this.db.pragma('cache_size = 10000');
-    this.db.pragma('temp_store = MEMORY');
-    this.db.pragma('mmap_size = 268435456');
+    this.db.run('PRAGMA foreign_keys = ON');
+    this.db.run('PRAGMA journal_mode = WAL');
+    this.db.run('PRAGMA busy_timeout = 5000');
+    this.db.run('PRAGMA synchronous = NORMAL');
+    this.db.run('PRAGMA cache_size = 10000');
+    this.db.run('PRAGMA temp_store = MEMORY');
+    this.db.run('PRAGMA mmap_size = 268435456');
 
     this.readDb = this.db;
   }
@@ -2596,7 +2616,8 @@ export class DatabaseCore {
   async close(): Promise<void> {
     if (this.db) {
       if (this.type === 'sqlite') {
-        this.db.close();
+        // true: finalize open statements and release the file now, not when they are collected.
+        this.db.close(true);
         this.db = null;
         this.readDb = null;
         this.initialized = false;

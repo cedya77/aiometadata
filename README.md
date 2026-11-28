@@ -93,6 +93,8 @@ services:
   #    retries: 5
 ```
 
+The image runs on [Bun](https://bun.com). Under load it uses more memory than the Node.js releases did, so give the container at least 1 GB.
+
 Create a `.env` file with your API keys and settings as shown in [.env.example](.env.example) 
 
 Then run:
