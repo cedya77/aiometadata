@@ -3709,7 +3709,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     key: 'CACHE_COMPRESSION_ENABLED',
     envVar: 'CACHE_COMPRESSION_ENABLED',
     label: 'Cache Compression',
-    description: 'Enable gzip compression for cached data',
+    description: 'Enable zstd compression for cached data',
     category: 'Cache',
     type: 'boolean',
     default: false,
