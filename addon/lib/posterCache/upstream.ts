@@ -3,9 +3,8 @@
 import * as dns from 'node:dns/promises';
 import { lookup as dnsLookup } from 'node:dns';
 import * as net from 'node:net';
-import * as http from 'node:http';
-import * as https from 'node:https';
-import axios from 'axios';
+import { Agent } from '../../utils/undici';
+import { httpStream, proxyDispatcher } from '../../utils/httpClient';
 import {
   getAllowedPrivateHosts,
   getConnectionCacheMax,
@@ -231,7 +230,7 @@ export async function assertPublicUrl(rawUrl: string): Promise<URL> {
 }
 
 /** Pins DNS for `host` to its already-validated addresses; any other name, such as a proxy's, resolves normally. */
-function pinnedAgents(host: string, addresses: string[], keepAlive: boolean): { httpAgent: http.Agent; httpsAgent: https.Agent } {
+function pinnedDispatcher(host: string, addresses: string[], keepAlive: boolean): InstanceType<typeof Agent> {
   const pinnedHost = host.toLowerCase();
   const lookup = (hostname: string, options: any, callback: any) => {
     const cb = typeof options === 'function' ? options : callback;
@@ -248,43 +247,34 @@ function pinnedAgents(host: string, addresses: string[], keepAlive: boolean): { 
     cb(null, address, net.isIP(address));
   };
   // Bound sockets per host so a burst cannot open an unbounded number of them.
-  const maxSockets = Math.max(1, getFetchConcurrency());
-  const maxCachedSessions = getTlsSessionCacheMax();
-  return {
-    httpAgent: new http.Agent({ lookup, keepAlive, maxSockets, maxFreeSockets: 32 } as any),
-    httpsAgent: new https.Agent({ lookup, keepAlive, maxSockets, maxFreeSockets: 32, maxCachedSessions } as any),
-  };
+  return new Agent({
+    connections: Math.max(1, getFetchConcurrency()),
+    // 0 closes each connection after its response.
+    pipelining: keepAlive ? 1 : 0,
+    connect: { lookup, maxCachedSessions: getTlsSessionCacheMax() },
+  });
 }
 
 export interface Connection {
   url: URL;
-  httpAgent: http.Agent;
-  httpsAgent: https.Agent;
+  dispatcher: InstanceType<typeof Agent>;
+  /** Made for this one request, and closed once its response is done. */
+  ephemeral?: boolean;
 }
 
 const DESTROY_GRACE_MS = 1_000;
 
 interface HostEntry {
   addresses: string[];
-  httpAgent: http.Agent;
-  httpsAgent: https.Agent;
+  dispatcher: InstanceType<typeof Agent>;
   expiresAt: number;
 }
 
 const hostCache = new Map<string, HostEntry>();
 const resolving = new Map<string, Promise<HostEntry>>();
 
-function clearTlsSessions(agent: any): void {
-  const cache = agent?._sessionCache;
-  if (!cache) return;
-  cache.map = {};
-  if (Array.isArray(cache.list)) cache.list.length = 0;
-}
-
 function destroyEntry(entry: HostEntry): void {
-  entry.httpAgent.destroy();
-  entry.httpsAgent.destroy();
-  clearTlsSessions(entry.httpsAgent);
+  entry.dispatcher.destroy().catch(() => undefined);
 }
 
 function sameAddresses(a: string[], b: string[]): boolean {
@@ -330,8 +320,7 @@ async function getHostEntry(host: string, rawUrl: string, opts: ResolveOptions):
       previous.expiresAt = Date.now() + getConnectionCacheTtlMs();
       return previous;
     }
-    const agents = pinnedAgents(host, addresses, true);
-    const entry: HostEntry = { addresses, ...agents, expiresAt: Date.now() + getConnectionCacheTtlMs() };
+    const entry: HostEntry = { addresses, dispatcher: pinnedDispatcher(host, addresses, true), expiresAt: Date.now() + getConnectionCacheTtlMs() };
     storeHost(host, entry);
     return entry;
   })();
@@ -350,11 +339,11 @@ export async function resolveConnection(rawUrl: string, opts: ResolveOptions = {
 
   if (perRequestPrivate) {
     const { url, addresses } = await resolvePublicUrl(rawUrl, opts);
-    return { url, ...pinnedAgents(host, addresses, false) };
+    return { url, dispatcher: pinnedDispatcher(host, addresses, false), ephemeral: true };
   }
 
   const entry = await getHostEntry(host, rawUrl, opts);
-  return { url: parsed, httpAgent: entry.httpAgent, httpsAgent: entry.httpsAgent };
+  return { url: parsed, dispatcher: entry.dispatcher };
 }
 
 export function getConnectionCacheStats(): { size: number; max: number } {
@@ -446,56 +435,33 @@ export interface UpstreamStream {
   notModified: boolean;
 }
 
-// `data` is a stream axios pipes the response into, and destroying it leaves the
-// response itself holding its pooled socket.
-function releaseSocketWith(response: any): void {
-  const incoming = response.request?.res;
-  if (!incoming || incoming === response.data) return;
-  response.data.once('close', () => {
-    if (incoming.complete) incoming.resume();
-    else incoming.destroy();
-  });
-}
-
-function guardBody(response: any): void {
-  const socket = response.request?.socket;
-  const body = response.data;
-  if (!body || typeof socket?.setTimeout !== 'function') return;
-  const stalled = () => {
-    const error = new UpstreamRejected('Upstream stopped sending the image', 504);
-    body.destroy(error);
-    response.request?.destroy?.(error);
-  };
-  socket.setTimeout(getUpstreamTimeoutMs());
-  socket.on('timeout', stalled);
-  body.once('close', () => socket.off('timeout', stalled));
-}
-
 export async function openImageStream(rawUrl: string, opts: FetchOptions = {}): Promise<UpstreamStream> {
   let current = rawUrl;
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const { url, httpAgent, httpsAgent } = await resolveConnection(current, hop === 0 ? opts : {});
+    const { url, dispatcher, ephemeral } = await resolveConnection(current, hop === 0 ? opts : {});
 
-    const headers: Record<string, string> = { 'User-Agent': `AIOMetadata/${buildInfo.version}` };
+    // undici hands back the body as sent, so nothing compressed reaches the image pipeline.
+    const headers: Record<string, string> = { 'User-Agent': `AIOMetadata/${buildInfo.version}`, 'Accept-Encoding': 'identity' };
     if (opts.validators?.etag) headers['If-None-Match'] = opts.validators.etag;
     if (opts.validators?.lastModified) headers['If-Modified-Since'] = opts.validators.lastModified;
 
-    const response = await axios.get(url.toString(), {
-      responseType: 'stream',
-      timeout: getUpstreamTimeoutMs(),
-      maxRedirects: 0,
-      httpAgent,
-      httpsAgent,
-      signal: opts.signal,
-      maxContentLength: -1,
-      maxBodyLength: Infinity,
-      decompress: true,
-      validateStatus: (status: number) => (status >= 200 && status < 300) || (status >= 300 && status < 400),
-      headers,
-    });
-    releaseSocketWith(response);
-    guardBody(response);
+    let response: any;
+    try {
+      // Through a proxy the name resolves on the proxy's side; resolveConnection has checked its addresses already.
+      response = await httpStream(url.toString(), {
+        headers,
+        timeout: getUpstreamTimeoutMs(),
+        dispatcher: proxyDispatcher ?? dispatcher,
+        signal: opts.signal,
+        maxRedirects: 0,
+        validateStatus: (status: number) => (status >= 200 && status < 300) || (status >= 300 && status < 400),
+      });
+    } catch (error) {
+      if (ephemeral) dispatcher.destroy().catch(() => undefined);
+      throw error;
+    }
+    if (ephemeral) response.data.once('close', () => dispatcher.close().catch(() => undefined));
 
     // Before the redirect branch: a 304 sits in the 3xx range but carries no
     // Location, and would otherwise be rejected as a broken redirect.

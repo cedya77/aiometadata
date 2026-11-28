@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 const { decompressFromEncodedURIComponent } = require('lz-string');
-const axios = require('axios');
+const { httpHead } = require('./httpClient');
 const fanart = require('./fanart');
 const anilist = require('../lib/anilist');
 const tvdb = require('../lib/tvdb');
@@ -23,7 +23,6 @@ const { malRatingToCertification, isUnratedCertification } = require('./ageRatin
 const { getTmdbMovieCertificationForCountry, getTmdbTvCertificationForCountry, getTvdbCertification } = require('./contentRating');
 const idMappings = require('../lib/id-mappings.js');
 function CATALOG_TTL() { return parseInt(process.env.CATALOG_TTL || 1 * 24 * 60 * 60, 10); }
-const buildInfo = require('../lib/buildInfo');
 // Dynamic import to avoid circular dependency
 
 const host = process.env.HOST_NAME.startsWith('http')
@@ -1502,12 +1501,7 @@ function getTopPosterThumbnail(config, ids, season, episode, topPosterKey, resol
 
 async function checkIfExists(url) {
   try {
-    const response = await axios.head(url, {
-      maxRedirects: 5, 
-      validateStatus: (status) => status >= 200 && status < 300, 
-      timeout: 3000, 
-      headers: { 'User-Agent': `AIOMetadata/${buildInfo.version}` }
-    });
+    const response = await httpHead(url, { timeout: 3000 });
     
     // Additional robustness checks
     const contentType = response.headers['content-type'];

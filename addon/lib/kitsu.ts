@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-import axios, { AxiosResponse } from 'axios';
+import { httpGet } from '../utils/httpClient';
 import { cacheWrapGlobal } from './getCache.js';
 import { normalizeKitsuBatchResponseForCache, normalizeKitsuDetailResponseForCache } from './kitsuCacheNormalizers.js';
 import consola from 'consola';
@@ -347,13 +347,15 @@ async function getMultipleAnimeDetails(ids: (string | number)[], appends: string
       pageCount++;
       logger.debug(`Fetching page ${pageCount}...`);
       
-      const response: AxiosResponse<KitsuDirectApiResponse> = await axios.get(nextUrl, {
+      const raw = await httpGet(nextUrl, {
         headers: {
           'Accept': 'application/vnd.api+json',
           'Content-Type': 'application/vnd.api+json'
         },
         timeout: kitsuTimeoutMs()
       });
+      // JSON:API answers application/vnd.api+json, which httpGet leaves as text.
+      const response: { data: KitsuDirectApiResponse } = { data: typeof raw.data === 'string' ? JSON.parse(raw.data) : raw.data };
       
       const pageData = response.data?.data || [];
       const pageIncluded = response.data?.included || [];

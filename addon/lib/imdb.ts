@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-const axios: any = require('axios');
 const cheerio: any = require('cheerio');
 const { httpGet, httpHead }: any = require('../utils/httpClient');
 const { cacheWrapGlobal }: any = require('./getCache');
-
-const imdbAxiosInstance = axios.create();
 
 const userAgents = [
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
@@ -19,24 +16,6 @@ function getRandomUserAgent(): string {
     return userAgents[Math.floor(Math.random() * userAgents.length)];
 }
 
-imdbAxiosInstance.interceptors.request.use((config: any) => {
-    config.metadata = { startTime: new Date() };
-    return config;
-});
-
-imdbAxiosInstance.interceptors.response.use((response: any) => {
-    const endTime = new Date();
-    const duration = endTime.getTime() - response.config.metadata.startTime.getTime();
-    console.log(`[imdb-scraper] Response time for ${response.config.url}: ${duration} ms`);
-    return response;
-}, (error: any) => {
-    if (error.config && error.config.metadata) {
-        const endTime = new Date();
-        const duration = endTime.getTime() - error.config.metadata.startTime.getTime();
-        console.log(`[imdb-scraper] Response time for ${error.config.url}: ${duration} ms (error)`);
-    }
-    return Promise.reject(error);
-});
 
 async function getMetaFromImdb(imdbId: string, type: string, stremioId?: string): Promise<any> {
     if (!imdbId) {
@@ -152,53 +131,26 @@ function getPosterFromImdb(imdbId: string): string | null {
 
 async function fetchHtml(url: string, headers: Record<string, string> = {}): Promise<string> {
     console.log(`[imdb-scraper] Connecting to: ${url}`);
+    const startedAt = Date.now();
     try {
-        const response = await imdbAxiosInstance.get(url, {
+        const response = await httpGet(url, {
             headers: {
                 'User-Agent': headers['user-agent'] || getRandomUserAgent(),
                 ...headers
             },
-            maxRedirects: 5,
-            responseType: 'text',
             timeout: 10000
         });
-
-        if (response.status >= 400) {
-            throw new Error(
-                `HTTP Error: ${response.status} ${response.statusText} for URL: ${url}`
-            );
-        }
-
+        console.log(`[imdb-scraper] Response time for ${url}: ${Date.now() - startedAt} ms`);
         console.log(`[imdb-scraper] Response status code: ${response.status}`);
-        return response.data;
+        return typeof response.data === 'string' ? response.data : JSON.stringify(response.data);
     } catch (error: any) {
-        if (axios.isCancel(error)) {
-            console.error(
-                `[imdb-scraper] Request for ${url} was canceled:`,
-                error.message
-            );
-        } else if (axios.isAxiosError(error)) {
-            if (error.code === 'ECONNABORTED' || error.message.includes('timeout')) {
-                console.error(
-                    `[imdb-scraper] Request for ${url} timed out after 10000ms.`
-                );
-            } else if (error.response) {
-                console.error(
-                    `[imdb-scraper] HTTP error for ${url}: ${error.response.status} - ${error.response.statusText}`
-                );
-            } else if (error.request) {
-                console.error(
-                    `[imdb-scraper] No response received for ${url}:`,
-                    error.message
-                );
-            } else {
-                console.error(`[imdb-scraper] Axios error for ${url}:`, error.message);
-            }
+        console.log(`[imdb-scraper] Response time for ${url}: ${Date.now() - startedAt} ms (error)`);
+        if (error.response) {
+            console.error(`[imdb-scraper] HTTP error for ${url}: ${error.response.status}`);
+        } else if (/TIMEOUT|ABORT/i.test(String(error.code || error.name))) {
+            console.error(`[imdb-scraper] Request for ${url} timed out after 10000ms.`);
         } else {
-            console.error(
-                `[imdb-scraper] Failed to fetch HTML for ${url}:`,
-                error.message
-            );
+            console.error(`[imdb-scraper] Failed to fetch HTML for ${url}:`, error.message);
         }
         throw error;
     }

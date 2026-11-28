@@ -2,7 +2,7 @@
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 const fs = require('fs').promises;
 const path = require('path');
-const axios = require('axios');
+const { httpGet, httpHead } = require('../utils/httpClient');
 const redis = require('./redisClient');
 const { isRedisReady } = require('./redisReady');
 const { XML } = require('bun');
@@ -116,7 +116,7 @@ async function downloadAndProcessAnimeList(force = false, skipReloadOnUnchangedE
     if (useRedisCache && !force) {
       try {
         const savedEtag = await redis.get(REDIS_ETAG_KEY);
-        const headers = (await axios.head(REMOTE_ANIME_LIST_URL, { timeout: 10000 })).headers;
+        const headers = (await httpHead(REMOTE_ANIME_LIST_URL, { timeout: 10000 })).headers;
         const remoteEtag = headers.etag;
 
         logger.debug(`Saved ETag: ${savedEtag} | Remote ETag: ${remoteEtag}`);
@@ -166,13 +166,7 @@ async function downloadAndProcessAnimeList(force = false, skipReloadOnUnchangedE
     // Record start time for maintenance tracking
     const startTime = Date.now();
     
-    const response = await axios.get(REMOTE_ANIME_LIST_URL, { 
-      timeout: 60000,
-      maxRedirects: 5,
-      validateStatus: function (status) {
-        return status >= 200 && status < 300; // default
-      }
-    });
+    const response = await httpGet(REMOTE_ANIME_LIST_URL, { timeout: 60000 });
     const xmlData = response.data;
 
     await fs.mkdir(path.dirname(LOCAL_CACHE_PATH), { recursive: true });

@@ -225,7 +225,7 @@ function classBreakdown(): string[] {
 }
 
 function classifyFailure(error: any): string {
-  if (error?.name === 'AbortError' || error?.code === 'ECONNABORTED') return 'timeout';
+  if (error?.name === 'AbortError' || /^(ECONNABORTED|UND_ERR_(HEADERS|BODY|CONNECT)_TIMEOUT)$/.test(String(error?.code))) return 'timeout';
 
   // Our own guard, not the origin — reported separately so a refusal to fetch
   // is never mistaken for the provider answering.

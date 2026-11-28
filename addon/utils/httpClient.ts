@@ -268,5 +268,58 @@ export async function httpHead(url: string, options: HttpRequestOptions = {}): P
     requestFollowingRedirects(url, options, 'HEAD'));
 }
 
+interface StreamOptions {
+  headers?: Record<string, string>;
+  timeout?: number;
+  dispatcher?: any;
+  signal?: AbortSignal;
+  /** 0 hands every 3xx back to the caller. */
+  maxRedirects?: number;
+  /** Statuses returned rather than thrown; 2xx by default. */
+  validateStatus?: (status: number) => boolean;
+}
+
+export interface StreamResponse {
+  status: number;
+  headers: Record<string, any>;
+  /** The body as a Node readable stream. */
+  data: any;
+}
+
+/**
+ * A GET whose body is read as a stream. Any other status throws with
+ * `error.response`, as httpGet does.
+ */
+export async function httpStream(url: string, options: StreamOptions = {}): Promise<StreamResponse> {
+  const { headers = {}, timeout = 8000, dispatcher, signal, maxRedirects = 5, validateStatus = (status) => status >= 200 && status < 300 } = options;
+  let current = url;
+  for (let hop = 0; ; hop++) {
+    const response: any = await request(current, {
+      method: 'GET',
+      headers: { 'User-Agent': `AIOMetadata/${buildInfo.version}`, ...headers },
+      headersTimeout: timeout,
+      bodyTimeout: timeout,
+      dispatcher: dispatcher || undefined,
+      ...(signal ? { signal } : {}),
+    });
+    const { statusCode, headers: responseHeaders, body } = response;
+    // undici's body emits an error when destroyed early, which callers here do; real errors still reach their own listeners.
+    body.on('error', () => undefined);
+    const location = responseHeaders.location;
+    if (statusCode >= 300 && statusCode < 400 && statusCode !== 304 && location && hop < maxRedirects) {
+      body.destroy();
+      current = new URL(String(location), current).toString();
+      continue;
+    }
+    if (!validateStatus(statusCode)) {
+      body.destroy();
+      const error: HttpError = new Error(`Request failed with status code ${statusCode}`);
+      error.response = { status: statusCode, headers: responseHeaders };
+      throw error;
+    }
+    return { status: statusCode, headers: responseHeaders, data: body };
+  }
+}
+
 /** Exposed so the opt-in policy is pinned by a test rather than by convention. */
 export const retryPolicy = { defaultAttempts: DEFAULT_RETRY_ATTEMPTS };

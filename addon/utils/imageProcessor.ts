@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 const sharp: any = require('sharp');
-const axios: any = require('axios');
+const { httpStream }: any = require('./httpClient');
 const { Transform }: any = require('stream');
 const { pipeline }: any = require('stream/promises');
 
@@ -185,12 +185,7 @@ async function fetchImageStream(imageUrl: string): Promise<any> {
     throw new Error('Invalid or unauthorized image URL');
   }
 
-  const response = await axios.get(imageUrl, {
-    responseType: 'stream',
-    timeout: REQUEST_TIMEOUT_MS,
-    maxContentLength: MAX_FILE_SIZE,
-    maxBodyLength: MAX_FILE_SIZE
-  });
+  const response = await httpStream(imageUrl, { timeout: REQUEST_TIMEOUT_MS });
 
   const contentType = response.headers['content-type'];
   if (!contentType || !contentType.startsWith('image/')) {
