@@ -3,7 +3,7 @@
 
 /** One request to an engine, its body read as JSON where it is JSON. */
 export async function httpJson(url: string, options: { method: 'GET' | 'POST'; key?: string; body?: unknown; timeoutMs?: number }): Promise<{ status: number; data: any; text: string }> {
-  const { request } = require('undici');
+  const { request } = require('../undici');
   const { statusCode, body } = await request(url, {
     method: options.method,
     headers: {

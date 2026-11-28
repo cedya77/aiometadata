@@ -11,7 +11,7 @@
 
 import consola from 'consola';
 import crypto from 'crypto';
-import { request } from 'undici';
+import { request } from '../utils/undici';
 import { noteTrackerCall } from '../utils/trackerCalls';
 
 const database: any = require('./database');

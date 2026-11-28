@@ -6,7 +6,7 @@ import { cacheWrapMetaSmart } from "../lib/getCache.js";
 import { getMeta } from "../lib/getMeta.js";
 import { UserConfig } from "../types/index.js";
 const consola = require('consola');
-const { Agent } = require('undici');
+const { Agent } = require('./undici');
 const buildInfo = require('../lib/buildInfo');
 
 const logger = consola.withTag('Letterboxd');

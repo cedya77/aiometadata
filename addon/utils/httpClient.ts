@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 const net = require('node:net');
-const { request, Agent, setGlobalDispatcher, ProxyAgent } = require("undici");
+const { request, Agent, setGlobalDispatcher, ProxyAgent } = require("./undici");
 const buildInfo = require('../lib/buildInfo');
 const { withRetries, isRetryableNetworkError } = require('./retry');
 const { noteTrackerCall } = require('./trackerCalls');

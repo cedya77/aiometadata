@@ -9,7 +9,7 @@ import { isPrivateAddress } from '../lib/posterCache/upstream';
 import { getSetting } from '../lib/settingsService';
 import { KEEP_ALIVE, ResponseTooLarge, proxyDispatcher } from './httpClient';
 
-const { Agent, buildConnector, fetch: undiciFetch } = require('undici');
+const { Agent, buildConnector, fetch: undiciFetch } = require('./undici');
 
 const logger = consola.withTag('Outbound');
 

@@ -23,7 +23,7 @@ export function isCustomAiEndpoint(): boolean {
 
 /** The model ids another OpenAI-compatible endpoint lists, for the configure page's picker. */
 export async function listEndpointModels(apiKey: string): Promise<Array<{ id: string; name: string }>> {
-  const { request } = require('undici');
+  const { request } = require('./undici');
   const { statusCode, body } = await request(`${aiEndpointBase()}/models`, {
     method: 'GET',
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},

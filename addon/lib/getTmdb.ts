@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { createHash } from 'crypto';
-import { fetch, Agent, ProxyAgent } from 'undici';
-import { socksDispatcher } from 'fetch-socks';
+import { fetch, Agent, ProxyAgent } from '../utils/undici';
+import { socksDispatcher } from '../utils/socksDispatcher';
 import { scrapeSingleImdbResultByTitle, getMetaFromImdbIo } from './imdb';
 import requestTracker from './requestTracker';
 import consola from 'consola';
@@ -102,7 +102,7 @@ if (SOCKS_PROXY_URL) {
         userId: proxyUrlObj.username,
         password: proxyUrlObj.password,
       });
-      consola.info(`[TMDB] SOCKS proxy is enabled for undici via fetch-socks.`);
+      consola.info(`[TMDB] SOCKS proxy is enabled for undici.`);
     } else {
       console.error(`[TMDB] Unsupported proxy protocol: ${proxyUrlObj.protocol}. Falling back.`);
       dispatcher = null;

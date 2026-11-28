@@ -2,8 +2,8 @@
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 require("dotenv").config();
 const { httpGet }: any = require('../utils/httpClient');
-const { socksDispatcher }: any = require('fetch-socks');
-const { Agent, ProxyAgent }: any = require('undici');
+const { socksDispatcher }: any = require('../utils/socksDispatcher');
+const { Agent, ProxyAgent }: any = require('../utils/undici');
 const consola: any = require('consola');
 const redis: any = require('./redisClient');
 const logger: any = consola.withTag('MAL');
@@ -105,7 +105,7 @@ if (MAL_SOCKS_PROXY_URL) {
         userId: proxyUrlObj.username,
         password: proxyUrlObj.password,
       });
-      logger.info(`SOCKS proxy is enabled for Jikan API via fetch-socks.`);
+      logger.info(`SOCKS proxy is enabled for Jikan API.`);
     } else {
       logger.warn(`Unsupported proxy protocol: ${proxyUrlObj.protocol}. Falling back.`);
       malDispatcher = null;

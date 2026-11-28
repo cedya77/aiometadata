@@ -13,8 +13,8 @@ import { envInt } from "./envNumber.js";
 import { noteTrackerCall } from "./trackerCalls";
 const consola = require('consola');
 const crypto = require('crypto');
-const { socksDispatcher } = require('fetch-socks');
-const { Agent, ProxyAgent } = require('undici');
+const { socksDispatcher } = require('./socksDispatcher');
+const { Agent, ProxyAgent } = require('./undici');
 
 const logger = consola.withTag('MDBList');
 
@@ -46,7 +46,7 @@ if (MDBLIST_SOCKS_PROXY_URL) {
         userId: proxyUrlObj.username,
         password: proxyUrlObj.password,
       });
-      logger.info(`[MDBList] SOCKS proxy is enabled for MDBList API via fetch-socks.`);
+      logger.info(`[MDBList] SOCKS proxy is enabled for MDBList API.`);
     } else {
       logger.error(`[MDBList] Unsupported proxy protocol: ${proxyUrlObj.protocol}. Falling back.`);
       mdblistDispatcher = null; // Will be set below
@@ -62,7 +62,7 @@ if (!mdblistDispatcher) {
   if (HTTP_PROXY_URL) {
     try {
       // ProxyAgent may need to be imported if not already
-      const { ProxyAgent } = require('undici');
+      const { ProxyAgent } = require('./undici');
       mdblistDispatcher = new ProxyAgent({ uri: new URL(HTTP_PROXY_URL).toString(), allowH2: false });
       logger.info('[MDBList] Using global HTTP proxy.');
     } catch (error: any) {

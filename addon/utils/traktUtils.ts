@@ -7,7 +7,7 @@ import { cacheWrapMetaSmart, cacheWrapGlobal, classifyResultAllowEmpty, readGlob
 import { UserConfig } from "../types/index.js";
 const consola = require('consola');
 const crypto = require('crypto');
-import {Agent, ProxyAgent } from 'undici';
+import {Agent, ProxyAgent } from './undici';
 const database = require('../lib/database.js');
 const redis = require('../lib/redisClient');
 

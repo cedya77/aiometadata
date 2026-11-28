@@ -5,7 +5,7 @@ import path from 'path';
 import consola from 'consola';
 const redis = require('./redisClient');
 import { isRedisReady } from './redisReady';
-const { request } = require('undici');
+const { request } = require('../utils/undici');
 const logger = consola.withTag('ID Mappings');
 
 export interface MappingSource {

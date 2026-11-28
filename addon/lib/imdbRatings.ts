@@ -5,7 +5,7 @@ import path from 'path';
 import { createGunzip } from 'zlib';
 import { createInterface } from 'readline';
 import { pipeline } from 'stream';
-import { request } from 'undici';
+import { request } from '../utils/undici';
 import consola from 'consola';
 import redis from './redisClient';
 import { isRedisReady } from './redisReady';

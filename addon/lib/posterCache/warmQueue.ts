@@ -397,7 +397,7 @@ async function runOne(target: WarmTarget): Promise<void> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30000);
     try {
-      const { fetch: undiciFetch } = require('undici');
+      const { fetch: undiciFetch } = require('../../utils/undici');
       const response = await undiciFetch(target.http, {
         method: 'GET',
         signal: controller.signal,

@@ -3,7 +3,7 @@
 import { httpGet } from '../utils/httpClient.js';
 import { cacheWrapTvmazeApi } from './getCache.js';
 const buildInfo = require('./buildInfo');
-import { Agent, ProxyAgent } from 'undici';
+import { Agent, ProxyAgent } from '../utils/undici';
 import consola from 'consola';
 const consolaLogger = consola.withTag('TVmaze');
 const TVMAZE_API_URL = 'https://api.tvmaze.com';

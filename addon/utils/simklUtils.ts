@@ -11,7 +11,7 @@ import { UserConfig } from "../types/index.js";
 import * as Utils from "./parseProps.js";
 import { progress } from "framer-motion";
 const consola = require('consola');
-const { Agent } = require('undici');
+const { Agent } = require('./undici');
 const crypto = require('crypto');
 const database = require('../lib/database.js');
 const requestTracker = require('../lib/requestTracker.js');

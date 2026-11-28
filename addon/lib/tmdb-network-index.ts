@@ -2,7 +2,7 @@
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { gunzip } from 'node:zlib';
 import { promisify } from 'node:util';
-import { request } from 'undici';
+import { request } from '../utils/undici';
 import consola from 'consola';
 import redis from './redisClient';
 import { isRedisReady } from './redisReady';
