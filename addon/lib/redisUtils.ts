@@ -7,7 +7,11 @@ const { forgetAllHeld }: any = require('./metaMemory');
 export type RedisArg = string | number | Buffer | Uint8Array;
 export type RedisCommand = [string, ...RedisArg[]];
 
-const toArg = (value: RedisArg): any => (typeof value === 'number' ? String(value) : value);
+function toArg(value: RedisArg): any {
+  if (typeof value === 'string' || value instanceof Uint8Array) return value;
+  if (typeof value === 'number') return String(value);
+  throw new TypeError(`Redis argument ${String(value)} is not a string, number or bytes`);
+}
 
 /**
  * MULTI ... EXEC on the shared connection. Every command is written in the same
@@ -17,11 +21,23 @@ const toArg = (value: RedisArg): any => (typeof value === 'number' ? String(valu
  */
 export function transaction(commands: RedisCommand[], client: RedisClient | null = redis): Promise<unknown[]> {
   if (!client) return Promise.reject(new Error('Redis client is not available'));
-  const sent = [
-    client.send('MULTI', []),
-    ...commands.map(([command, ...args]) => client.send(command, args.map(toArg))),
-    client.send('EXEC', []),
-  ];
+  let prepared: Array<[string, any[]]>;
+  try {
+    // Bun throws on a bad argument as it sends; checked before MULTI, nothing is sent.
+    prepared = commands.map(([command, ...args]) => [command, args.map(toArg)]);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+  const sent: Promise<unknown>[] = [client.send('MULTI', [])];
+  try {
+    for (const [command, args] of prepared) sent.push(client.send(command, args));
+  } catch (error) {
+    // Without DISCARD every later command on the shared connection would only be queued.
+    for (const reply of sent) reply.catch(() => undefined);
+    client.send('DISCARD', []).catch(() => undefined);
+    return Promise.reject(error);
+  }
+  sent.push(client.send('EXEC', []));
   return Promise.all(sent).then((replies) => replies[replies.length - 1] as unknown[]);
 }
 
