@@ -7847,7 +7847,7 @@ addon.get("/api/dashboard/logs/stream", requireDashboardAdmin, (req, res) => {
 addon.get("/api/dashboard/memory", requireDashboardAdmin, (req, res) => {
   try {
     const dashboardApi = getDashboardAPI();
-    res.json(dashboardApi.getHeapProfile());
+    res.json(dashboardApi.getHeapProfile({ gc: req.query.gc === '1', native: req.query.native === '1' }));
   } catch (error) {
     consola.error('[Dashboard API] Memory profile error:', error);
     res.status(500).json({ error: 'Failed to fetch memory profile' });

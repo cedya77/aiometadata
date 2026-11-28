@@ -1319,8 +1319,12 @@ class DashboardAPI {
     }
   }
 
-  // Get detailed heap profile with all in-memory cache sizes
-  getHeapProfile() {
+  // Get detailed heap profile with all in-memory cache sizes. `gc` collects
+  // fully first and `native` prints mimalloc's summary to stderr; both are
+  // diagnostics that pause the server while they run.
+  getHeapProfile({ gc = false, native = false } = {}) {
+    const bun = require('bun');
+    if (gc) bun.gc(true);
     const mem = process.memoryUsage();
 
     const caches = {};
@@ -1339,6 +1343,13 @@ class DashboardAPI {
       const configCache = require('./configCache');
       caches.configCache = { entries: configCache.cache.size, pendingLoads: configCache.pendingLoads.size };
     } catch {}
+    try { caches.metaMemory = require('./metaMemory').heldStats(); } catch {}
+
+    const stats = require('bun:jsc').heapStats();
+    const topObjectTypes = Object.entries(stats.objectTypeCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 20);
+    if (native) bun.unsafe.mimallocDump();
 
     return {
       process: {
@@ -1348,6 +1359,16 @@ class DashboardAPI {
         external: mem.external,
         arrayBuffers: mem.arrayBuffers,
       },
+      jsc: {
+        heapSize: stats.heapSize,
+        heapCapacity: stats.heapCapacity,
+        extraMemorySize: stats.extraMemorySize,
+        objectCount: stats.objectCount,
+        protectedObjectCount: stats.protectedObjectCount,
+        topObjectTypes: Object.fromEntries(topObjectTypes),
+      },
+      collected: gc,
+      nativeHeapDumped: native,
       caches,
       timestamp: Date.now(),
     };
