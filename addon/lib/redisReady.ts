@@ -70,6 +70,16 @@ function connectWithin(client: RedisClient, timeoutMs: number, signal?: AbortSig
   });
 }
 
+// A server restoring its dataset accepts connections but answers LOADING to
+// most commands until it is done.
+async function stillLoading(client: RedisClient): Promise<boolean> {
+  try {
+    return /^loading:1/m.test(String(await client.send('INFO', ['persistence'])));
+  } catch (error: any) {
+    return /LOADING/.test(String(error?.message));
+  }
+}
+
 export async function waitForClientReady(client: RedisClient, options: WaitOptions = {}): Promise<void> {
   const readyTimeoutMs = options.readyTimeoutMs ?? READY_EVENT_TIMEOUT_MS;
   const retryDelayMs = options.retryDelayMs ?? defaultRetryDelay;
@@ -78,13 +88,12 @@ export async function waitForClientReady(client: RedisClient, options: WaitOptio
 
   for (;;) {
     throwIfAborted(options.signal);
-    if (isRedisReady(client)) return;
-
-    attempt++;
     try {
-      await connectWithin(client, readyTimeoutMs, options.signal);
+      if (!isRedisReady(client)) await connectWithin(client, readyTimeoutMs, options.signal);
+      if (await stillLoading(client)) throw new Error('Redis is still loading its dataset');
       return;
     } catch (error: any) {
+      attempt++;
       throwIfAborted(options.signal);
 
       options.onWaiting?.({
