@@ -714,7 +714,7 @@ async function downloadAndProcessAnimeList(force = false, skipReloadOnUnchangedE
     await fs.writeFile(LOCAL_CACHE_PATH, dataToCache, 'utf-8');
     
     if (useRedisCache) {
-      await redis.set(REDIS_ETAG_KEY, response.headers.etag);
+      if (response.headers.etag) await redis.set(REDIS_ETAG_KEY, response.headers.etag);
       // Write maintenance timestamp
       await redis.set('maintenance:last_id_mapper_update', Date.now().toString());
     }
@@ -867,7 +867,7 @@ async function downloadAndProcessTraktAnimeMovies(skipReloadOnUnchangedEtag = fa
     await fs.writeFile(LOCAL_TRAKT_ANIME_MOVIES_PATH, jsonData, 'utf-8');
     
     if (useRedisCache) {
-      await redis.set(REDIS_TRAKT_ANIME_MOVIES_ETAG_KEY, response.headers.etag);
+      if (response.headers.etag) await redis.set(REDIS_TRAKT_ANIME_MOVIES_ETAG_KEY, response.headers.etag);
     }
     
     processAndIndexTraktAnimeMovies(traktAnimeMovies);
@@ -1018,7 +1018,7 @@ async function downloadAndProcessKitsuToImdbMapping(force = false, skipReloadOnU
     await fs.writeFile(LOCAL_KITSU_TO_IMDB_MAPPING_PATH, jsonData, 'utf-8');
     
     if (useRedisCache) {
-      await redis.set(REDIS_KITSU_TO_IMDB_ETAG_KEY, response.headers.etag);
+      if (response.headers.etag) await redis.set(REDIS_KITSU_TO_IMDB_ETAG_KEY, response.headers.etag);
       // Write maintenance timestamp
       await redis.set('maintenance:last_kitsu_imdb_update', Date.now().toString());
     }

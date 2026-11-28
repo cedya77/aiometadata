@@ -74,14 +74,22 @@ export async function flushMetrics(): Promise<void> {
 
   // Issued in one tick, so they reach Redis in this order as one pipelined batch.
   const sent: Promise<unknown>[] = [];
-  for (const [key, by] of counters) sent.push(redis.incrby(key, by));
-  for (const [key, bucket] of zincrs) for (const [member, by] of bucket) sent.push(redis.zincrby(key, by, member));
+  // Bun throws on a bad value as it sends; that command is dropped, not the batch.
+  const issue = (send: () => Promise<unknown>): void => {
+    try {
+      sent.push(send());
+    } catch {
+      /* dropped */
+    }
+  };
+  for (const [key, by] of counters) issue(() => redis.incrby(key, by));
+  for (const [key, bucket] of zincrs) for (const [member, by] of bucket) issue(() => redis.zincrby(key, by, member));
   for (const [key, bucket] of lists) {
-    sent.push(redis.lpush(key, ...bucket.values));
-    sent.push(redis.ltrim(key, 0, bucket.keep - 1));
+    issue(() => redis.lpush(key, ...bucket.values));
+    issue(() => redis.ltrim(key, 0, bucket.keep - 1));
   }
-  for (const [key, bucket] of sets) sent.push(redis.sadd(key, ...bucket));
-  for (const [key, seconds] of expiries) sent.push(redis.expire(key, seconds));
+  for (const [key, bucket] of sets) issue(() => redis.sadd(key, ...bucket));
+  for (const [key, seconds] of expiries) issue(() => redis.expire(key, seconds));
   counters.clear();
   zincrs.clear();
   lists.clear();

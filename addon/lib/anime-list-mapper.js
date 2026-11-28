@@ -180,7 +180,7 @@ async function downloadAndProcessAnimeList(force = false, skipReloadOnUnchangedE
 
     if (useRedisCache) {
       try {
-        await redis.set(REDIS_ETAG_KEY, response.headers.etag);
+        if (response.headers.etag) await redis.set(REDIS_ETAG_KEY, response.headers.etag);
       } catch (redisError) {
         logger.warn('Failed to save ETag to Redis:', redisError.message);
       }
