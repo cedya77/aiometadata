@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { Pool } from 'pg';
+import { SQL } from 'bun';
 import { Database, type Statement } from 'bun:sqlite';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
+import { isDate } from 'util/types';
 import { hashBcrypt, verifyBcrypt } from './passwordHash';
 const redisIdCache: any = require('./redis-id-cache');
 import consola from 'consola';
@@ -66,6 +67,77 @@ function withBuffers(row: Record<string, unknown>): Record<string, unknown> {
     if (value instanceof Uint8Array && !Buffer.isBuffer(value)) row[key] = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
   }
   return row;
+}
+
+/**
+ * The URL with node-postgres' TLS meaning, which Bun reads the libpq way:
+ * node-postgres verified the certificate for prefer, require and verify-ca too
+ * unless uselibpqcompat=true, took ssl=true as verify-full, and had no-verify.
+ */
+export function postgresUrl(uri: string): string {
+  const url = new URL(uri);
+  const params = url.searchParams;
+  const libpq = params.get('uselibpqcompat') === 'true';
+  // Bun would pass a key it does not know to the server as a startup parameter.
+  params.delete('uselibpqcompat');
+  const ssl = params.get('ssl');
+  if (ssl !== null && !params.has('sslmode')) params.set('sslmode', ssl === 'true' || ssl === '1' ? 'verify-full' : 'disable');
+  params.delete('ssl');
+  const mode = params.get('sslmode');
+  if (mode === 'no-verify') params.set('sslmode', 'require');
+  else if (!libpq && (mode === 'prefer' || mode === 'require' || mode === 'verify-ca')) params.set('sslmode', 'verify-full');
+  return url.toString();
+}
+
+// prepare: false runs unnamed statements, as node-postgres did; PgBouncer in transaction mode needs that.
+function postgresPool(uri: string): SQL {
+  return new SQL(postgresUrl(uri), { prepare: false });
+}
+
+function localTimestamp(date: Date): string {
+  if (Number.isNaN(date.getTime())) return String(date);
+  const offset = -date.getTimezoneOffset();
+  const pad = (n: number) => String(Math.abs(n)).padStart(2, '0');
+  const wallClock = new Date(date.getTime() + offset * 60_000).toISOString().slice(0, 23);
+  return `${wallClock}${offset < 0 ? '-' : '+'}${pad(Math.trunc(offset / 60))}:${pad(offset % 60)}`;
+}
+
+function postgresArray(values: unknown[]): string {
+  return `{${values.map((item) => {
+    if (item == null) return 'NULL';
+    if (Array.isArray(item)) return postgresArray(item);
+    if (ArrayBuffer.isView(item)) return `\\\\x${Buffer.from(item.buffer, item.byteOffset, item.byteLength).toString('hex')}`;
+    return `"${String(toPostgresParam(item)).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  }).join(',')}}`;
+}
+
+// node-postgres sent every value as untyped text and let the server infer its
+// type; Bun types numbers and booleans, so `text_column = $1` with a number
+// would fail. Values are converted the way node-postgres converted them.
+function toPostgresParam(value: unknown): string | Buffer | null {
+  if (value == null) return null;
+  if (typeof value !== 'object') return String(value);
+  if (Buffer.isBuffer(value)) return value;
+  if (ArrayBuffer.isView(value)) return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+  if (isDate(value)) return localTimestamp(value);
+  if (Array.isArray(value)) return postgresArray(value);
+  return JSON.stringify(value);
+}
+
+/**
+ * A query in node-postgres' result shape, which callers read. Without values it
+ * goes over the simple protocol, as node-postgres sent it, so a string may hold
+ * several statements.
+ */
+async function postgresQuery(client: SQL, query: string, params: any[] = []): Promise<{ rows: any[]; rowCount: number }> {
+  try {
+    const result: any = params.length > 0 ? await client.unsafe(query, params.map(toPostgresParam)) : await client.unsafe(query).simple();
+    return { rows: Array.from(result), rowCount: Number(result.count ?? result.length) };
+  } catch (error: any) {
+    // node-postgres reported the SQLSTATE as `code`, which callers branch on.
+    if (typeof error?.errno === 'string') error.code = error.errno;
+    throw error;
+  }
 }
 
 function dbTypeFromUri(uri: string | undefined): DbType | null {
@@ -219,21 +291,21 @@ export class DatabaseCore {
   }
 
   async initializePostgreSQL(uri: string): Promise<void> {
-    this.db = new Pool({ connectionString: uri });
+    this.db = postgresPool(uri);
     this.type = 'postgres';
 
-    await this.db.query('SELECT 1');
+    await postgresQuery(this.db, 'SELECT 1');
 
     const readUri = process.env.DATABASE_READ_URI;
     if (readUri && readUri !== uri) {
       try {
-        this.readDb = new Pool({ connectionString: readUri });
-        await this.readDb.query('SELECT 1');
+        this.readDb = postgresPool(readUri);
+        await postgresQuery(this.readDb, 'SELECT 1');
         logger.info('Connected to read replica (DATABASE_READ_URI)');
       } catch (error: any) {
         logger.warn(`Read replica unreachable, falling back to primary for reads: ${error.message}`);
         if (this.readDb && this.readDb !== this.db) {
-          try { await this.readDb.end(); } catch { /* ignore */ }
+          try { await this.readDb.close(); } catch { /* ignore */ }
         }
         this.readDb = this.db;
       }
@@ -1034,8 +1106,7 @@ export class DatabaseCore {
         changes: result.changes,
       };
     } else {
-      const result = await this.db.query(query, params);
-      return result;
+      return postgresQuery(this.db, query, params);
     }
   }
 
@@ -1050,7 +1121,7 @@ export class DatabaseCore {
       await this.sqliteBreath();
       return row || null;
     } else {
-      const result = await this.readDb.query(query, params);
+      const result = await postgresQuery(this.readDb, query, params);
       return result.rows[0] || null;
     }
   }
@@ -1066,7 +1137,7 @@ export class DatabaseCore {
       await this.sqliteBreath();
       return rows;
     } else {
-      const result = await this.readDb.query(query, params);
+      const result = await postgresQuery(this.readDb, query, params);
       return result.rows;
     }
   }
@@ -1081,7 +1152,7 @@ export class DatabaseCore {
       await this.sqliteBreath();
       return rows;
     }
-    const result = await this.db.query(query, params);
+    const result = await postgresQuery(this.db, query, params);
     return result.rows;
   }
 
@@ -1107,18 +1178,14 @@ export class DatabaseCore {
     }
 
     for (let attempt = 0; ; attempt++) {
-      const client = await this.db.connect();
       try {
-        await client.query('BEGIN');
-        for (const [query, params] of statements) await client.query(query, params);
-        await client.query('COMMIT');
+        await this.db.begin(async (tx: SQL) => {
+          for (const [query, params] of statements) await postgresQuery(tx, query, params);
+        });
         return;
       } catch (error: any) {
-        await client.query('ROLLBACK').catch(() => undefined);
         // 40P01: two batches deadlocked, and Postgres ended this one.
         if (error?.code !== '40P01' || attempt >= 2) throw error;
-      } finally {
-        client.release();
       }
     }
   }
@@ -2507,7 +2574,7 @@ export class DatabaseCore {
     if (this.type === 'sqlite') {
       return this.getQuery('SELECT user_uuid, profile_id, last_used_at FROM jellyfin_tokens WHERE token_hash = ?', [tokenHash]);
     }
-    const result = await this.db.query('SELECT user_uuid, profile_id, last_used_at FROM jellyfin_tokens WHERE token_hash = $1', [tokenHash]);
+    const result = await postgresQuery(this.db, 'SELECT user_uuid, profile_id, last_used_at FROM jellyfin_tokens WHERE token_hash = $1', [tokenHash]);
     const row = result.rows[0];
     return row ? { ...row, last_used_at: Number(row.last_used_at) } : null;
   }
@@ -2613,9 +2680,9 @@ export class DatabaseCore {
         return;
       } else {
         if (this.readDb && this.readDb !== this.db) {
-          await this.readDb.end();
+          await this.readDb.close();
         }
-        await this.db.end();
+        await this.db.close();
         this.readDb = null;
       }
     }
