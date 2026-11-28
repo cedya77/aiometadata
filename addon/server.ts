@@ -264,7 +264,12 @@ async function startServer(): Promise<void> {
       warn('redis', `not ready yet — attempt ${attempt}, ${Math.round(elapsedMs / 1000)}s elapsed`);
     }
   });
-  shutdownSequence.register('redis', async () => redis.close());
+  shutdownSequence.register('redis', async () => {
+    // close() rejects commands still awaiting replies; replies come in order, so
+    // once this PING is answered every write sent before it has landed.
+    await Promise.race([redis.ping().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 2000))]);
+    redis.close();
+  });
   require('./lib/eventLoopLag').startEventLoopMonitor();
   require('./lib/httpTiming').startHttpTiming();
   // Before anything is cached, so an unusable Redis stops the boot outright.
