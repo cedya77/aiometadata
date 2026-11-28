@@ -1200,9 +1200,9 @@ un-cancelled show eventually refreshes on its own.
 
 ### `META_COLD_STORE_COMPRESSION`
 - **Default**: `true`
-- **Description**: lz4-compress stored payloads. Measured on a live store, this roughly **halves** disk usage (11.8 MB → 6.5 MB), with the saving concentrated almost entirely in the two large components — `meta-cast` and `meta-links`. Everything else falls below the compression threshold and is stored as plain JSON regardless. Decompression is microseconds, so there is no meaningful read-path cost; the benefit is that roughly twice as many titles fit under `META_COLD_STORE_MAX_BYTES` before LRU eviction.
+- **Description**: zstd-compress stored payloads. This more than **halves** disk usage: on a live store LZ4 took it from 11.8 MB to 6.5 MB, and zstd makes compressed payloads about a quarter smaller again, with the saving concentrated almost entirely in the two large components — `meta-cast` and `meta-links`. Everything else falls below the compression threshold and is stored as plain JSON regardless. Decompression is microseconds, so there is no meaningful read-path cost; the benefit is that roughly twice as many titles fit under `META_COLD_STORE_MAX_BYTES` before LRU eviction.
 
-  **Safe to change at any time.** Entries are self-describing — each row records whether it is compressed — so toggling this needs no migration and no purge. Compressed and plain rows coexist in the same database and both decode correctly.
+  **Safe to change at any time.** Entries are self-describing — each row records whether it is compressed — so toggling this needs no migration and no purge. Compressed and plain rows coexist in the same database and both decode correctly, as do LZ4 rows written by earlier versions.
 
   Independent of the Redis-side `CACHE_COMPRESSION_ENABLED`; setting that to `false` no longer silently disables disk compression. The size threshold is still shared (`CACHE_COMPRESSION_MIN_BYTES`, default 2 KB).
 - **Example**: `META_COLD_STORE_COMPRESSION=false`

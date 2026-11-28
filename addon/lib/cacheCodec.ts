@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { compress, uncompress } from 'lz4-napi';
+import { uncompress as lz4Uncompress } from 'lz4-napi';
 
-const HEADER = Buffer.from('AIOMC1:LZ4:', 'ascii');
+const HEADER = Buffer.from('AIOMC1:ZST:', 'ascii');
+// Written before zstd; still decoded so existing Redis keys and cold-store rows stay readable.
+const LZ4_HEADER = Buffer.from('AIOMC1:LZ4:', 'ascii');
 const DEFAULT_MIN_BYTES = 2 * 1024;
+const ZSTD_LEVEL = 1;
+// Larger inputs go to Bun's thread pool so one big payload cannot stall the event loop.
+const ASYNC_ABOVE_BYTES = 64 * 1024;
 
 function parseMinBytes(): number {
   const raw = process.env.CACHE_COMPRESSION_MIN_BYTES;
@@ -18,10 +23,12 @@ function isCompressionEnabled(): boolean {
   return process.env.CACHE_COMPRESSION_ENABLED !== 'false';
 }
 
+function startsWith(value: Buffer, header: Buffer): boolean {
+  return value.length > header.length && value.subarray(0, header.length).equals(header);
+}
+
 function hasCompressionHeader(value: Buffer | string | null | undefined): boolean {
-  return Buffer.isBuffer(value)
-    && value.length > HEADER.length
-    && value.subarray(0, HEADER.length).equals(HEADER);
+  return Buffer.isBuffer(value) && (startsWith(value, HEADER) || startsWith(value, LZ4_HEADER));
 }
 
 type EncodeCachePayloadOptions = {
@@ -40,7 +47,10 @@ async function encodeCachePayload(
     return json;
   }
 
-  const compressed = await compress(Buffer.from(json));
+  const input = Buffer.from(json);
+  const compressed = jsonBytes > ASYNC_ABOVE_BYTES
+    ? await Bun.zstdCompress(input, { level: ZSTD_LEVEL })
+    : Bun.zstdCompressSync(input, { level: ZSTD_LEVEL });
   return Buffer.concat([HEADER, compressed]);
 }
 
@@ -51,12 +61,15 @@ async function decodeCacheText(payload: Buffer | string | null | undefined): Pro
     ? payload
     : Buffer.from(String(payload), 'utf8');
 
-  if (!hasCompressionHeader(buffer)) {
-    return buffer.toString('utf8');
+  if (startsWith(buffer, HEADER)) {
+    const body = buffer.subarray(HEADER.length);
+    const decompressed = body.length > ASYNC_ABOVE_BYTES ? await Bun.zstdDecompress(body) : Bun.zstdDecompressSync(body);
+    return Buffer.from(decompressed.buffer, decompressed.byteOffset, decompressed.byteLength).toString('utf8');
   }
-
-  const decompressed = await uncompress(buffer.subarray(HEADER.length));
-  return decompressed.toString('utf8');
+  if (startsWith(buffer, LZ4_HEADER)) {
+    return (await lz4Uncompress(buffer.subarray(LZ4_HEADER.length))).toString('utf8');
+  }
+  return buffer.toString('utf8');
 }
 
 async function decodeCachePayload(payload: Buffer | string | null | undefined): Promise<any> {
@@ -67,6 +80,7 @@ async function decodeCachePayload(payload: Buffer | string | null | undefined): 
 export {
   DEFAULT_MIN_BYTES,
   HEADER,
+  LZ4_HEADER,
   decodeCachePayload,
   decodeCacheText,
   encodeCachePayload,
