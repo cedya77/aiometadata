@@ -54,12 +54,12 @@ async function encodeCachePayload(
   return Buffer.concat([HEADER, compressed]);
 }
 
-async function decodeCacheText(payload: Buffer | string | null | undefined): Promise<string | null> {
+async function decodeCacheText(payload: Uint8Array | string | null | undefined): Promise<string | null> {
   if (payload === null || payload === undefined) return null;
 
-  const buffer = Buffer.isBuffer(payload)
-    ? payload
-    : Buffer.from(String(payload), 'utf8');
+  const buffer = typeof payload === 'string'
+    ? Buffer.from(payload, 'utf8')
+    : Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength);
 
   if (startsWith(buffer, HEADER)) {
     const body = buffer.subarray(HEADER.length);
@@ -72,7 +72,7 @@ async function decodeCacheText(payload: Buffer | string | null | undefined): Pro
   return buffer.toString('utf8');
 }
 
-async function decodeCachePayload(payload: Buffer | string | null | undefined): Promise<any> {
+async function decodeCachePayload(payload: Uint8Array | string | null | undefined): Promise<any> {
   const text = await decodeCacheText(payload);
   return text === null ? null : JSON.parse(text);
 }
