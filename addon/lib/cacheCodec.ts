@@ -27,10 +27,6 @@ function startsWith(value: Buffer, header: Buffer): boolean {
   return value.length > header.length && value.subarray(0, header.length).equals(header);
 }
 
-function hasCompressionHeader(value: Buffer | string | null | undefined): boolean {
-  return Buffer.isBuffer(value) && (startsWith(value, HEADER) || startsWith(value, LZ4_HEADER));
-}
-
 type EncodeCachePayloadOptions = {
   compressionEnabled?: boolean;
 };
@@ -84,5 +80,4 @@ export {
   decodeCachePayload,
   decodeCacheText,
   encodeCachePayload,
-  hasCompressionHeader,
 };

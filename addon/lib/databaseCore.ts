@@ -7,7 +7,6 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { isDate } from 'util/types';
 import { hashBcrypt, verifyBcrypt } from './passwordHash';
-const redisIdCache: any = require('./redis-id-cache');
 import consola from 'consola';
 import { envInt } from '../utils/envNumber';
 
@@ -1391,10 +1390,6 @@ export class DatabaseCore {
         [contentType, tmdbId, tvdbId, imdbId, tvmazeId]
       );
     }
-  }
-
-  async getCachedMappingByAnyId(contentType: string, tmdbId: string | null = null, tvdbId: string | null = null, imdbId: string | null = null, tvmazeId: string | null = null): Promise<any> {
-    return (await redisIdCache.getCachedIdMapping(contentType, tmdbId, tvdbId, imdbId, tvmazeId)) || null;
   }
 
   async verifyUserAndGetConfig(userUUID: string, password: string): Promise<any> {
