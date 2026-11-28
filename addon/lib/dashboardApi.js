@@ -1205,27 +1205,10 @@ class DashboardAPI {
   // Get disk usage
   async getDiskUsage() {
     try {
-      const { execSync } = require("child_process");
-      const dfOutput = execSync("df /", { encoding: "utf8" });
-      const lines = dfOutput.trim().split("\n");
-
-      if (lines.length > 1) {
-        const parts = lines[1].split(/\s+/);
-        if (parts.length >= 5) {
-          const usePercent = parts.find((part) => part.includes("%"));
-          if (usePercent) {
-            return parseInt(usePercent.replace("%", ""));
-          }
-          // Calculate manually if percentage not found
-          const used = parseInt(parts[2]) || 0;
-          const available = parseInt(parts[3]) || 0;
-          const total = used + available;
-          if (total > 0) {
-            return Math.round((used / total) * 100);
-          }
-        }
-      }
-      return 0;
+      const { blocks, bfree, bavail } = await require("fs").promises.statfs("/");
+      const used = blocks - bfree;
+      // Rounded like the image's df, which counts root-reserved blocks as unavailable.
+      return used + bavail > 0 ? Math.round((used / (used + bavail)) * 100) : 0;
     } catch (error) {
       logger.warn("Failed to get disk usage:", error.message);
       return 0;
