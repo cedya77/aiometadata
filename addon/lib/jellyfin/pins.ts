@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
-import bcrypt from 'bcrypt';
+import { hashBcrypt, verifyBcrypt } from '../passwordHash';
 import { LRUCache } from 'lru-cache';
 import redis from '../redisClient';
 import { envInt } from '../../utils/envNumber';
@@ -63,7 +63,7 @@ export async function pinOpens(userUUID: string, profile: { id: string | null; p
   if (!pin) return false;
   const key = `${userUUID}:${profile.id ?? ''}`;
   if (!(await takeAttempt(key))) return false;
-  if (PIN_PATTERN.test(pin) && (await bcrypt.compare(pin, profile.pin))) {
+  if (PIN_PATTERN.test(pin) && (await verifyBcrypt(pin, profile.pin))) {
     await resetAttempts(key);
     return true;
   }
@@ -73,7 +73,7 @@ export async function pinOpens(userUUID: string, profile: { id: string | null; p
 /** The PIN as it should be stored: the old hash when the same PIN comes back, else a new one; null for none. */
 async function securePin(value: unknown, old: string | undefined): Promise<string | null> {
   const raw = typeof value === 'string' ? value.trim() : '';
-  if (PIN_PATTERN.test(raw)) return old && (await bcrypt.compare(raw, old)) ? old : bcrypt.hash(raw, 10);
+  if (PIN_PATTERN.test(raw)) return old && (await verifyBcrypt(raw, old)) ? old : hashBcrypt(raw, 10);
   return isPinHash(raw) ? raw : null;
 }
 

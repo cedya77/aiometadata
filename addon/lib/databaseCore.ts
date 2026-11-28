@@ -5,7 +5,7 @@ import { Database, type Statement } from 'bun:sqlite';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
-import bcrypt from 'bcrypt';
+import { hashBcrypt, verifyBcrypt } from './passwordHash';
 const redisIdCache: any = require('./redis-id-cache');
 import consola from 'consola';
 import { envInt } from '../utils/envNumber';
@@ -138,17 +138,11 @@ export class DatabaseCore {
   }
 
   async hashPassword(password: string): Promise<string> {
-    const saltRounds = 12;
-    return await bcrypt.hash(password, saltRounds);
+    return hashBcrypt(password, 12);
   }
 
   async verifyPasswordHash(password: string, storedHash: string): Promise<boolean> {
-    try {
-      const bcryptMatch = await bcrypt.compare(password, storedHash);
-      if (bcryptMatch) return true;
-    } catch (error) {
-      // Not a bcrypt hash, continue to SHA-256 check
-    }
+    if (await verifyBcrypt(password, storedHash)) return true;
 
     const hashRaw = crypto.createHash('sha256').update(password).digest('hex');
     const hashTrim = crypto.createHash('sha256').update((password || '').trim()).digest('hex');
