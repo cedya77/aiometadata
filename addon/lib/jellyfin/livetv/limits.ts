@@ -11,7 +11,7 @@ export const manifestTtlMs = (): number => envInt('JELLYFIN_LIVETV_MANIFEST_TTL'
 /** Memory for every channel list held, of which one addon gets a quarter. Read once, at start. */
 export const lineupBytes = (): number => envInt('JELLYFIN_LIVETV_LINEUP_MB', 256, 4) * MB;
 export const lineupTtlMs = (): number => envInt('JELLYFIN_LIVETV_LINEUP_TTL', 3600, 60) * 1000;
-/** Pages read of one live catalog, of the addon's own page size. */
+/** Pages read of a live catalog other than AIOStreams', and of any list for a lookup. */
 export const maxPages = (): number => envInt('JELLYFIN_LIVETV_MAX_PAGES', 100, 1);
 /** How long a request waits for a channel list still being read. */
 export const listWaitMs = (): number => envInt('JELLYFIN_LIVETV_LIST_WAIT', 20, 1) * 1000;
