@@ -35,7 +35,7 @@ type CatalogRef = Pick<LiveCatalog, 'type' | 'id'>;
 /** Each group, by the first of these catalogs to offer it. */
 export function groupHomes<C extends CatalogRef & { groups: string[] }>(catalogs: C[]): Map<string, C> {
   const homes = new Map<string, C>();
-  for (const catalog of catalogs) for (const name of catalog.groups ?? []) if (!homes.has(name)) homes.set(name, catalog);
+  for (const catalog of catalogs) for (const name of catalog.groups) if (!homes.has(name)) homes.set(name, catalog);
   return homes;
 }
 
