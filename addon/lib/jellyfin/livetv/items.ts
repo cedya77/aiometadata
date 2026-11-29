@@ -70,7 +70,7 @@ export function channelItem(
   deps: ItemDeps,
   serverId: string,
   channel: ListedChannel,
-  { airing, favourite }: { airing?: Programme; favourite: boolean }
+  { airing, favourite, groupsIn }: { airing?: Programme; favourite: boolean; groupsIn?: Set<string> }
 ): any {
   const parts = channelParts(deps, serverId, channel);
   const { id, imageTag } = parts;
@@ -92,6 +92,9 @@ export function channelItem(
     item.ChannelNumber = channel.number;
     item.Number = channel.number;
   }
+  // Clients other than the AIOStreams app group channels by these.
+  const groups = (channel.meta.groups ?? []).filter((g) => !groupsIn || groupsIn.has(g));
+  if (groups.length) item.Genres = groups;
   if (airing) item.CurrentProgram = programItem(deps, serverId, channel, airing, { parts });
   return item;
 }
