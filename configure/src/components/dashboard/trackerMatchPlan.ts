@@ -15,8 +15,10 @@ export const keyOf = (season: number, episode: number) => `${season}:${episode}`
 export const sentKey = (target: TheirEpisode) => keyOf(target.sends.season, target.sends.episode);
 export const seasonName = (season: number) => (season === 0 ? "Specials" : `Season ${season}`);
 
+const unmarked = (title: string | null | undefined) => String(title ?? "").replace(/^\s*\[(?:filler|mixed|recap)\]\s*/i, "");
+
 export function norm(title: string | null | undefined): string {
-  return String(title ?? "")
+  return unmarked(title)
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
@@ -62,7 +64,7 @@ export function planSeason(season: number, episodes: OurEpisode[], theirs: Their
   const allTitles = titled(theirs);
   const rows: Row[] = [];
   const claimed = new Set<TheirEpisode>();
-  const raw = (value: string | null | undefined) => String(value ?? "").trim().toLowerCase();
+  const raw = (value: string | null | undefined) => unmarked(value).trim().toLowerCase();
   let last: { ours: number; target: TheirEpisode } | null = null;
   for (const { episode, normed } of named) {
     const key = keyOf(season, episode.number);
