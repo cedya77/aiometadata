@@ -1634,7 +1634,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     key: 'JELLYFIN_LIVETV_MAX_PAGES',
     envVar: 'JELLYFIN_LIVETV_MAX_PAGES',
     label: 'Jellyfin Live TV Pages per Catalog',
-    description: 'Pages of a live catalog read into the channel list, and into each channel group. A channel past them is still found by search or in its group.',
+    description: 'Pages of a live catalog read into the channel list for addons other than AIOStreams, whose lists run to their end. Also the most of a list that looking up a channel reads.',
     category: 'Features',
     type: 'number',
     default: 100,
