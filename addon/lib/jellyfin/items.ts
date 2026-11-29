@@ -466,6 +466,11 @@ function rememberLength(kind: 'catalog' | 'page', key: string, value: number): v
   redis.set(at, String(value), 'EX', lengthTtl()).catch(() => undefined);
 }
 
+function forgetCatalogLength(key: string): void {
+  catalogLengths.delete(key);
+  if (redis) redis.del(catalogLengthRedisKey(key)).catch(() => undefined);
+}
+
 export async function warmCatalogLengths(userUUID: string, catalogs: CatalogRef[], extras: Record<string, string> = {}, tags: string[] = [], keepKey = ''): Promise<void> {
   if (!redis || catalogs.length === 0) return;
   await readRowGeneration(userUUID, catalogs);
@@ -584,9 +589,13 @@ export async function fetchWindow(
   let capped = false;
   let stop = false;
   let staleRun = 0;
+  // Titles found past a held length mean the list has grown since it was measured.
+  const outgrown = (): boolean => knownLength !== undefined && collected.length > 0 && alignedSkip + collected.length > knownLength;
 
   while (!stop && collected.length < offset + limit && pages < budget) {
-    if (knownLength !== undefined && skip >= knownLength) {
+    // At a held length one page more is read; past it the walk ends, unless that page found new titles.
+    const atKnownEnd = knownLength !== undefined && skip >= knownLength && !outgrown();
+    if (atKnownEnd && skip !== knownLength) {
       exhausted = true;
       break;
     }
@@ -597,7 +606,7 @@ export async function fetchWindow(
     }
 
     const wanted = offset + limit - collected.length;
-    const ahead = pageLength && !sequential
+    const ahead = pageLength && !sequential && !atKnownEnd
       ? Math.max(1, Math.min(walkConcurrency(), Math.ceil(wanted / pageLength), budget - pages))
       : 1;
     const skips: number[] = [];
@@ -678,6 +687,7 @@ export async function fetchWindow(
   const ended = exhausted && !failed;
   const reached = startIndex - offset + collected.length;
   if (ended && exact) rememberLength('catalog', lengthKey, reached);
+  else if (outgrown()) forgetCatalogLength(lengthKey);
   // A filter known only by its function, or a pick on the viewer's own state, keeps less than the source counted.
   const listLength = listLengthOf(lengthKey, pageKey, !pick && (!keep || !!keepKey) && sourceCountStands(catalog, extras, keepKey));
 
