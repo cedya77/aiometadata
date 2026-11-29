@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [4.2.3](https://github.com/cedya77/aiometadata/compare/v4.2.2...v4.2.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* **livetv:** give channels GenreItems that match /Genres, read genre links and drop repeated groups ([9d083ee](https://github.com/cedya77/aiometadata/commit/9d083ee2991d0effe8fba927b3c12f64dc2d29ee))
+* **livetv:** read channel lists to their end so other Jellyfin clients see every group ([9d083ee](https://github.com/cedya77/aiometadata/commit/9d083ee2991d0effe8fba927b3c12f64dc2d29ee))
+
 ## [4.2.2](https://github.com/cedya77/aiometadata/compare/v4.2.1...v4.2.2) (2026-11-29)
 
 
