@@ -22,6 +22,8 @@ RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh && \
     chmod +x /usr/local/bin/entrypoint.sh
 
 ENV DOTENV_CONFIG_QUIET=true
+# JSC sizes its heap from host RAM, not the container limit, and lets a heap under a quarter of it double between collections.
+ENV BUN_JSC_smallHeapGrowthFactor=1.5
 
 ARG PORT=3232
 EXPOSE ${PORT}
