@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [4.2.2](https://github.com/cedya77/aiometadata/compare/v4.2.1...v4.2.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **jellyfin:** ignore filler and recap marks when matching tracker episode titles ([ac8a732](https://github.com/cedya77/aiometadata/commit/ac8a732675ea92d2d3e6d8932b9893942f6ef122))
+* **jellyfin:** ignore filler and recap marks when matching tracker episode titles ([50ca87e](https://github.com/cedya77/aiometadata/commit/50ca87e166ad3072d4fbe582473e97db2b6d424f))
+* **jellyfin:** re-read lists past a stale held length ([4d31530](https://github.com/cedya77/aiometadata/commit/4d315307bd5b50aeb81f7a10a91e4f98a10c94eb))
+* **jellyfin:** re-read lists past a stale held length ([ec0c6ae](https://github.com/cedya77/aiometadata/commit/ec0c6ae7a48418bb28eee14102559dad9bb942a3))
+* **livetv:** send each channel's groups as Genres so other Jellyfin clients can group channels ([cffe494](https://github.com/cedya77/aiometadata/commit/cffe4943dc70013f4ede477cb9963132a4cfb1c9))
+* **livetv:** send each channel's groups as Genres so other Jellyfin clients can group channels ([583de66](https://github.com/cedya77/aiometadata/commit/583de66a88a54c4eea91b9e1db5e7e8d52fc80ba))
+
 ## [4.2.1](https://github.com/cedya77/aiometadata/compare/v4.2.0...v4.2.1) (2026-11-28)
 
 
