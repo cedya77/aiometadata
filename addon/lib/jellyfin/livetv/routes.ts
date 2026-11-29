@@ -80,10 +80,12 @@ export async function channelItems(
   const airing = withProgram && channels.length
     ? await programmesFor(deps.addon, live.base, live.reach, channels.map((c) => c.meta), now, now + 1, { waitMs: ON_NOW_WAIT_MS })
     : new Map();
+  const groupsIn = narrowedTo(live.reach);
   return channels.map((channel) =>
     channelItem(deps, serverId, channel, {
       airing: airingAt(airing.get(channelKeyOf(channel.meta)), now),
       favourite: favourites.has(channelKeyOf(channel.meta)),
+      groupsIn,
     })
   );
 }
