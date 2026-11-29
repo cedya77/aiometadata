@@ -3,7 +3,7 @@
 import { narrowedTo } from './catalogs';
 import { liveTvFor, liveTvReady, type LiveTv } from './gate';
 import { filterProgrammes, programmeTarget, searchChannels, type GuideItem } from './guide';
-import { groupItem, liveTvView } from './items';
+import { groupHomes, groupItem, liveTvView } from './items';
 import { GONE, guideChannels, placementFor } from './lineup';
 import { unnamedChannels } from './limits';
 import { askOf, field, integer, listOf, type Ask } from './query';
@@ -159,8 +159,7 @@ export async function liveGroups(req: any, deps: LiveTvDeps): Promise<any | unde
   const live = await liveAllowed(req, deps);
   if (!live) return undefined;
 
-  const groups = new Map<string, LiveTv['catalogs'][number]>();
-  for (const catalog of live.reach) for (const name of catalog.groups) if (!groups.has(name)) groups.set(name, catalog);
+  const groups = groupHomes(live.reach);
   const startIndex = Math.max(0, integer(field(req, 'StartIndex'), 0));
   const limit = integer(field(req, 'Limit'), 0);
   const serverId = deps.serverIdFor(userOf(req));

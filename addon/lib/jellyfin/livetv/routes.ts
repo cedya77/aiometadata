@@ -4,7 +4,7 @@ import { normaliseJellyfinId } from '../idsCodec';
 import { narrowedTo } from './catalogs';
 import { liveTvReady, type GateDeps, type LiveTv } from './gate';
 import { airingAt, caughtUp, filterProgrammes, guideRange, programmesFor, programmeTarget, type GuideItem } from './guide';
-import { channelItem, channelParts, programItem, type ChannelParts, type ItemDeps } from './items';
+import { channelItem, channelParts, groupHomes, programItem, type ChannelParts, type ItemDeps } from './items';
 import { GONE, guideChannels, listChannels, listGroup, placementFor, placementsFor, unlisted, type ListedChannel } from './lineup';
 import { unnamedChannels } from './limits';
 import { askOf, field, flag, integer, listOf, timeOf, type Ask } from './query';
@@ -80,12 +80,12 @@ export async function channelItems(
   const airing = withProgram && channels.length
     ? await programmesFor(deps.addon, live.base, live.reach, channels.map((c) => c.meta), now, now + 1, { waitMs: ON_NOW_WAIT_MS })
     : new Map();
-  const groupsIn = narrowedTo(live.reach);
+  const groups = { homes: groupHomes(live.reach), only: narrowedTo(live.reach) !== undefined };
   return channels.map((channel) =>
     channelItem(deps, serverId, channel, {
       airing: airingAt(airing.get(channelKeyOf(channel.meta)), now),
       favourite: favourites.has(channelKeyOf(channel.meta)),
-      groupsIn,
+      groups,
     })
   );
 }

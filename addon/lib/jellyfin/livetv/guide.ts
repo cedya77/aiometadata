@@ -3,7 +3,7 @@
 import { LRUCache } from 'lru-cache';
 import { clockOptions, hash, inBatches, inTime, shareInFlight, type AddonDeps } from '../addonReader';
 import { AIOSTREAMS_PAGE, catalogKey, idChunks, isAioStreams, narrowedTo, pagePath, readPage, utcDay, wholeCatalogs, type LiveCatalog } from './catalogs';
-import { admitted, channelMetaOf, GONE, listPlacements, placementFor, placementsFor, rememberFound, scheduleOf, sizeOf, type ChannelMeta, type ListedChannel, type Placement } from './lineup';
+import { admitted, channelMetaOf, GONE, listPlacements, ownGroups, placementFor, placementsFor, rememberFound, scheduleOf, sizeOf, type ChannelMeta, type ListedChannel, type Placement } from './lineup';
 import { bytesOf } from './bounds';
 import { guideBytes, guideTtlMs } from './limits';
 import { listSize, pageSize, programmesOf, type Programme } from './programmes';
@@ -534,7 +534,7 @@ export async function searchChannels(addon: GuideAddon, base: string, catalogs: 
         const metas = await searchIn(state, addon, base, catalog, wanted);
         if (!metas) return [];
         answered.add(`${catalog.type}|${catalog.id}`);
-        if (!isAioStreams(catalog) || metas.length >= AIOSTREAMS_PAGE || metas.some((meta) => !meta.groups)) complete = false;
+        if (!isAioStreams(catalog) || metas.length >= AIOSTREAMS_PAGE || metas.some((meta) => !ownGroups(meta).length)) complete = false;
         for (const meta of metas) rememberFound(addon, base, meta, catalog);
         return metas;
       })

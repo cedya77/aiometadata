@@ -46,7 +46,13 @@ export interface ChannelMeta {
   catchupDays?: number;
   /** The groups the addon says it is in. */
   groups?: string[];
+  /** Where those that are only the names of its genre links begin. */
+  linkedFrom?: number;
 }
+
+/** The groups its genres name, which are the addon's own: its genre links may name others. */
+export const ownGroups = (meta: Pick<ChannelMeta, 'groups' | 'linkedFrom'>): string[] =>
+  meta.linkedFrom === undefined ? meta.groups ?? [] : (meta.groups ?? []).slice(0, meta.linkedFrom);
 
 export interface Placement {
   meta: ChannelMeta;
@@ -230,9 +236,23 @@ export function channelMetaOf(entry: any, catalog: Pick<LiveCatalog, 'type'>): C
   if (number) meta.channelNumber = number;
   const catchup = Number(entry.behaviorHints?.catchupDays);
   if (Number.isFinite(catchup) && catchup > 0) meta.catchupDays = catchup;
-  const groups = (Array.isArray(entry.genres) ? entry.genres : []).filter((g: unknown): g is string => groupNameOf(g) !== undefined);
-  if (groups.length) meta.groups = groups.slice(0, MAX_GROUPS_KEPT).map(groupName);
+  // Its genres and its genre links both, as Stremio has the links take the place of genres.
+  const isName = (g: unknown): g is string => groupNameOf(g) !== undefined;
+  const named = [...new Set((Array.isArray(entry.genres) ? entry.genres : []).filter(isName))];
+  const groups = [...new Set([...named, ...genreLinks(entry).filter(isName)])];
+  if (groups.length) {
+    meta.groups = groups.slice(0, MAX_GROUPS_KEPT).map(groupName);
+    if (named.length < meta.groups.length) meta.linkedFrom = named.length;
+  }
   return meta;
+}
+
+function genreLinks(entry: any): unknown[] {
+  if (!Array.isArray(entry.links)) return [];
+  return entry.links
+    .filter((link: any) => typeof link?.category === 'string' && link.category.toLowerCase() === 'genres')
+    .map((link: any) => link.name)
+    .filter((name: unknown) => typeof name === 'string' && !/^\d+$/.test(name));
 }
 
 /** About what a channel takes in memory, also as a part of lists. */
@@ -587,7 +607,7 @@ function admitter(state: State, base: string, catalogs: LiveCatalog[]): (meta: C
   if (!names) return () => true;
   const lineups = catalogs.map((c) => state.lineups.peek(lineupKey(base, c), { allowStale: true }));
   return (meta, from) => {
-    if ((meta.groups ?? []).some((g) => names.has(g)) || (from?.genre !== undefined && names.has(from.genre))) return true;
+    if (ownGroups(meta).some((g) => names.has(g)) || (from?.genre !== undefined && names.has(from.genre))) return true;
     const key = channelKey(meta);
     return lineups.some((l) => l?.keys.has(key));
   };
