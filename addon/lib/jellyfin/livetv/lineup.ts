@@ -253,6 +253,7 @@ function genreLinks(entry: any): unknown[] {
   return entry.links
     .filter((link: any) => typeof link?.category === 'string' && link.category.toLowerCase() === 'genres')
     .map((link: any) => link.name)
+    // Names of digits alone are dropped, as AIOStreams drops them from genre links.
     .filter((name: unknown) => typeof name === 'string' && !/^\d+$/.test(name));
 }
 
