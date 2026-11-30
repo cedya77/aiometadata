@@ -225,6 +225,104 @@ export function registerJellyfinDashboardRoutes(addon: any, deps: any): void {
     }
   });
 
+  addon.get("/api/dashboard/jellyfin/:userUUID/episode-alerts", jellyfinRoute({ reach: "profile" }), async (req, res) => {
+    try {
+      const alerts = require('./episodeAlerts');
+      const profile = typeof req.query.profile === 'string' ? req.query.profile : null;
+      const endpoint = alerts.endpointOf(req.query.endpoint);
+      res.json(await alerts.alertState(String(req.params.userUUID), profile, endpoint));
+    } catch (error) {
+      consola.error('[Dashboard API] Error:', error);
+      res.status(500).json({ error: 'Failed to read the episode alerts' });
+    }
+  });
+
+  addon.put("/api/dashboard/jellyfin/:userUUID/episode-alerts", jellyfinRoute({ reach: "profile" }), async (req, res) => {
+    try {
+      const alerts = require('./episodeAlerts');
+      if (!alerts.alertsOn()) {
+        res.status(403).json({ error: 'Episode alerts are off on this server' });
+        return;
+      }
+      const device = alerts.deviceOf(req.body?.device);
+      if (!device) {
+        res.status(400).json({ error: 'This browser gave a push address the server does not accept' });
+        return;
+      }
+      const profile = typeof req.body?.profile === 'string' ? req.body.profile : null;
+      const where = req.ownPage || req.body?.where !== 'dashboard' ? 'own' : 'dashboard';
+      const replaces = alerts.endpointOf(req.body?.replaces);
+      const settings = await alerts.saveAlerts(String(req.params.userUUID), profile, device, req.body?.settings, where, replaces);
+      res.json({ settings });
+    } catch (error) {
+      if (error instanceof require('./episodeAlerts').AlertRefusal) {
+        res.status(error.status).json({ error: error.message });
+        return;
+      }
+      consola.error('[Dashboard API] Error:', error);
+      res.status(500).json({ error: 'Failed to save the episode alerts' });
+    }
+  });
+
+  addon.delete("/api/dashboard/jellyfin/:userUUID/episode-alerts", jellyfinRoute({ reach: "profile" }), async (req, res) => {
+    try {
+      const alerts = require('./episodeAlerts');
+      const endpoint = alerts.endpointOf(req.query.endpoint);
+      if (!endpoint) {
+        res.status(400).json({ error: 'Name the device' });
+        return;
+      }
+      const profile = typeof req.query.profile === 'string' ? req.query.profile : null;
+      const others = await alerts.removeAlerts(String(req.params.userUUID), profile, endpoint);
+      res.json({ others });
+    } catch (error) {
+      consola.error('[Dashboard API] Error:', error);
+      res.status(500).json({ error: 'Failed to turn off the episode alerts' });
+    }
+  });
+
+  addon.post("/api/dashboard/jellyfin/:userUUID/episode-alerts/test", jellyfinRoute({ reach: "profile", heavy: true }), async (req, res) => {
+    try {
+      const alerts = require('./episodeAlerts');
+      const endpoint = alerts.endpointOf(req.body?.endpoint);
+      const profile = typeof req.body?.profile === 'string' ? req.body.profile : null;
+      const sent = endpoint ? await alerts.sendTest(String(req.params.userUUID), profile, endpoint) : null;
+      if (sent === null) {
+        res.status(404).json({ error: 'Alerts are not on for this device' });
+        return;
+      }
+      if (!sent) {
+        res.status(502).json({ error: 'The push service did not take the alert' });
+        return;
+      }
+      res.json({ success: true });
+    } catch (error) {
+      consola.error('[Dashboard API] Error:', error);
+      res.status(500).json({ error: 'Failed to send a test alert' });
+    }
+  });
+
+  addon.put("/api/dashboard/jellyfin/:userUUID/episode-alerts/muted", jellyfinRoute({ reach: "profile" }), async (req, res) => {
+    try {
+      const seriesId = typeof req.body?.seriesId === 'string' && req.body.seriesId.length <= 128 ? req.body.seriesId : null;
+      if (!seriesId) {
+        res.status(400).json({ error: 'Name the show' });
+        return;
+      }
+      const profile = typeof req.body?.profile === 'string' ? req.body.profile : null;
+      const name = typeof req.body?.name === 'string' ? req.body.name : '';
+      await require('./episodeAlerts').muteShow(String(req.params.userUUID), profile, seriesId, name, req.body?.muted === true);
+      res.json({ success: true });
+    } catch (error) {
+      if (error instanceof require('./episodeAlerts').AlertRefusal) {
+        res.status(error.status).json({ error: error.message });
+        return;
+      }
+      consola.error('[Dashboard API] Error:', error);
+      res.status(500).json({ error: 'Failed to change the muted shows' });
+    }
+  });
+
   addon.get("/calendar/:secret.ics", async (req, res) => {
     try {
       const body = await require('./calendarFeed').calendarFeed(String(req.params.secret));

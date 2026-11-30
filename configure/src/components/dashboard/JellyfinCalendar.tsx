@@ -6,6 +6,7 @@ import { CalendarDays, CalendarPlus, Check, ChevronLeft, ChevronRight, Copy, Ext
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOpenTitle } from "./jellyfinUtils";
+import EpisodeAlerts from "./JellyfinAlerts";
 import { useJellyfinCalendar, useJellyfinCalendarFeed, useJellyfinCalendarFeedActions, type DashboardTab, type JellyfinCalendarRow } from "@/hooks/useDashboardQueries";
 
 const WEEK = 7;
@@ -453,6 +454,11 @@ export default function JellyfinCalendar({ userUUID, profile, profileName, activ
   useJellyfinCalendar(userUUID, profile, before.start, before.days, { activeTab, enabled: Boolean(data) && !data?.pending });
   useJellyfinCalendar(userUUID, profile, after.start, after.days, { activeTab, enabled: Boolean(data) && !data?.pending });
   const days = useMemo(() => buildDays(span.start, span.days, data?.rows, now, today), [span, data, now, today]);
+  const shows = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const row of data?.rows ?? []) if (row.seriesId && !seen.has(row.seriesId)) seen.set(row.seriesId, row.seriesName);
+    return [...seen].map(([id, name]) => ({ id, name }));
+  }, [data?.rows]);
   const counted = view === "month" ? days.filter((day) => day.date.getMonth() === month.getMonth()) : days;
   const total = counted.reduce((sum, day) => sum + day.airings.length, 0);
 
@@ -536,6 +542,7 @@ export default function JellyfinCalendar({ userUUID, profile, profileName, activ
                 <ChevronRight className="size-4" />
               </button>
             </div>
+            <EpisodeAlerts userUUID={userUUID} profile={profile} profileName={profileName} activeTab={activeTab} shows={shows} />
             <CalendarSubscribe userUUID={userUUID} profile={profile} profileName={profileName} activeTab={activeTab} />
           </div>
         </div>

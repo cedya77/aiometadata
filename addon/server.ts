@@ -308,6 +308,8 @@ async function startServer(): Promise<void> {
   if (require('./lib/settingsService').getSetting('JELLYFIN_API_ENABLED')) {
     require('./lib/jellyfin/playstateSync').startPlaystateSync();
   }
+  // Checks its settings on every run, so turning the Jellyfin server on later needs no restart.
+  require('./lib/jellyfin/episodeAlerts').startEpisodeAlerts();
 
   // Deferred work - never on the path to serving traffic
   startServerWithCacheWarming()

@@ -63,7 +63,8 @@ function fold(line: string): string {
 const stamp = (at: number): string => new Date(at).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 const dateOnly = (at: number): string => new Date(at).toISOString().slice(0, 10).replace(/-/g, '');
 
-function isDateOnly(at: number): boolean {
+/** A time at UTC midnight is a date with no air time known. */
+export function isDateOnly(at: number): boolean {
   const date = new Date(at);
   return date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0;
 }

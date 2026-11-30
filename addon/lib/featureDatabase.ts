@@ -12,6 +12,7 @@ const logger = consola.withTag('Database');
 export class FeatureDatabase extends DatabaseCore {
   protected async deleteFeatureData(userUUID: string): Promise<void> {
     await this.deleteCalendarFeed(userUUID, null).catch(() => undefined);
+    await this.deletePushSubscriptions(userUUID).catch(() => undefined);
     await this.deleteTrackerMatches(userUUID).catch(() => undefined);
     await this.deleteLeftOut(userUUID).catch(() => undefined);
     await this.deleteHistoryImport(userUUID).catch(() => undefined);
@@ -893,6 +894,93 @@ export class FeatureDatabase extends DatabaseCore {
     await this.runQuery(query, [userUUID, profile]);
   }
 
+  async getPushKeys(): Promise<{ publicKey: string; privateKey: string } | null> {
+    const query = this.type === 'sqlite'
+      ? 'SELECT public_key, private_key FROM jellyfin_push_keys WHERE id = ?'
+      : 'SELECT public_key, private_key FROM jellyfin_push_keys WHERE id = $1';
+    const row = (await this.allPrimaryQuery(query, ['vapid']))?.[0];
+    return row?.public_key && row?.private_key ? { publicKey: String(row.public_key), privateKey: String(row.private_key) } : null;
+  }
+
+  /** Keeps the first pair written, so instances starting together agree on one. */
+  async insertPushKeys(publicKey: string, privateKey: string): Promise<void> {
+    const query = this.type === 'sqlite'
+      ? 'INSERT INTO jellyfin_push_keys (id, public_key, private_key, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING'
+      : 'INSERT INTO jellyfin_push_keys (id, public_key, private_key, created_at) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING';
+    await this.runQuery(query, ['vapid', publicKey, privateKey, Date.now()]);
+  }
+
+  async savePushSubscription(row: { endpoint: string; userUUID: string; profile: string; p256dh: string; auth: string; page: string; settings: string }): Promise<void> {
+    const now = Date.now();
+    const query = this.type === 'sqlite'
+      ? `INSERT INTO jellyfin_push_subscriptions (endpoint, user_uuid, profile, p256dh, auth, page, settings, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (endpoint, user_uuid, profile) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, page = excluded.page, settings = excluded.settings, updated_at = excluded.updated_at`
+      : `INSERT INTO jellyfin_push_subscriptions (endpoint, user_uuid, profile, p256dh, auth, page, settings, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (endpoint, user_uuid, profile) DO UPDATE SET p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, page = EXCLUDED.page, settings = EXCLUDED.settings, updated_at = EXCLUDED.updated_at`;
+    await this.runQuery(query, [row.endpoint, row.userUUID, row.profile, row.p256dh, row.auth, row.page, row.settings, now, now]);
+  }
+
+  async getPushSubscription(endpoint: string, userUUID: string, profile: string): Promise<any | null> {
+    const query = this.type === 'sqlite'
+      ? 'SELECT * FROM jellyfin_push_subscriptions WHERE endpoint = ? AND user_uuid = ? AND profile = ?'
+      : 'SELECT * FROM jellyfin_push_subscriptions WHERE endpoint = $1 AND user_uuid = $2 AND profile = $3';
+    return ((await this.allPrimaryQuery(query, [endpoint, userUUID, profile]))?.[0]) ?? null;
+  }
+
+  async listPushSubscriptions(): Promise<any[]> {
+    return (await this.allPrimaryQuery('SELECT * FROM jellyfin_push_subscriptions ORDER BY user_uuid, profile', [])) || [];
+  }
+
+  async countPushEndpoint(endpoint: string): Promise<number> {
+    const query = this.type === 'sqlite'
+      ? 'SELECT COUNT(*) AS n FROM jellyfin_push_subscriptions WHERE endpoint = ?'
+      : 'SELECT COUNT(*) AS n FROM jellyfin_push_subscriptions WHERE endpoint = $1';
+    return Number(((await this.allPrimaryQuery(query, [endpoint]))?.[0])?.n) || 0;
+  }
+
+  async countPushDevices(userUUID: string): Promise<number> {
+    const query = this.type === 'sqlite'
+      ? 'SELECT COUNT(DISTINCT endpoint) AS n FROM jellyfin_push_subscriptions WHERE user_uuid = ?'
+      : 'SELECT COUNT(DISTINCT endpoint) AS n FROM jellyfin_push_subscriptions WHERE user_uuid = $1';
+    return Number(((await this.allPrimaryQuery(query, [userUUID]))?.[0])?.n) || 0;
+  }
+
+  async deletePushProfile(userUUID: string, profile: string): Promise<void> {
+    const query = this.type === 'sqlite'
+      ? 'DELETE FROM jellyfin_push_subscriptions WHERE user_uuid = ? AND profile = ?'
+      : 'DELETE FROM jellyfin_push_subscriptions WHERE user_uuid = $1 AND profile = $2';
+    await this.runQuery(query, [userUUID, profile]);
+  }
+
+  async setPushDigestDay(endpoint: string, userUUID: string, profile: string, day: string): Promise<void> {
+    const query = this.type === 'sqlite'
+      ? 'UPDATE jellyfin_push_subscriptions SET digest_day = ? WHERE endpoint = ? AND user_uuid = ? AND profile = ?'
+      : 'UPDATE jellyfin_push_subscriptions SET digest_day = $1 WHERE endpoint = $2 AND user_uuid = $3 AND profile = $4';
+    await this.runQuery(query, [day, endpoint, userUUID, profile]);
+  }
+
+  async deletePushSubscription(endpoint: string, userUUID: string, profile: string): Promise<void> {
+    const query = this.type === 'sqlite'
+      ? 'DELETE FROM jellyfin_push_subscriptions WHERE endpoint = ? AND user_uuid = ? AND profile = ?'
+      : 'DELETE FROM jellyfin_push_subscriptions WHERE endpoint = $1 AND user_uuid = $2 AND profile = $3';
+    await this.runQuery(query, [endpoint, userUUID, profile]);
+  }
+
+  /** A push service that answers 404 or 410 has dropped the device for every configuration on it. */
+  async deletePushEndpoint(endpoint: string): Promise<void> {
+    const query = this.type === 'sqlite'
+      ? 'DELETE FROM jellyfin_push_subscriptions WHERE endpoint = ?'
+      : 'DELETE FROM jellyfin_push_subscriptions WHERE endpoint = $1';
+    await this.runQuery(query, [endpoint]);
+  }
+
+  async deletePushSubscriptions(userUUID: string): Promise<void> {
+    const query = this.type === 'sqlite'
+      ? 'DELETE FROM jellyfin_push_subscriptions WHERE user_uuid = ?'
+      : 'DELETE FROM jellyfin_push_subscriptions WHERE user_uuid = $1';
+    await this.runQuery(query, [userUUID]);
+  }
+
   async listTrackerMatches(userUUID: string, service: string, primary = false): Promise<Array<{ base: string; match_group: string; data: string }>> {
     const query = this.type === 'sqlite'
       ? 'SELECT base, match_group, data FROM tracker_matches WHERE user_uuid = ? AND service = ?'
@@ -1087,6 +1175,26 @@ const FEATURE_SQLITE_TABLES = [
         created_at INTEGER NOT NULL,
         PRIMARY KEY (user_uuid, profile)
       )`,
+      `CREATE TABLE IF NOT EXISTS jellyfin_push_keys (
+        id TEXT PRIMARY KEY,
+        public_key TEXT NOT NULL,
+        private_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS jellyfin_push_subscriptions (
+        endpoint TEXT NOT NULL,
+        user_uuid TEXT NOT NULL,
+        profile TEXT NOT NULL DEFAULT '',
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        page TEXT NOT NULL,
+        settings TEXT NOT NULL,
+        digest_day TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (endpoint, user_uuid, profile)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_jellyfin_push_subscriptions_user ON jellyfin_push_subscriptions(user_uuid, profile)`,
       `CREATE TABLE IF NOT EXISTS tracker_matches (
         user_uuid TEXT NOT NULL,
         service TEXT NOT NULL,
@@ -1205,6 +1313,26 @@ const FEATURE_POSTGRES_TABLES = [
         created_at BIGINT NOT NULL,
         PRIMARY KEY (user_uuid, profile)
       )`,
+      `CREATE TABLE IF NOT EXISTS jellyfin_push_keys (
+        id VARCHAR(32) PRIMARY KEY,
+        public_key TEXT NOT NULL,
+        private_key TEXT NOT NULL,
+        created_at BIGINT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS jellyfin_push_subscriptions (
+        endpoint TEXT NOT NULL,
+        user_uuid VARCHAR(64) NOT NULL,
+        profile TEXT NOT NULL DEFAULT '',
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        page TEXT NOT NULL,
+        settings TEXT NOT NULL,
+        digest_day VARCHAR(10),
+        created_at BIGINT NOT NULL,
+        updated_at BIGINT NOT NULL,
+        PRIMARY KEY (endpoint, user_uuid, profile)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_jellyfin_push_subscriptions_user ON jellyfin_push_subscriptions(user_uuid, profile)`,
       `CREATE TABLE IF NOT EXISTS tracker_matches (
         user_uuid VARCHAR(64) NOT NULL,
         service VARCHAR(32) NOT NULL,

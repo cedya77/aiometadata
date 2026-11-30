@@ -104,6 +104,7 @@
     "tailwind-merge": "^3.5.0",
     "topojson-client": "3.1.0",
     "undici": "^8.12.4",
+    "web-push": "^4.0.0",
     "world-atlas": "2.0.2",
     "xml2js": "^0.6.2"
   },
