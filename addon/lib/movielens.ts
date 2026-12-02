@@ -28,6 +28,16 @@ class MovieLensAuthError extends Error {
   }
 }
 
+/** MovieLens turned the whole import down over one row's IMDb id. */
+class MovieLensRowRefused extends Error {
+  imdbId: string;
+  constructor(imdbId: string, message: string) {
+    super(message);
+    this.name = 'MovieLensRowRefused';
+    this.imdbId = imdbId;
+  }
+}
+
 function credKey(): Buffer {
   const raw = process.env.MOVIELENS_CRED_KEY;
   if (!raw) throw new Error('MOVIELENS_CRED_KEY is not set — required to store MovieLens credentials');
@@ -195,7 +205,10 @@ async function importImdbCsv(credId: string, csv: string): Promise<ImdbImportRes
   });
   const json: any = await res.json().catch(() => null);
   if (res.status !== 200 || json?.status !== 'success') {
-    throw new Error(`MovieLens imdb-import failed (status ${res.status}): ${json?.message || 'unknown error'}`);
+    const message = `MovieLens imdb-import failed (status ${res.status}): ${json?.message || 'unknown error'}`;
+    const refused = res.status === 400 && /imdbId\s+(\S+)\s+is not valid/i.exec(String(json?.message || ''));
+    if (refused) throw new MovieLensRowRefused(refused[1], message);
+    throw new Error(message);
   }
   return json.data;
 }
@@ -208,6 +221,7 @@ function imdbIdFromMovie(mlMovie: any): string | null {
 
 export {
   MovieLensAuthError,
+  MovieLensRowRefused,
   encryptSecret,
   decryptSecret,
   login,
@@ -225,6 +239,7 @@ export {
 };
 module.exports = {
   MovieLensAuthError,
+  MovieLensRowRefused,
   encryptSecret,
   decryptSecret,
   login,

@@ -1075,6 +1075,9 @@ addon.post("/api/movielens/sync/:userUUID", async (req, res) => {
           nextAllowedInSeconds: result.nextAllowedInSeconds,
         });
       }
+      if (result.reason === 'in-progress') {
+        return res.status(409).json({ error: "A MovieLens sync is already running for this account." });
+      }
       return res.status(400).json({ error: `MovieLens sync could not run (${result.reason || 'unknown'}).` });
     }
     consola.info(`[MovieLens] Sync for ${userUUID}: sent ${result.sent || 0} ratings, MovieLens reports ${result.successCount || 0} new`);

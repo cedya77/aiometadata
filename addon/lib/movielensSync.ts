@@ -68,7 +68,7 @@ async function gatherRatings(
           pull = !ratedAt || ratedAt > since;
         }
         if (pull) {
-          const norm = imp.fromMovieRatingItems(await traktUtils.getTraktRatings(tok.access_token));
+          const norm = imp.fromMovieRatingItems(await traktUtils.getTraktRatings(tok.access_token), 'Trakt');
           lists.push(norm);
           perSource.trakt = norm.length;
           prints.trakt = fingerprint(norm);
@@ -101,7 +101,7 @@ async function gatherRatings(
   if (mdblistKey) {
     prints.mdblist = null;
     try {
-      const norm = imp.fromMovieRatingItems(await mdbList.getRatingsFromMDBList(mdblistKey));
+      const norm = imp.fromMovieRatingItems(await mdbList.getRatingsFromMDBList(mdblistKey), 'MDBList');
       lists.push(norm);
       perSource.mdblist = norm.length;
       prints.mdblist = fingerprint(norm);
@@ -111,14 +111,68 @@ async function gatherRatings(
   return { merged: imp.mergeRatings(...lists), perSource, prints };
 }
 
+/** Refused ids kept on the cursor, so later syncs leave them out up front. */
+const MAX_REFUSED_KEPT = 200;
+const RESEND_PAUSE_MS = 2000;
+
+function maxRefusedPerSync(): number {
+  const n = parseInt(process.env.MOVIELENS_IMPORT_MAX_REFUSED || '5', 10);
+  return Number.isFinite(n) && n >= 0 ? n : 5;
+}
+
+/** Credentials with a sync running, so a second request does not upload alongside it. */
+const running = new Set<string>();
+
+/**
+ * Sends the ratings, leaving out each id MovieLens turns the file down over and
+ * sending the rest again. Ids it already refused before are left out first.
+ */
+async function importRatings(credId: string, ratings: any[], known: string[]) {
+  const refused = new Set<string>(known);
+  const dropped: string[] = [];
+  let rows = ratings.filter((r: any) => !refused.has(r.imdb));
+  for (;;) {
+    const { csv, count } = imp.normalizedToImdbCsv(rows);
+    if (!count) {
+      const result = { successCount: 0, alreadyRatedCount: 0, errorCount: 0, totalCount: 0, errorImdbRatings: [] };
+      return { result, count, dropped, refused: [...refused] };
+    }
+    try {
+      return { result: await movielens.importImdbCsv(credId, csv), count, dropped, refused: [...refused] };
+    } catch (e: any) {
+      if (!(e instanceof movielens.MovieLensRowRefused) || dropped.length >= maxRefusedPerSync()) {
+        throw Object.assign(e, { dropped, refused: [...refused] });
+      }
+      const left = rows.filter((r: any) => r.imdb !== e.imdbId);
+      if (left.length === rows.length) throw Object.assign(e, { dropped, refused: [...refused] });
+      logger.warn(`MovieLens refused ${e.imdbId} for ${credId}, sending the rest without it`);
+      rows = left;
+      refused.add(e.imdbId);
+      dropped.push(e.imdbId);
+      await new Promise((resolve) => setTimeout(resolve, RESEND_PAUSE_MS));
+    }
+  }
+}
+
 async function syncMovieLensAccount(config: any, opts: { full?: boolean; cooldownSeconds?: number } = {}): Promise<any> {
   const credId = config?.apiKeys?.movieLensCredId;
   if (!credId) return { ok: false, reason: 'not-connected' };
+  if (running.has(credId)) return { ok: false, reason: 'in-progress' };
+  running.add(credId);
+  try {
+    return await syncOnce(credId, config, opts);
+  } finally {
+    running.delete(credId);
+  }
+}
 
+async function syncOnce(credId: string, config: any, opts: { full?: boolean; cooldownSeconds?: number }): Promise<any> {
   const cursor = (await getCursor(credId)) || {};
 
-  if (opts.cooldownSeconds && cursor.lastSyncAt) {
-    const elapsed = (Date.now() - new Date(cursor.lastSyncAt).getTime()) / 1000;
+  // A failed upload counts towards the cooldown too, so retrying a failing sync by hand is paced.
+  const lastTry = [cursor.lastSyncAt, cursor.lastAttemptAt].filter(Boolean).sort().pop();
+  if (opts.cooldownSeconds && lastTry) {
+    const elapsed = (Date.now() - new Date(lastTry).getTime()) / 1000;
     if (elapsed < opts.cooldownSeconds) {
       return { ok: false, reason: 'cooldown', nextAllowedInSeconds: Math.ceil(opts.cooldownSeconds - elapsed) };
     }
@@ -153,16 +207,25 @@ async function syncMovieLensAccount(config: any, opts: { full?: boolean; cooldow
     return { ok: true, imported: 0, perSource, note: 'no new ratings' };
   }
 
-  const { csv, count } = imp.normalizedToImdbCsv(merged);
-  const result = await movielens.importImdbCsv(credId, csv);
-  await setCursor(credId, nextCursor);
+  const known: string[] = Array.isArray(cursor.refusedImdb) ? cursor.refusedImdb : [];
+  let sent: any;
+  try {
+    sent = await importRatings(credId, merged, known);
+  } catch (e: any) {
+    const refusedImdb = (e?.refused || known).slice(-MAX_REFUSED_KEPT);
+    await setCursor(credId, { ...cursor, refusedImdb, lastAttemptAt: new Date().toISOString() });
+    throw e;
+  }
+  const { result, count, dropped } = sent;
+  await setCursor(credId, { ...nextCursor, refusedImdb: sent.refused.slice(-MAX_REFUSED_KEPT) });
 
   const rejected = Number.isFinite(result.errorCount) ? `, ${result.errorCount} rejected` : '';
+  const refused = dropped.length ? `, ${dropped.length} refused and left out (${dropped.join(', ')})` : '';
   logger.info(
     `Synced ${credId}: sent ${count} ratings, MovieLens reports ${result.successCount} new, ` +
-    `${result.alreadyRatedCount} already rated${rejected}`
+    `${result.alreadyRatedCount} already rated${rejected}${refused}`
   );
-  return { ok: true, sent: count, ...result, perSource };
+  return { ok: true, sent: count, ...result, refused: dropped, perSource };
 }
 
 async function bootstrapMovieLensAccount(config: any): Promise<any> {

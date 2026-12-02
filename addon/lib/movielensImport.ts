@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 const idMapper: any = require('./id-mapper');
+const consola: any = require('consola');
+
+const logger = consola.withTag('movielens-import');
 
 interface NormalizedRating {
   imdb: string;
@@ -20,7 +23,7 @@ function csvField(v: string | number | null | undefined): string {
 }
 
 // MovieLens rejects the whole file over a single malformed row, so only a
-// well-formed id gets through.
+// well-formed id gets through. IMDb pads ids to at least seven digits.
 function normalizeImdb(raw: any): string | null {
   return imdbIdsIn(raw)[0] ?? null;
 }
@@ -30,7 +33,7 @@ function normalizeImdb(raw: any): string | null {
 function imdbIdsIn(raw: any): string[] {
   if (raw === null || raw === undefined) return [];
   const ids: string[] = [];
-  for (const match of String(raw).matchAll(/(?:^|[^0-9])(?:tt)?(\d{5,10})(?![0-9])/g)) {
+  for (const match of String(raw).matchAll(/(?:^|[^0-9])(?:tt)?(\d{7,10})(?![0-9])/g)) {
     const id = `tt${match[1]}`;
     if (!ids.includes(id)) ids.push(id);
   }
@@ -41,12 +44,29 @@ function validRating(r: any): boolean {
   return typeof r === 'number' && r >= 1 && r <= 10;
 }
 
-function fromMovieRatingItems(items: any[]): NormalizedRating[] {
+function present(raw: any): boolean {
+  return raw !== null && raw !== undefined && String(raw).trim() !== '';
+}
+
+function noteMalformed(source: string, skipped: string[]): void {
+  if (!skipped.length) return;
+  const shown = skipped.slice(0, 5).join(', ');
+  const more = skipped.length > 5 ? ` and ${skipped.length - 5} more` : '';
+  logger.warn(`Skipped ${skipped.length} ${source} ratings with a malformed IMDb id: ${shown}${more}`);
+}
+
+function fromMovieRatingItems(items: any[], source = 'ratings'): NormalizedRating[] {
   const out: NormalizedRating[] = [];
+  const skipped: string[] = [];
   for (const it of items || []) {
-    const imdb = normalizeImdb(it?.movie?.ids?.imdb);
+    const raw = it?.movie?.ids?.imdb;
+    const imdb = normalizeImdb(raw);
     const rating = it?.rating;
-    if (!imdb || !validRating(rating)) continue;
+    if (!validRating(rating)) continue;
+    if (!imdb) {
+      if (present(raw)) skipped.push(`${it?.movie?.title || 'untitled'} (${raw})`);
+      continue;
+    }
     out.push({
       imdb,
       rating,
@@ -55,6 +75,7 @@ function fromMovieRatingItems(items: any[]): NormalizedRating[] {
       year: it?.movie?.year ?? null,
     });
   }
+  noteMalformed(source, skipped);
   return out;
 }
 
@@ -85,6 +106,7 @@ function mappedFilmImdb(ids: any): string | null {
  */
 function fromSimklRatings(items: any[]): NormalizedRating[] {
   const out: NormalizedRating[] = [];
+  const skipped: string[] = [];
   for (const it of items || []) {
     if (it?.anime_type && !ANIME_FILM_TYPES.has(it.anime_type)) continue;
     const media = it?.movie || it?.show;
@@ -97,6 +119,9 @@ function fromSimklRatings(items: any[]): NormalizedRating[] {
       const mapped = mappedFilmImdb(media?.ids);
       if (mapped) imdbIds = [mapped];
     }
+    if (imdbIds.length === 0 && present(media?.ids?.imdb)) {
+      skipped.push(`${media?.title || 'untitled'} (${media.ids.imdb})`);
+    }
     for (const imdb of imdbIds) {
       out.push({
         imdb,
@@ -107,6 +132,7 @@ function fromSimklRatings(items: any[]): NormalizedRating[] {
       });
     }
   }
+  noteMalformed('Simkl', skipped);
   return out;
 }
 

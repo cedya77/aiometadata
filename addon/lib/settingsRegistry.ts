@@ -6414,6 +6414,16 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     default: 21600,
   },
   {
+    key: 'MOVIELENS_IMPORT_MAX_REFUSED',
+    envVar: 'MOVIELENS_IMPORT_MAX_REFUSED',
+    label: 'MovieLens Refused Ids per Sync',
+    description: 'How many ratings MovieLens turns the import down over that one sync leaves out and sends again without. Each one resends the file; 0 stops at the first',
+    category: 'Providers',
+    type: 'number',
+    default: 5,
+    min: 0,
+  },
+  {
     key: 'MOVIELENS_API_BASE',
     envVar: 'MOVIELENS_API_BASE',
     label: 'MovieLens API Base URL',
