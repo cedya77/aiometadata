@@ -424,7 +424,7 @@ function wasCachedAtNominalTtl(classifier: any, value: any, key: string): boolea
 function classifyResult(result: any, error: any = null, cacheKey: string | null = null): { type: string; ttl: number | null } {
   if (error) {
     const errorMessage = error.message?.toLowerCase() || '';
-    const errorCode = error.status || error.code;
+    const errorCode = error.status || error.response?.status || error.code;
 
     if (errorCode === 404 || errorMessage.includes('not found')) {
       return { type: 'NOT_FOUND', ttl: ERROR_TTL_STRATEGIES.NOT_FOUND };
