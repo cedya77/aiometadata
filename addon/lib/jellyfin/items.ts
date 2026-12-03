@@ -880,6 +880,13 @@ export function productionYear(meta: any): number | null {
   return Number.isFinite(year) ? year : null;
 }
 
+export type SortValues = { SortName: string; PremiereDate: string | null; ProductionYear: number | null; CommunityRating: number | null };
+
+/** The values a title sorts on, the same ones metaToBaseItem gives it, so a list can be ordered before its titles are built. */
+export function sortValuesOf(meta: any): SortValues {
+  return { SortName: sortNameFor(meta.name), PremiereDate: premiereDate(meta), ProductionYear: productionYear(meta), CommunityRating: parseRating(meta.imdbRating) };
+}
+
 export function jellyfinTypeFor(metaType: string): 'Movie' | 'Series' {
   return metaType === 'movie' || metaType === 'anime.movie' ? 'Movie' : 'Series';
 }
@@ -925,10 +932,11 @@ export function metaToBaseItem(
   if (wide) imageTags.Primary = wideTag(imageTags.Thumb);
   const ids = providerIds(meta);
   if (itemType === 'Series') rememberSeriesRatingIds(id, meta);
+  const sorted = sortValuesOf(meta);
 
   return {
     Name: meta.name,
-    SortName: sortNameFor(meta.name),
+    SortName: sorted.SortName,
     Id: id,
     ServerId: serverId,
     Etag: id,
@@ -937,15 +945,15 @@ export function metaToBaseItem(
     IsFolder: itemType !== 'Movie',
     ParentId: parentId,
     Overview: meta.description || null,
-    ProductionYear: productionYear(meta),
-    PremiereDate: premiereDate(meta),
-    DateCreated: premiereDate(meta) ?? EPOCH_DATE,
+    ProductionYear: sorted.ProductionYear,
+    PremiereDate: sorted.PremiereDate,
+    DateCreated: sorted.PremiereDate ?? EPOCH_DATE,
     Genres: Array.isArray(meta.genres) ? meta.genres : [],
     GenreItems: (Array.isArray(meta.genres) ? meta.genres : []).map((g: string) => ({
       Name: g,
       Id: encodeJellyfinId({ k: 'genre', t: mediaType, c: 'all', g }),
     })),
-    CommunityRating: parseRating(meta.imdbRating),
+    CommunityRating: sorted.CommunityRating,
     ...ratingFields(meta),
     RunTimeTicks: itemType === 'BoxSet' ? null : parseRuntimeTicks(meta.runtime),
     ProviderIds: ids,
@@ -1104,6 +1112,11 @@ function compareSortValues(a: number | string | null, b: number | string | null)
   if (a === null || b === null) return a === b ? 0 : a === null ? -1 : 1;
   if (typeof a === 'number' && typeof b === 'number') return a - b;
   return NAME_ORDER.compare(String(a), String(b));
+}
+
+/** The SortBy keys sortItems orders by, lowercased; empty when it would leave a list as it is. */
+export function sortKeys(sortBy: unknown): string[] {
+  return listParam(sortBy, /,/).map((key) => key.toLowerCase()).filter((key) => key === 'random' || key in SORT_VALUES);
 }
 
 /** Orders a list by SortBy and SortOrder; a key without its own order takes the first, and unknown keys change nothing. */

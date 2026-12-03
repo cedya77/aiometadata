@@ -66,7 +66,7 @@ import { malEpisodeFor, segmentId, segmentsFor, type SegmentType } from './segme
 import { hasCreditDate, personByName, personCredits, resolvePerson, similarTitles } from './people';
 import { titleCards } from '../titleCards';
 import { allBoxSets, boxSetGenres, boxSetMembers, boxSetsDeep, boxSetsFor, boxSetsUnder, collectionById, collectionView, folderById, type MembersPage } from './collections';
-import { applyWatchlistState, entryItemType, setWatchlisted, watchlistEntries, watchlistItems } from './watchlist';
+import { applyWatchlistState, entryItemType, orderWatchlist, setWatchlisted, watchlistEntries, watchlistItems } from './watchlist';
 import { asksForFavourites, asksForResumable, carriesProviderId, chainPicks, excludedKey, excludedTitles, facetsOf, imdbKindsOf, listTotal, oneTitlePerNumber, providerIdsAsked, studioFilterOf, titleIdsFor, withoutTitles, yearItems } from './libraryFilters';
 import { studioListing, yearListing } from './discoverPages';
 import { hasTmdbKey } from '../getTmdb';
@@ -1255,9 +1255,11 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       }
       const { watchlistOrigins } = require('./dashboard');
       const origins = { WatchlistSources: watchlistOrigins(config) };
+      const sortBy = req.query.SortBy ?? req.query.sortBy;
+      const sortOrder = req.query.SortOrder ?? req.query.sortOrder;
       const shelved = await serverWatchlistItems(userUUID, config, serverId, wanted);
       if (shelved) {
-        const page = shelved.slice(startIndex, startIndex + limit);
+        const page = sortItems(shelved, sortBy, sortOrder).slice(startIndex, startIndex + limit);
         await applyWatchedState(page, await watchedSnapshot(userUUID, config), userUUID, profileKey(config));
         res.json({ ...itemList(page, shelved.length, startIndex), ...origins, WatchlistComplete: true });
         return;
@@ -1267,8 +1269,8 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
         !wanted || wanted.has(entryItemType(entry))
       );
       const listed = Date.now() - started;
-      const page = entries.slice(startIndex, startIndex + limit);
-      const items = await watchlistItems(userUUID, config, serverId, page, shelfConcurrency());
+      const ordered = await orderWatchlist(userUUID, entries, sortBy, sortOrder, shelfConcurrency());
+      const items = await watchlistItems(userUUID, config, serverId, ordered.slice(startIndex, startIndex + limit), shelfConcurrency());
       await applyWatchedState(items, await watchedSnapshot(userUUID, config), userUUID, profileKey(config));
       const count = read.exhausted ? entries.length : Math.max(entries.length, startIndex + items.length + limit);
       logger.debug(`Favourites for ${userUUID} from ${clientInfo(req).client}/${clientInfo(req).version}: ${items.length} of ${count}, types ${includeItemTypes ?? 'any'}, from ${startIndex}, in ${Date.now() - started}ms (entries ${listed}ms)`);

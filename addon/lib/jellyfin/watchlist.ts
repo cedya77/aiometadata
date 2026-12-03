@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
 import consola from 'consola';
-import { fetchMeta, metaToBaseItem } from './items';
+import { fetchMeta, metaToBaseItem, sortItems, sortKeys, sortValuesOf, type SortValues } from './items';
 import { clientHasOwnWatchlist } from './context';
 import { profileKey, writesTrackers } from './profiles';
 import { invalidateDatedShelves } from './resume';
@@ -163,7 +163,8 @@ export async function watchlistEntries(userUUID: string, config: any, need = Num
     const metaId = String(row.meta_id);
     if (Number(row.listed)) {
       const mediaType = row.media_type === 'movie' ? 'movie' : row.media_type === 'anime' ? 'anime' : 'series';
-      out.set(metaId, { metaId, mediaType, kind: mediaType === 'movie' ? 'movies' : mediaType, addedAt: Number(row.updated_at) || 0, ...(row.meta_type === 'movie' ? { film: true } : {}) });
+      const sort = out.get(metaId)?.sort;
+      out.set(metaId, { metaId, mediaType, kind: mediaType === 'movie' ? 'movies' : mediaType, addedAt: Number(row.updated_at) || 0, ...(sort ? { sort } : {}), ...(row.meta_type === 'movie' ? { film: true } : {}) });
     } else if (out.has(metaId)) {
       out.delete(metaId);
     }
@@ -174,6 +175,25 @@ export async function watchlistEntries(userUUID: string, config: any, need = Num
 
 export function entryItemType(entry: WatchlistEntry): 'Movie' | 'Series' {
   return entry.mediaType === 'movie' || entry.film ? 'Movie' : 'Series';
+}
+
+/** Orders favourites by SortBy and SortOrder on each entry's own values; only a title its list gave none for is looked up. */
+export async function orderWatchlist(userUUID: string, entries: WatchlistEntry[], sortBy: unknown, sortOrder: unknown, concurrency: number): Promise<WatchlistEntry[]> {
+  const keys = sortKeys(sortBy);
+  if (!keys.length) return entries;
+  const values = new Map<WatchlistEntry, SortValues | undefined>(entries.map((entry) => [entry, entry.sort]));
+  if (keys.some((key) => key !== 'datecreated' && key !== 'random')) {
+    await mapWithConcurrency(entries.filter((entry) => !entry.sort), concurrency, async (entry: WatchlistEntry) => {
+      const meta = await fetchMeta(userUUID, entryItemType(entry) === 'Movie' ? 'movie' : 'series', entry.metaId);
+      if (meta) values.set(entry, sortValuesOf(meta));
+    });
+  }
+  // DateCreated is the day it was listed, as watchlistItems gives it, else the release date.
+  const rows = entries.map((entry) => {
+    const own = values.get(entry);
+    return { entry, ...own, DateCreated: entry.addedAt > 0 ? new Date(entry.addedAt).toISOString() : own?.PremiereDate ?? null };
+  });
+  return sortItems(rows, sortBy, sortOrder).map(({ entry }) => entry);
 }
 
 export async function watchlistItems(userUUID: string, config: any, serverId: string, entries: WatchlistEntry[], concurrency: number): Promise<any[]> {
