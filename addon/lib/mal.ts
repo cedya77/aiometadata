@@ -882,6 +882,35 @@ async function getSeasonTopNew(page: number = 1, config: any = {}): Promise<any[
   return normalizeJikanCatalogForCache(qualifying.slice(start, start + malPageSize()));
 }
 
+const SEASON_LAST_MONTH: Record<string, number> = { WINTER: 3, SPRING: 6, SUMMER: 9, FALL: 12 };
+
+/**
+ * Every anime MAL places in a season, read once and kept, so a Discover catalog
+ * over a past season can filter and sort it without asking Jikan again.
+ */
+async function getSeasonEntries(year: number, season: string): Promise<any[]> {
+  const { cacheWrapJikanApi }: any = require('./getCache');
+  const { seasonEntryOf }: any = require('./malSeasonFilter');
+  const name = season.toLowerCase();
+  const over = Date.now() >= Date.UTC(year, SEASON_LAST_MONTH[season], 1);
+  const ttl = over ? envInt('JIKAN_SEASON_LIST_TTL', 24 * 60 * 60, 60) : envInt('JIKAN_OPEN_SEASON_LIST_TTL', 2 * 60 * 60, 60);
+  return cacheWrapJikanApi(`mal-season-list-${year}-${name}`, async () => {
+    const readPage = async (page: number) => {
+      const url = `${jikanApiBase()}/seasons/${year}/${name}?page=${page}&limit=25`;
+      const response: any = await enqueueRequest(() => _makeJikanRequest(url), url);
+      return response?.data || {};
+    };
+    const first = await readPage(1);
+    const lastPage = Math.min(40, Math.max(1, Number(first?.pagination?.last_visible_page) || 1));
+    const rest = await Promise.all(Array.from({ length: lastPage - 1 }, (_, i) => readPage(i + 2)));
+    const seen = new Set<number>();
+    return [first, ...rest]
+      .flatMap((body: any) => body?.data || [])
+      .filter((anime: any) => !seen.has(anime?.mal_id) && seen.add(anime?.mal_id))
+      .map(seasonEntryOf);
+  }, ttl);
+}
+
 async function fetchDiscover(params: Record<string, any> = {}, page: number = 1): Promise<{ items: any[]; hasMore: boolean; total: number; currentPage: number }> {
   const queryParams: Record<string, any> = {
     page: page,
@@ -915,21 +944,14 @@ async function fetchDiscover(params: Record<string, any> = {}, page: number = 1)
       else season = 'WINTER';
       year = now.getUTCFullYear();
     }
-    const seasonRanges: Record<string, [string, string]> = {
-      WINTER: ['01-01', '03-31'],
-      SPRING: ['04-01', '06-30'],
-      SUMMER: ['07-01', '09-30'],
-      FALL: ['10-01', '12-31'],
+    const seasonStarts: Record<string, string> = {
+      WINTER: '01-01', SPRING: '04-01', SUMMER: '07-01', FALL: '10-01',
     };
-    if (seasonRanges[season] && year) {
-      const [startMonthDay, endMonthDay] = seasonRanges[season];
-      resolvedStartDate = `${year}-${startMonthDay}`;
-      if (isCurrent) {
-        resolvedEndDate = undefined;
-        if (!resolvedStatus) resolvedStatus = 'airing';
-      } else {
-        resolvedEndDate = `${year}-${endMonthDay}`;
-      }
+    if (seasonStarts[season] && year) {
+      if (!isCurrent) return seasonDiscoverPage(year, season, params, page);
+      resolvedStartDate = `${year}-${seasonStarts[season]}`;
+      resolvedEndDate = undefined;
+      if (!resolvedStatus) resolvedStatus = 'airing';
     }
   }
 
@@ -957,6 +979,26 @@ async function fetchDiscover(params: Record<string, any> = {}, page: number = 1)
     };
   } catch (error: any) {
     logger.error(`[MAL Discover] Error fetching discover: ${error.message}`);
+    throw error;
+  }
+}
+
+/** A date range filters on when a show finishes airing, so a past season is read from MAL's season list. */
+async function seasonDiscoverPage(year: number, season: string, params: Record<string, any>, page: number) {
+  const { filterSeason, sortSeason }: any = require('./malSeasonFilter');
+  try {
+    const entries = await getSeasonEntries(year, season);
+    const chosen = sortSeason(filterSeason(entries || [], params), params.order_by, params.sort);
+    const size = malPageSize();
+    const start = (page - 1) * size;
+    return {
+      items: chosen.slice(start, start + size).map((e: any) => e.item),
+      hasMore: start + size < chosen.length,
+      total: chosen.length,
+      currentPage: page,
+    };
+  } catch (error: any) {
+    logger.error(`[MAL Discover] Error fetching ${season} ${year}: ${error.message}`);
     throw error;
   }
 }
