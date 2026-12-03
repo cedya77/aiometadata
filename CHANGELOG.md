@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [4.3.0](https://github.com/cedya77/aiometadata/compare/v4.2.3...v4.3.0) (2026-12-03)
+
+
+### Features
+
+* **jellyfin:** order favourites by the sort a client asks for ([68645d3](https://github.com/cedya77/aiometadata/commit/68645d37ccc10f6f4a6ab9ce8af26d2932a24695))
+* **jellyfin:** send episode alerts to a device when a followed episode airs ([3fe5a34](https://github.com/cedya77/aiometadata/commit/3fe5a346bff55992bed8e23b894b6e39cfeeb532))
+* **jellyfin:** send the session list over the socket to clients that follow it ([640ec34](https://github.com/cedya77/aiometadata/commit/640ec34012e3992eb61d378e16ebb9f0a2dbadea))
+
+
+### Bug Fixes
+
+* **cache:** cache a provider error by its HTTP status ([98cdd21](https://github.com/cedya77/aiometadata/commit/98cdd21fe944dfdbf1071d2c0119f1cbe5fb6e0b))
+* **mal:** list a past season's anime from MAL's own season list ([4bb04d8](https://github.com/cedya77/aiometadata/commit/4bb04d816e5abf4df37fc70fee6b8eeef99dc097))
+* **movielens:** leave out ratings MovieLens refuses instead of failing the whole import ([409b3fa](https://github.com/cedya77/aiometadata/commit/409b3faed0ff0bfdbbff6b103feba2e143a580d6))
+
 ## [4.2.3](https://github.com/cedya77/aiometadata/compare/v4.2.2...v4.2.3) (2026-11-29)
 
 
