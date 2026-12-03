@@ -3173,6 +3173,8 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       });
       res.once('finish', resolve);
       res.once('close', resolve);
+      // Node checks res.req against the request it queued once the response finishes.
+      res.once('prefinish', () => { res.req = req; });
       req.app.handle(inner, res, () => {
         if (!res.headersSent) res.redirect(302, fallback);
         resolve();
