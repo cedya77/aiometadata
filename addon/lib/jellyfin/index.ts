@@ -42,7 +42,7 @@ import {
 } from './dto';
 import { buildViews, catalogView, collectionTypeFor, findCatalogByViewId, getCatalogs, getSearchableCatalogs, isBoxSetCatalog, isBrowsable, requiresGenre, rowFor } from './views';
 import { decodeJellyfinId, decodeLiveId, encodeProgramId, type Descriptor } from './ids';
-import { liveDevices, onDeviceBack, onDeviceGone, pushToDevice, rememberTokenDevice, saveCapabilities, sendToDevice } from './socket';
+import { liveDevices, onDeviceBack, onDeviceGone, provideSessions, pushToDevice, rememberTokenDevice, saveCapabilities, sendToDevice } from './socket';
 import redis from '../redisClient';
 import { createRedisStore } from './syncplay/store';
 import { noteDefaultSource, noteGroupPlaying, preferGroupRelease, recordedDefaultFirst } from './syncplay/releases';
@@ -4707,7 +4707,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     return scopes;
   };
 
-  router.get('/Sessions', async (req: any, res: any) => {
+  const sessionsFor = async (req: any): Promise<any[]> => {
     const userUUID = req.params.userUUID;
     const serverId = serverIdFor(userUUID);
     const own = clientInfo(req);
@@ -4727,8 +4727,17 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       sessions.unshift(...mine);
     }
     const deviceId = param(req.query, 'DeviceId');
-    res.json(deviceId ? sessions.filter((session) => session.DeviceId === String(deviceId)) : sessions);
+    return deviceId ? sessions.filter((session) => session.DeviceId === String(deviceId)) : sessions;
+  };
+
+  router.get('/Sessions', async (req: any, res: any) => {
+    res.json(await sessionsFor(req));
   });
+
+  // The same list, for a client that follows it over its socket.
+  provideSessions((userUUID, profileId, headers) =>
+    sessionsFor({ params: { userUUID }, jellyfin: { userUUID, profileId }, query: {}, headers, get: (name: string) => headers[name.toLowerCase()] })
+  );
 
   router.post(['/Sessions/Capabilities', '/Sessions/Capabilities/Full'], async (req: any, res: any) => {
     res.status(204).end();

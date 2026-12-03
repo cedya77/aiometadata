@@ -78,9 +78,25 @@ interface Listener {
   userId: string;
   userUUID: string;
   profile: string;
+  profileId: string | null;
   deviceId: string | null;
+  token?: string;
   tokenKey?: string;
+  /** The headers the client connected with, which name it as a request's would. */
+  headers: Record<string, string>;
   send: (MessageType: string, Data?: any) => void;
+  feed?: SessionFeed;
+}
+
+/** A client following the session list, as Jellyfin's `SessionsStart` asks. */
+interface SessionFeed {
+  gapMs: number;
+  sentAt: number;
+  last: string | null;
+  timer: ReturnType<typeof setTimeout> | null;
+  refresh: ReturnType<typeof setInterval>;
+  busy: boolean;
+  again: boolean;
 }
 
 type DeviceHook = (userUUID: string, profile: string, deviceId: string) => unknown;
@@ -107,6 +123,7 @@ const pending = new Map<string, Map<string, any>>();
 
 const CHANNEL = 'jf:userdata';
 const COMMANDS = 'jf:commands';
+const SESSIONS = 'jf:sessions';
 const LISTENING = 'jf:userdata:listening:';
 const DEVICES = 'jf:devices:';
 const CAPABILITIES = 'jf:capabilities:';
@@ -131,11 +148,12 @@ function subscribe(): void {
       if (message?.o === ORIGIN || typeof message?.s !== 'string') return;
       if (channel === CHANNEL && Array.isArray(message.l)) deliver(message.s, message.l);
       else if (channel === COMMANDS && typeof message.d === 'string' && typeof message.t === 'string') command(message.s, message.d, message.t, message.p);
+      else if (channel === SESSIONS) wakeSessions(message.s);
     } catch {
       /* not ours */
     }
   });
-  subscriber.subscribe(CHANNEL, COMMANDS).catch((error: Error) => {
+  subscriber.subscribe(CHANNEL, COMMANDS, SESSIONS).catch((error: Error) => {
     subscribed = false;
     subscriber.disconnect();
     logger.debug(`User data subscribe failed: ${error.message}`);
@@ -361,6 +379,108 @@ export function pushUserData(userUUID: string, profile: string, entries: any[]):
   for (const entry of entries) held.set(entry.ItemId, entry);
 }
 
+type SessionsSource = (userUUID: string, profileId: string | null, headers: Record<string, string>) => Promise<any[]>;
+let sessionsSource: SessionsSource | null = null;
+const feeds = new Set<Listener>();
+
+/** The session list a client follows over its socket, the one `GET /Sessions` answers. */
+export function provideSessions(source: SessionsSource): void {
+  sessionsSource = source;
+}
+
+function pushMinMs(): number {
+  return envInt('JELLYFIN_SESSIONS_PUSH_MIN_MS', 1000, 250);
+}
+
+function refreshMs(): number {
+  return envInt('JELLYFIN_SESSIONS_REFRESH_SECONDS', 15, 2) * 1000;
+}
+
+/** Leaves out the times that change on every read, so an unchanged list is not sent again. */
+const sessionsKey = (sessions: any[]): string =>
+  JSON.stringify(sessions, (key, value) => (key === 'LastActivityDate' || key === 'LastPlaybackCheckIn' ? undefined : value));
+
+function queueSessions(listener: Listener, delay?: number): void {
+  const feed = listener.feed;
+  if (!feed || feed.timer) return;
+  const wait = delay ?? Math.max(0, feed.sentAt + feed.gapMs - Date.now());
+  feed.timer = setTimeout(() => {
+    feed.timer = null;
+    void sendSessions(listener, feed);
+  }, wait);
+}
+
+async function sendSessions(listener: Listener, feed: SessionFeed): Promise<void> {
+  if (feed.busy) {
+    feed.again = true;
+    return;
+  }
+  feed.busy = true;
+  feed.sentAt = Date.now();
+  try {
+    // A sign-out ends what the socket may still be told.
+    const session = listener.token ? await readTokenSession(listener.token) : null;
+    if (session?.userUUID !== listener.userUUID) {
+      stopSessions(listener);
+      return;
+    }
+    const sessions = await sessionsSource!(listener.userUUID, listener.profileId, listener.headers);
+    const key = sessionsKey(sessions);
+    if (listener.feed === feed && key !== feed.last) {
+      feed.last = key;
+      listener.send('Sessions', sessions);
+    }
+  } catch (error: any) {
+    logger.debug(`Session list push failed: ${error?.message || error}`);
+  } finally {
+    feed.busy = false;
+    if (feed.again && listener.feed === feed) {
+      feed.again = false;
+      queueSessions(listener);
+    }
+  }
+}
+
+/** `Data` is "initial delay,interval" in milliseconds; the list is sent when it changes, no more often than the interval. */
+function startSessions(listener: Listener, data: unknown): void {
+  if (!sessionsSource) return;
+  stopSessions(listener);
+  const [initial, interval] = String(data ?? '').split(',').map((part) => Number(part));
+  const feed: SessionFeed = {
+    gapMs: Math.max(pushMinMs(), Number.isFinite(interval) ? interval : 0),
+    sentAt: 0,
+    last: null,
+    timer: null,
+    // A device that stops reporting drops off the list without telling anyone.
+    refresh: setInterval(() => queueSessions(listener), refreshMs()),
+    busy: false,
+    again: false,
+  };
+  listener.feed = feed;
+  feeds.add(listener);
+  queueSessions(listener, Number.isFinite(initial) ? Math.min(Math.max(initial, 0), refreshMs()) : 0);
+}
+
+function stopSessions(listener: Listener): void {
+  const feed = listener.feed;
+  if (!feed) return;
+  if (feed.timer) clearTimeout(feed.timer);
+  clearInterval(feed.refresh);
+  listener.feed = undefined;
+  feeds.delete(listener);
+}
+
+/** Has this process's clients that follow an account's sessions read them again. */
+export function wakeSessions(userUUID: unknown): void {
+  if (!feeds.size || typeof userUUID !== 'string') return;
+  for (const listener of feeds) if (listener.userUUID === userUUID) queueSessions(listener);
+}
+
+/** Tells the other processes an account's sessions changed, once the change is stored where they read it. */
+export function announceSessions(userUUID: string): void {
+  redis?.publish(SESSIONS, JSON.stringify({ o: ORIGIN, s: userUUID })).catch(() => undefined);
+}
+
 async function historyOf(userUUID: string, profileId: string | null): Promise<string> {
   if (!profileId) return '';
   try {
@@ -443,12 +563,19 @@ export function attachJellyfinSocket(server: any): void {
       if (!socket.destroyed) socket.write(textFrame(JSON.stringify({ MessageType, MessageId: randomUUID().replace(/-/g, ''), Data })));
     };
 
+    const headers: Record<string, string> = {};
+    for (const name of ['authorization', 'x-emby-authorization', 'user-agent']) {
+      if (typeof req.headers[name] === 'string') headers[name] = req.headers[name];
+    }
     const listener: Listener = {
       userId: dashedGuid(profileUserId(userUUID, session.profileId)),
       userUUID,
       profile,
+      profileId: session.profileId,
       deviceId,
+      token: token ?? undefined,
       tokenKey: token ? tokenKey(token) : undefined,
+      headers,
       send,
     };
     let followers = listeners.get(scope);
@@ -460,6 +587,7 @@ export function attachJellyfinSocket(server: any): void {
     subscribe();
     markListening(scope, deviceId);
     fire(backHooks, listener);
+    wakeSessions(userUUID);
 
     send('ForceKeepAlive', 60);
     let heardAt = Date.now();
@@ -506,7 +634,10 @@ export function attachJellyfinSocket(server: any): void {
         if (frame.opcode !== 0x1) continue;
 
         try {
-          if (JSON.parse(frame.payload.toString('utf8'))?.MessageType === 'KeepAlive') send('KeepAlive');
+          const message = JSON.parse(frame.payload.toString('utf8'));
+          if (message?.MessageType === 'KeepAlive') send('KeepAlive');
+          else if (message?.MessageType === 'SessionsStart') startSessions(listener, message.Data);
+          else if (message?.MessageType === 'SessionsStop') stopSessions(listener);
         } catch {
           // A client is free to send anything; nothing here depends on it.
         }
@@ -519,15 +650,17 @@ export function attachJellyfinSocket(server: any): void {
       if (released) return;
       released = true;
       clearInterval(timer);
+      stopSessions(listener);
       const held = listeners.get(scope);
       held?.delete(listener);
       if (held && held.size === 0) listeners.delete(scope);
       const gone = listener.deviceId;
       if (gone && ![...(held ?? [])].some((other) => other.deviceId === gone)) {
         localCapabilities.delete(`${scope}:${gone}`);
-        redis?.hdel(`${DEVICES}${scope}`, gone).catch(() => undefined);
+        redis?.hdel(`${DEVICES}${scope}`, gone).then(() => announceSessions(userUUID as string)).catch(() => undefined);
         fire(goneHooks, listener);
       }
+      wakeSessions(userUUID);
       const left = (perUser.get(userUUID as string) ?? 1) - 1;
       if (left <= 0) perUser.delete(userUUID as string);
       else perUser.set(userUUID as string, left);

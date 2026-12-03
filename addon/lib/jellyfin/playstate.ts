@@ -181,6 +181,8 @@ const positionStoredAt = new LRUCache<string, number>({ max: envInt('JELLYFIN_SE
 /** A tick that only moves the position is kept here, and stored at most every ten seconds. */
 function setPosition(key: string, value: SessionPosition, tick = false): void {
   positions.set(key, value);
+  const userUUID = key.split(':')[0];
+  sessionsMoved(userUUID);
   if (!redis) return;
   if (tick && value.at - (positionStoredAt.get(key) ?? 0) < POSITION_STORE_MS) return;
   positionStoredAt.set(key, value.at);
@@ -196,13 +198,26 @@ function setPosition(key: string, value: SessionPosition, tick = false): void {
     .zadd(own, value.at, key)
     .expire(own, liveWindowSeconds())
     .exec()
+    .then(() => sessionsStored(userUUID))
     .catch(() => undefined);
 }
 
 function deletePosition(key: string): void {
   positions.delete(key);
   positionStoredAt.delete(key);
-  if (redis) redis.multi().hdel(POSITIONS_KEY, key).zrem(POSITIONS_INDEX, key).zrem(accountIndex(key.split(':')[0]), key).exec().catch(() => undefined);
+  const userUUID = key.split(':')[0];
+  sessionsMoved(userUUID);
+  if (redis) redis.multi().hdel(POSITIONS_KEY, key).zrem(POSITIONS_INDEX, key).zrem(accountIndex(userUUID), key).exec().then(() => sessionsStored(userUUID)).catch(() => undefined);
+}
+
+/** Clients following this account's sessions here read them again; this process's own positions are current at once. */
+function sessionsMoved(userUUID: string): void {
+  require('./socket').wakeSessions(userUUID);
+}
+
+/** Other processes read a position from Redis, so they are told once it is stored. */
+function sessionsStored(userUUID: string): void {
+  require('./socket').announceSessions(userUUID);
 }
 
 export type LiveSession = { userUUID: string; profile: string; viewer: string | null; itemId: string; positionMs: number; at: number; paused: boolean; device: string | null; app: SessionPosition['app'] | null; playSession: string | null };
