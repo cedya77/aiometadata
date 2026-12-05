@@ -5,7 +5,7 @@ import { createHash } from 'crypto';
 import { LRUCache } from 'lru-cache';
 import { envInt } from '../../utils/envNumber';
 import redis from '../redisClient';
-import { streamSubtitleTracks, type FileHints, type SubtitleTrack } from './subtitles';
+import { streamSubtitleTracks, subtitleLanguage, type FileHints, type SubtitleTrack } from './subtitles';
 const buildInfo: any = require('../buildInfo');
 const guard: typeof import('../../utils/outboundGuard') = require('../../utils/outboundGuard');
 
@@ -726,6 +726,33 @@ export function mediaSourceFor(
   };
   if (!live) return source;
   return { ...source, IsInfiniteStream: true, RunTimeTicks: undefined, Container: source.Container ?? (source.Protocol === 'Http' ? 'ts' : undefined) };
+}
+
+export const ORIGINAL_LANGUAGE = 'OriginalLanguage';
+
+export const isOriginalLanguage = (code: unknown): boolean =>
+  typeof code === 'string' && code.trim().toLowerCase() === ORIGINAL_LANGUAGE.toLowerCase();
+
+const sameLanguage = (a: unknown, b: string): boolean =>
+  typeof a === 'string' && !!a && subtitleLanguage(a, languageCode) === subtitleLanguage(b, languageCode);
+
+/**
+ * Clients that offer "original language" audio read it off the source's default audio track.
+ * A release that names only other languages keeps its own; one that names none is taken as the original.
+ */
+export function defaultToOriginalAudio(source: any, playable: PlayableStream, original: string): void {
+  const audio = (Array.isArray(source.MediaStreams) ? source.MediaStreams : []).filter((s: any) => s.Type === 'Audio');
+  if (!audio.length) return;
+  const parsed = playable.parsed || {};
+  if (Array.isArray(parsed.audioTracks) && parsed.audioTracks.length) {
+    const match = audio.find((s: any) => sameLanguage(s.Language, original));
+    if (match) source.DefaultAudioStreamIndex = match.Index;
+    return;
+  }
+  const named = (Array.isArray(parsed.languages) ? parsed.languages : []).map(languageCode).filter(Boolean);
+  if (named.length && !named.some((code: string) => sameLanguage(code, original))) return;
+  const track = audio.find((s: any) => s.Index === source.DefaultAudioStreamIndex) ?? audio[0];
+  track.Language = original;
 }
 
 export function runtimeTicksFrom(meta: any): number | null {

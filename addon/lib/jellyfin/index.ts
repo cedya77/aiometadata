@@ -48,9 +48,9 @@ import { createRedisStore } from './syncplay/store';
 import { noteDefaultSource, noteGroupPlaying, preferGroupRelease, recordedDefaultFirst } from './syncplay/releases';
 import { deviceBack, deviceGone, leaveOnLogout, memberFor, registerSyncPlay, registerSyncPlayPublic, startSweep, type SyncPlayDeps } from './syncplay/routes';
 import { artTag, imageTag, isWideTag } from './imageTags';
-import { ANIME_TAG, buildEpisodes, buildEpisodesOf, episodeIdOf, episodeVideos, buildSeasons, withSeasonAnimeIds, fetchCatalogPage, fetchMeta, fetchWindow, servedOrder, filterByIncludeTypes, typesNarrowNothing, hasWantedTag, isAnimeCatalogType, sortItems, wantedTags, includeTypesFilter, listFilterKey, officialRatingOf, buildEpisode, findEpisodeVideo, knownCatalogLength, metaToBaseItem, pageChildren, pageEpisodes, ratingFields, recallArt, recallImages, rememberArt, rememberImages, sortNameFor, warmCatalogLengths, isLandscapeCatalog, showLandscape, productionYear, studioDescriptorsOf, wantedYears, extraFiltersOf, type Window } from './items';
+import { ANIME_TAG, buildEpisodes, buildEpisodesOf, episodeIdOf, episodeVideos, buildSeasons, withSeasonAnimeIds, fetchCatalogPage, fetchMeta, fetchWindow, servedOrder, filterByIncludeTypes, typesNarrowNothing, hasWantedTag, isAnimeCatalogType, sortItems, wantedTags, includeTypesFilter, listFilterKey, officialRatingOf, buildEpisode, findEpisodeVideo, knownCatalogLength, metaToBaseItem, pageChildren, pageEpisodes, ratingFields, recallArt, recallImages, rememberArt, rememberImages, sortNameFor, warmCatalogLengths, isLandscapeCatalog, showLandscape, productionYear, originalLanguage, studioDescriptorsOf, wantedYears, extraFiltersOf, type Window } from './items';
 import { dashedGuid, encodeJellyfinId, normaliseJellyfinId, parseStremioId, stremioIdFor } from './ids';
-import { canPlay, coalesce, fetchStreams, fileFor, languageCode, languageName, mediaSourceFor, normaliseStreamBase, forgetDuration, placeholderMediaSource, recallDuration, recallFailure, recallIssued, recallStreams, rememberDuration, rememberIssued, rememberFailure, rememberStreams, runtimeTicksFrom, streamClient, streamsState, streamUserAgent, toNotice, toPlayable, type StreamClient } from './streams';
+import { canPlay, coalesce, defaultToOriginalAudio, fetchStreams, isOriginalLanguage, fileFor, languageCode, languageName, mediaSourceFor, normaliseStreamBase, forgetDuration, placeholderMediaSource, recallDuration, recallFailure, recallIssued, recallStreams, rememberDuration, rememberIssued, rememberFailure, rememberStreams, runtimeTicksFrom, streamClient, streamsState, streamUserAgent, toNotice, toPlayable, type StreamClient } from './streams';
 import { fetchAddonSubtitles, formatOf, pickStreamFirst, type PreferredLanguages, recallOffered, rememberOffered, subtitleBody, subtitleCodecFor, subtitleExtensionOf, subtitleFormatFor, subtitleLanguage, type SubtitleTrack } from './subtitles';
 import { subtitleLanguageName, subtitleMenuTitles } from './subtitles';
 import { heldNextUp, memoNextUp, resumeSnapshot, resumeUserData } from './resume';
@@ -88,7 +88,7 @@ import { addonFetch, addonFetchMaxBytes, readCappedResponse } from '../../utils/
 import { answerPlaylistListing, hasPlaylists, playlistAsItem, playlistConcurrency, playlistImages, playlistsFolder, registerPlaylistRoutes, type PlaylistRouteDeps } from './playlists';
 import { noteWantsPeople } from './viewer';
 import { decodeCursor, exportRow, findUser, historyPage, historyUsers, isEpisodeVideo, itemIdForVideo, userByKey, videoIdsOf } from './history';
-import { clientPlayedAt, forgetUserSettings, liveSessionsFor, recordPlayed, recordPlayedUpTo, recordPlaying, recordProgress, recordStopped, recordUnplayed, recordUserData, sessionTouchDue, subtitleLanguagesFor, touchSessions, type LiveSession } from './playstate';
+import { audioLanguagesFor, clientPlayedAt, forgetUserSettings, liveSessionsFor, recordPlayed, recordPlayedUpTo, recordPlaying, recordProgress, recordStopped, recordUnplayed, recordUserData, sessionTouchDue, subtitleLanguagesFor, touchSessions, type LiveSession } from './playstate';
 
 const database: any = require('../database');
 
@@ -1856,7 +1856,15 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     if (!descriptor || (descriptor.k !== 'movie' && descriptor.k !== 'episode')) return [];
     const stremioId = stremioIdFor(descriptor);
     if (!stremioId) return [];
-    return resolveSourcesFor(req, descriptor.k === 'movie' ? 'movie' : 'series', stremioId, runtimeTicks, { live: false, refresh, allowHeaders });
+    const original = originalAudioFor(req, descriptor).catch(() => null);
+    return resolveSourcesFor(req, descriptor.k === 'movie' ? 'movie' : 'series', stremioId, runtimeTicks, { live: false, refresh, allowHeaders, original });
+  };
+
+  const originalAudioFor = async (req: any, descriptor: any): Promise<string | null> => {
+    const wanted = await audioLanguagesFor(req.params.userUUID, req.jellyfin?.profileId ?? null, req.jellyfin?.config);
+    if (!wanted.some(isOriginalLanguage)) return null;
+    const meta = await fetchMeta(req.params.userUUID, descriptor.k === 'movie' ? 'movie' : 'series', descriptor.i);
+    return meta ? originalLanguage(meta) : null;
   };
 
   const resolveSourcesFor = async (
@@ -1864,7 +1872,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     stremioType: string,
     stremioId: string,
     runtimeTicks: number | null,
-    { live, cache = !live, refresh = false, allowHeaders = false }: { live: boolean; cache?: boolean; refresh?: boolean; allowHeaders?: boolean }
+    { live, cache = !live, refresh = false, allowHeaders = false, original }: { live: boolean; cache?: boolean; refresh?: boolean; allowHeaders?: boolean; original?: Promise<string | null> }
   ): Promise<any[]> => {
     const config = await loadConfig(req);
     const base = normaliseStreamBase(config?.jellyfinStreamUrl || '');
@@ -1885,6 +1893,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
         return fetched.streams;
       }));
 
+    const originalAudio = original ? await original : null;
     const seen = new Set<string>();
     const sources: any[] = [];
     const notices: any[] = [];
@@ -1911,6 +1920,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
         rememberIssued(playable.id, playable.url, playable.durationMs);
       }
       const source = mediaSourceFor(playable, runtimeTicks, { live, channel: !cache });
+      if (originalAudio) defaultToOriginalAudio(source, playable, originalAudio);
       if (playable.needsHeaders) headerSources.add(source);
       sources.push(source);
     }
