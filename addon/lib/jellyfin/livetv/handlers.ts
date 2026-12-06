@@ -2,6 +2,7 @@
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { narrowedTo } from './catalogs';
 import { liveTvFor, liveTvReady, type LiveTv } from './gate';
+import type { PlaySupport } from '../streams';
 import { filterProgrammes, programmeTarget, searchChannels, type GuideItem } from './guide';
 import { groupHomes, groupItem, liveTvView } from './items';
 import { GONE, guideChannels, placementFor } from './lineup';
@@ -30,7 +31,7 @@ export interface HandlerDeps extends LiveTvDeps {
     stremioType: string,
     stremioId: string,
     runtimeTicks: number | null,
-    options: { live: boolean; cache?: boolean; refresh?: boolean; allowHeaders?: boolean }
+    options: { live: boolean; cache?: boolean; refresh?: boolean; support?: PlaySupport }
   ): Promise<any[]>;
 }
 
@@ -68,7 +69,7 @@ export async function livePlayback(
   const live = await liveAllowed(req, deps);
   if (!live) return NOT_FOUND;
   const refresh = req.body?.Refresh === true;
-  const allowHeaders = req.body?.EnableRequiredHttpHeaders === true;
+  const support = { headers: req.body?.EnableRequiredHttpHeaders === true };
 
   if (descriptor.k === 'program') {
     const target = await programmeTarget(deps.addon, live.base, live.reach, descriptor, { playing: true });
@@ -76,14 +77,14 @@ export async function livePlayback(
     const { meta } = target.channel;
     if (!target.live && target.runtimeMs) {
       const runtimeTicks = target.runtimeMs * TICKS_PER_MS;
-      const sources = await deps.resolveSourcesFor(req, meta.type, target.streamId, runtimeTicks, { live: false, cache: false, refresh, allowHeaders });
+      const sources = await deps.resolveSourcesFor(req, meta.type, target.streamId, runtimeTicks, { live: false, cache: false, refresh, support });
       return { sources, runtimeTicks };
     }
-    return { sources: await deps.resolveSourcesFor(req, meta.type, meta.id, null, { live: true, refresh, allowHeaders }), runtimeTicks: null };
+    return { sources: await deps.resolveSourcesFor(req, meta.type, meta.id, null, { live: true, refresh, support }), runtimeTicks: null };
   }
 
   if (!(await reaches(deps, live, descriptor))) return NOT_FOUND;
-  const sources = await deps.resolveSourcesFor(req, descriptor.t, descriptor.i, null, { live: true, refresh, allowHeaders });
+  const sources = await deps.resolveSourcesFor(req, descriptor.t, descriptor.i, null, { live: true, refresh, support });
   return { sources, runtimeTicks: null };
 }
 

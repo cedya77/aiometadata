@@ -50,7 +50,7 @@ import { deviceBack, deviceGone, leaveOnLogout, memberFor, registerSyncPlay, reg
 import { artTag, imageTag, isWideTag } from './imageTags';
 import { ANIME_TAG, buildEpisodes, buildEpisodesOf, episodeIdOf, episodeVideos, buildSeasons, withSeasonAnimeIds, fetchCatalogPage, fetchMeta, fetchWindow, servedOrder, filterByIncludeTypes, typesNarrowNothing, hasWantedTag, isAnimeCatalogType, sortItems, wantedTags, includeTypesFilter, listFilterKey, officialRatingOf, buildEpisode, findEpisodeVideo, knownCatalogLength, metaToBaseItem, pageChildren, pageEpisodes, ratingFields, recallArt, recallImages, rememberArt, rememberImages, sortNameFor, warmCatalogLengths, isLandscapeCatalog, showLandscape, productionYear, originalLanguage, studioDescriptorsOf, wantedYears, extraFiltersOf, type Window } from './items';
 import { dashedGuid, encodeJellyfinId, normaliseJellyfinId, parseStremioId, stremioIdFor } from './ids';
-import { canPlay, coalesce, defaultToOriginalAudio, fetchStreams, isOriginalLanguage, fileFor, languageCode, languageName, mediaSourceFor, normaliseStreamBase, forgetDuration, placeholderMediaSource, recallDuration, recallFailure, recallIssued, recallStreams, rememberDuration, rememberIssued, rememberFailure, rememberStreams, runtimeTicksFrom, streamClient, streamsState, streamUserAgent, toNotice, toPlayable, type StreamClient } from './streams';
+import { canPlay, coalesce, defaultToOriginalAudio, fetchStreams, FULL_SUPPORT, isOriginalLanguage, playSupportOf, type PlaySupport, fileFor, languageCode, languageName, mediaSourceFor, normaliseStreamBase, forgetDuration, placeholderMediaSource, recallDuration, recallFailure, recallIssued, recallStreams, rememberDuration, rememberIssued, rememberFailure, rememberStreams, runtimeTicksFrom, streamClient, streamsState, streamUserAgent, toNotice, toPlayable, type StreamClient } from './streams';
 import { fetchAddonSubtitles, formatOf, pickStreamFirst, type PreferredLanguages, recallOffered, rememberOffered, subtitleBody, subtitleCodecFor, subtitleExtensionOf, subtitleFormatFor, subtitleLanguage, type SubtitleTrack } from './subtitles';
 import { subtitleLanguageName, subtitleMenuTitles } from './subtitles';
 import { heldNextUp, memoNextUp, resumeSnapshot, resumeUserData } from './resume';
@@ -87,6 +87,7 @@ import { GONE, placementFor } from './livetv/lineup';
 import { addonFetch, addonFetchMaxBytes, readCappedResponse } from '../../utils/outboundGuard';
 import { answerPlaylistListing, hasPlaylists, playlistAsItem, playlistConcurrency, playlistImages, playlistsFolder, registerPlaylistRoutes, type PlaylistRouteDeps } from './playlists';
 import { noteWantsPeople } from './viewer';
+import { absoluteNumberOf, episodeFileIndex } from './packFiles';
 import { decodeCursor, exportRow, findUser, historyPage, historyUsers, isEpisodeVideo, itemIdForVideo, userByKey, videoIdsOf } from './history';
 import { audioLanguagesFor, clientPlayedAt, forgetUserSettings, liveSessionsFor, recordPlayed, recordPlayedUpTo, recordPlaying, recordProgress, recordStopped, recordUnplayed, recordUserData, sessionTouchDue, subtitleLanguagesFor, touchSessions, type LiveSession } from './playstate';
 
@@ -1844,20 +1845,20 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
   const clientFor = (req: any, config: any): StreamClient | undefined =>
     streamClient(`${req.params.userUUID}:${profileKey(config)}`, clientInfo(req), req.get?.('user-agent'));
 
-  const headerSources = new WeakSet<any>();
+  const limitedSources = new WeakSet<any>();
 
   const resolveMediaSources = async (
     req: any,
     descriptor: any,
     runtimeTicks: number | null,
     refresh = false,
-    allowHeaders = false
+    support: PlaySupport = {}
   ): Promise<any[]> => {
     if (!descriptor || (descriptor.k !== 'movie' && descriptor.k !== 'episode')) return [];
     const stremioId = stremioIdFor(descriptor);
     if (!stremioId) return [];
     const original = originalAudioFor(req, descriptor).catch(() => null);
-    return resolveSourcesFor(req, descriptor.k === 'movie' ? 'movie' : 'series', stremioId, runtimeTicks, { live: false, refresh, allowHeaders, original });
+    return resolveSourcesFor(req, descriptor.k === 'movie' ? 'movie' : 'series', stremioId, runtimeTicks, { live: false, refresh, support, original });
   };
 
   const originalAudioFor = async (req: any, descriptor: any): Promise<string | null> => {
@@ -1872,7 +1873,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     stremioType: string,
     stremioId: string,
     runtimeTicks: number | null,
-    { live, cache = !live, refresh = false, allowHeaders = false, original }: { live: boolean; cache?: boolean; refresh?: boolean; allowHeaders?: boolean; original?: Promise<string | null> }
+    { live, cache = !live, refresh = false, support = {}, original }: { live: boolean; cache?: boolean; refresh?: boolean; support?: PlaySupport; original?: Promise<string | null> }
   ): Promise<any[]> => {
     const config = await loadConfig(req);
     const base = normaliseStreamBase(config?.jellyfinStreamUrl || '');
@@ -1900,8 +1901,8 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     const cap = maxMediaSources();
     const liveIds = cache ? null : liveSourceIds(stremioType, stremioId);
     for (const stream of streams) {
-      if (sources.length >= cap && canPlay(stream, allowHeaders)) continue;
-      const playable = toPlayable(stream, allowHeaders);
+      if (sources.length >= cap && canPlay(stream, support)) continue;
+      const playable = toPlayable(stream, support);
       if (!playable) {
         if (!streamNoticesOffered()) continue;
         const notice = toNotice(stream);
@@ -1917,11 +1918,11 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       } else {
         if (seen.has(playable.id)) continue;
         seen.add(playable.id);
-        rememberIssued(playable.id, playable.url, playable.durationMs);
+        if (!playable.torrent && !playable.usenet) rememberIssued(playable.id, playable.url, playable.durationMs);
       }
       const source = mediaSourceFor(playable, runtimeTicks, { live, channel: !cache });
       if (originalAudio) defaultToOriginalAudio(source, playable, originalAudio);
-      if (playable.needsHeaders) headerSources.add(source);
+      if (playable.needs) limitedSources.add(source);
       sources.push(source);
     }
 
@@ -2130,7 +2131,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
    * selectable.
    */
   const withDefaultSourceId = async (sources: any[], itemId: string, req?: any): Promise<any[]> => {
-    const first = sources.findIndex((source) => !headerSources.has(source));
+    const first = sources.findIndex((source) => !limitedSources.has(source));
     if (first < 0) return sources;
     const id = normaliseJellyfinId(itemId);
     // A play report then names the item, not the hash the duration sits under.
@@ -2152,7 +2153,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     if (!config || config.jellyfinMatchReleases === false || !sources.length) return sources;
     try {
       // Same rule withDefaultSourceId uses to pick the source given the item's id.
-      return await preferGroupRelease(syncPlay, await memberFor(req, syncPlay), config, itemId, sources, (s) => !headerSources.has(s));
+      return await preferGroupRelease(syncPlay, await memberFor(req, syncPlay), config, itemId, sources, (s) => !limitedSources.has(s));
     } catch {
       return sources;
     }
@@ -2236,7 +2237,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       res.status(answer.status).json(answer.body);
       return;
     }
-    const withIds = asDefault(played.sources, itemId, (source) => headerSources.has(source));
+    const withIds = asDefault(played.sources, itemId, (source) => limitedSources.has(source));
     livePins.remember(livePinScope(req, allowed.base), itemId, withIds);
     const requested = await requestedSource(req.query.MediaSourceId ?? req.query.mediaSourceId ?? req.body?.MediaSourceId);
     let sources = withIds;
@@ -2276,7 +2277,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       res.status(answer.status).json(answer.body);
       return;
     }
-    const sources = asDefault(played.sources, itemId, (source) => headerSources.has(source));
+    const sources = asDefault(played.sources, itemId, (source) => limitedSources.has(source));
     livePins.remember(scope, itemId, sources);
     const chosen = pickLive(sources, itemId, wantedId);
     if (!chosen) {
@@ -2318,7 +2319,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     const requested = await requestedSource(req.query.MediaSourceId ?? req.query.mediaSourceId ?? req.body?.MediaSourceId);
     // A named version keeps the list it came from.
     const named = typeof requested === 'string' && !!requested && normaliseJellyfinId(requested) !== normaliseJellyfinId(itemId);
-    const all = await resolveMediaSources(req, descriptor, null, req.body?.Refresh === true && !named, req.body?.EnableRequiredHttpHeaders === true);
+    const all = await resolveMediaSources(req, descriptor, null, req.body?.Refresh === true && !named, playSupportOf(req.body));
     const withIds = await withDefaultSourceId(named ? all : await groupOrdered(req, itemId, all), itemId, req);
 
     let sources = withIds;
@@ -2362,7 +2363,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     const key = subtitleKey(userUUID, itemId, sourceId);
     let sent = recallOffered(key);
     if (!sent) {
-      const sources = await withDefaultSourceId(await sameDefault(req, itemId, await resolveMediaSources(req, descriptor, null, false, true)), itemId);
+      const sources = await withDefaultSourceId(await sameDefault(req, itemId, await resolveMediaSources(req, descriptor, null, false, FULL_SUPPORT)), itemId);
       const source = sources.find((s: any) => normaliseJellyfinId(s.Id) === normaliseJellyfinId(sourceId));
       if (!source) {
         res.status(404).end();
@@ -2395,6 +2396,28 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     ],
     subtitleHandler
   );
+
+  router.post('/Items/:itemId/ChooseFile', async (req: any, res: any) => {
+    const files = Array.isArray(req.body?.Files) ? req.body.Files : null;
+    const { descriptor } = await unwrapMarker(String(req.params.itemId));
+    if (!files || !descriptor) {
+      res.status(404).json({ Message: 'Item not found' });
+      return;
+    }
+    if (descriptor.k !== 'episode') {
+      res.json({ Index: null });
+      return;
+    }
+    const meta = await fetchMeta(req.params.userUUID, 'series', descriptor.i).catch(() => null);
+    const video = meta ? await videoForEpisode(meta, descriptor, (await loadConfig(req)) ?? {}) : null;
+    const season = Number.isInteger(video?.season) ? video.season : descriptor.s;
+    const episode = Number.isInteger(video?.episode) ? video.episode : descriptor.e;
+    const index = episodeFileIndex(
+      files.map((file: any) => ({ name: String(file?.Name ?? ''), size: Number(file?.Size) || 0 })),
+      { season, episode, absolute: meta ? absoluteNumberOf(Array.isArray(meta.videos) ? meta.videos : [], season, episode) : null }
+    );
+    res.json({ Index: index });
+  });
 
   // Some clients never fetch the URL a MediaSource carries: they ask the server
   // for the video and expect to be sent on.

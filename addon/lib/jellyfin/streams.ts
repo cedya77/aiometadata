@@ -13,6 +13,32 @@ const logger = consola.withTag('Jellyfin');
 
 const TICKS_PER_MS = 10000;
 
+export type PlayNeed = 'headers' | 'torrent' | 'usenet';
+
+/** What a client's player does beyond fetching a URL, as its PlaybackInfo body says. */
+export type PlaySupport = Partial<Record<PlayNeed, boolean>>;
+
+export const FULL_SUPPORT: PlaySupport = { headers: true, torrent: true, usenet: true };
+
+export function playSupportOf(body: any): PlaySupport {
+  return {
+    headers: body?.EnableRequiredHttpHeaders === true,
+    torrent: body?.EnableTorrents === true,
+    usenet: body?.EnableUsenet === true,
+  };
+}
+
+export interface TorrentRef {
+  infoHash: string;
+  fileIdx?: number;
+  sources?: string[];
+}
+
+export interface UsenetRef {
+  nzbUrl: string;
+  servers: string[];
+}
+
 export interface PlayableStream {
   id: string;
   url: string;
@@ -32,8 +58,12 @@ export interface PlayableStream {
   title: string;
   description: string;
   bingeGroup: string | null;
+  /** What playing it takes beyond fetching its URL, offered only to a client that says it can. */
+  needs: PlayNeed | null;
   needsHeaders: boolean;
   requestHeaders: Record<string, string> | null;
+  torrent: TorrentRef | null;
+  usenet: UsenetRef | null;
   /** The same release under any debrid service, for SyncPlay members to match on. */
   release: string | null;
 }
@@ -316,13 +346,44 @@ function requestHeadersOf(stream: any): Record<string, string> | null {
   return entries.length ? Object.fromEntries(entries) : null;
 }
 
-export function canPlay(stream: any, allowHeaders = false): boolean {
-  return Boolean(stream && typeof stream.url === 'string' && stream.url) && (allowHeaders || !needsHeaders(stream));
+const strings = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string' && !!entry) : [];
+
+// A private torrent can't be started from its hash.
+function torrentOf(stream: any): TorrentRef | null {
+  if (stream?.url || typeof stream?.infoHash !== 'string' || !stream.infoHash || stream?.streamData?.torrent?.private === true) return null;
+  const sources = strings(stream.sources);
+  return {
+    infoHash: stream.infoHash.toLowerCase(),
+    ...(Number.isInteger(stream.fileIdx) && stream.fileIdx >= 0 ? { fileIdx: stream.fileIdx } : {}),
+    ...(sources.length ? { sources } : {}),
+  };
 }
 
-export function toPlayable(stream: any, allowHeaders = false): PlayableStream | null {
-  if (!canPlay(stream, allowHeaders)) return null;
-  const headers = needsHeaders(stream);
+function usenetOf(stream: any): UsenetRef | null {
+  if (stream?.url || typeof stream?.nzbUrl !== 'string' || !stream.nzbUrl) return null;
+  const servers = strings(stream.servers);
+  return servers.length ? { nzbUrl: stream.nzbUrl, servers } : null;
+}
+
+/** Undefined when any client plays it from its URL, null when no client here plays it. */
+function needOf(stream: any): PlayNeed | null | undefined {
+  if (!stream) return null;
+  if (typeof stream.url === 'string' && stream.url) return needsHeaders(stream) ? 'headers' : undefined;
+  return torrentOf(stream) ? 'torrent' : usenetOf(stream) ? 'usenet' : null;
+}
+
+export function canPlay(stream: any, support: PlaySupport = {}): boolean {
+  const need = needOf(stream);
+  return need === undefined || (need !== null && support[need] === true);
+}
+
+export function toPlayable(stream: any, support: PlaySupport = {}): PlayableStream | null {
+  if (!canPlay(stream, support)) return null;
+  const need = needOf(stream) ?? null;
+  const headers = need === 'headers';
+  const torrent = need === 'torrent' ? torrentOf(stream) : null;
+  const usenet = need === 'usenet' ? usenetOf(stream) : null;
 
   const label = [stream.name, stream.title || stream.description]
     .filter(Boolean)
@@ -334,7 +395,7 @@ export function toPlayable(stream: any, allowHeaders = false): PlayableStream | 
   const durationMs = Number.isFinite(Number(stream?.streamData?.duration)) && Number(stream.streamData.duration) > 0 ? Number(stream.streamData.duration) : null;
   return {
     id,
-    url: stream.url,
+    url: torrent ? `magnet:?xt=urn:btih:${torrent.infoHash}` : usenet ? usenet.nzbUrl : stream.url,
     name: label || 'Stream',
     container: containerOf(stream),
     size: Number.isFinite(size) && size > 0 ? size : null,
@@ -347,8 +408,11 @@ export function toPlayable(stream: any, allowHeaders = false): PlayableStream | 
     title: String(stream.name || '').trim(),
     description: String(stream.title || stream.description || '').trim(),
     bingeGroup: typeof stream?.behaviorHints?.bingeGroup === 'string' && stream.behaviorHints.bingeGroup ? stream.behaviorHints.bingeGroup : null,
+    needs: need,
     needsHeaders: headers,
     requestHeaders: headers ? requestHeadersOf(stream) : null,
+    torrent,
+    usenet,
     release: releaseIdentity(stream),
   };
 }
@@ -719,6 +783,8 @@ export function mediaSourceFor(
       name: playable.title || playable.name,
       description: playable.description,
       ...(playable.bingeGroup ? { bingeGroup: playable.bingeGroup } : {}),
+      ...(playable.torrent ? { torrent: playable.torrent } : {}),
+      ...(playable.usenet ? { usenet: playable.usenet } : {}),
     },
     DefaultAudioStreamIndex: 1,
     DefaultSubtitleStreamIndex: null,
