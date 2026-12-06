@@ -27,6 +27,7 @@ export interface Profile {
   /** Undefined follows the main user. */
   trackerSource?: string;
   skipSource?: string | string[];
+  creditsWatched?: boolean;
   watchlistServices?: string[];
   /** Overrides the configuration's stream addon for this user. */
   streamUrl?: string;
@@ -127,6 +128,7 @@ export function listProfiles(config: any, userUUID: string): Profile[] {
       sharesHistory: user.trackers === true,
       trackerSource: typeof user.trackerSource === 'string' ? user.trackerSource : undefined,
       skipSource: typeof user.skipSource === 'string' ? user.skipSource : Array.isArray(user.skipSource) ? user.skipSource.map(String) : undefined,
+      creditsWatched: user.creditsWatched === true,
       watchlistServices: Array.isArray(user.watchlistServices) ? user.watchlistServices.map(String) : undefined,
       streamUrl: typeof user.streamUrl === 'string' && user.streamUrl.trim() ? user.streamUrl.trim() : undefined,
       pin: isPinHash(user.pin) ? user.pin : undefined,
@@ -204,6 +206,7 @@ export function scopeConfigToProfile(config: any, userUUID: string, id: string |
           ? { jellyfinResumeSource: owns ? heldTrackerSource(held, profile.trackerSource) : profile.trackerSource }
           : owns ? { jellyfinResumeSource: 'auto' } : {}),
         ...(profile.skipSource ? { jellyfinSkipSource: profile.skipSource } : {}),
+        jellyfinCreditsWatched: profile.creditsWatched === true,
         ...(profile.watchlistServices
           ? { jellyfinWatchlistServices: owns ? heldWatchlistServices(held, profile.watchlistServices) : profile.watchlistServices }
           : owns ? { jellyfinWatchlistServices: undefined } : {}),

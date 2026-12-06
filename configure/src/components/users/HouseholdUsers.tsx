@@ -7,6 +7,7 @@ import { useConfig } from '@/contexts/ConfigContext';
 import { useSave } from '@/contexts/SaveContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   AlertDialog,
@@ -544,6 +545,24 @@ function PersonDetail({ person, allTags, hasPmdb, mainSkipSource, showHandoff, j
                 control={watchedPoint ? <div className="sm:max-w-sm"><WatchedPointPicker name={name} point={watchedPoint} /></div> : <p className="text-xs text-muted-foreground">{watchedNote ?? 'Loading…'}</p>}
               />
             ) : null}
+            {jellyfin ? (
+              <SettingRow
+                label="End credits count as watched"
+                description="Stopping anywhere in the end credits counts as watched, here and on the trackers, even before the watched point. Titles with no credits marker still go by the watched point."
+                control={
+                  <Switch
+                    id={`credits-watched-${user.id || 'main'}`}
+                    aria-label={`End credits count as watched for ${name}`}
+                    checked={user.creditsWatched === true}
+                    onCheckedChange={(checked) => onChange({ creditsWatched: checked || undefined })}
+                  />
+                }
+              >
+                {user.creditsWatched === true && (main ? user.skipSource : user.skipSource ?? mainSkipSource) === 'off' ? (
+                  <Note>Skip markers are off for {main ? 'you' : name}, so no credits are known until they are turned back on.</Note>
+                ) : null}
+              </SettingRow>
+            ) : null}
         </Group>
 
         <Group anchor={`${key}.catalogs`} title="Catalogs" icon={<LayoutGrid className="h-3.5 w-3.5" />}>
@@ -952,6 +971,7 @@ export function HouseholdUsers() {
       hiddenTags: config.jellyfinUserHiddenTags ?? [],
       trackerSource: config.jellyfinResumeSource ?? 'auto',
       skipSource: config.jellyfinSkipSource ?? 'auto',
+      creditsWatched: config.jellyfinCreditsWatched,
       watchlistServices: config.jellyfinWatchlistServices,
       handoffNames: config.jellyfinUserHandoffNames,
       pin: config.jellyfinUserPin,
@@ -974,6 +994,7 @@ export function HouseholdUsers() {
       ...('hiddenTags' in patch ? { jellyfinUserHiddenTags: patch.hiddenTags?.length ? patch.hiddenTags : undefined } : {}),
       ...('trackerSource' in patch ? { jellyfinResumeSource: patch.trackerSource as typeof prev.jellyfinResumeSource } : {}),
       ...('skipSource' in patch ? { jellyfinSkipSource: patch.skipSource === 'auto' ? undefined : patch.skipSource } : {}),
+      ...('creditsWatched' in patch ? { jellyfinCreditsWatched: patch.creditsWatched } : {}),
       ...('watchlistServices' in patch ? { jellyfinWatchlistServices: patch.watchlistServices } : {}),
       ...('handoffNames' in patch ? { jellyfinUserHandoffNames: patch.handoffNames } : {}),
       ...('pin' in patch ? { jellyfinUserPin: patch.pin } : {}),

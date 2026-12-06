@@ -62,7 +62,7 @@ import { refreshSeriesIndex, seriesIndex, warmSeriesIndex } from './episodeIndex
 import { authorizeQuickConnect, claimQuickConnect, initiateQuickConnect, quickConnectResult, readQuickConnect } from './quickConnect';
 import { playbackAllowed, viewingTimeZone } from './viewingHours';
 import { avatarTag, keepsUnderProfileCap, listProfiles, profileById, profileByName, profileByUserId, profileKey, profileTags, scopeConfigToProfile, type Profile } from './profiles';
-import { malEpisodeFor, segmentId, segmentsFor, type SegmentType } from './segments';
+import { itemSegments, segmentId, type SegmentType } from './segments';
 import { hasCreditDate, personByName, personCredits, resolvePerson, similarTitles } from './people';
 import { titleCards } from '../titleCards';
 import { allBoxSets, boxSetGenres, boxSetMembers, boxSetsDeep, boxSetsFor, boxSetsUnder, collectionById, collectionView, folderById, type MembersPage } from './collections';
@@ -4399,15 +4399,6 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     res.json(itemList(items, items.length, 0));
   });
 
-  // Skip markers, from the sources the user turned on, in their order.
-  const episodeRuntimeMs = (meta: any, descriptor: any): number | null => {
-    const video = descriptor.k === 'episode'
-      ? (meta.videos || []).find((v: any) => v?.season === descriptor.s && v?.episode === descriptor.e)
-      : null;
-    const ticks = runtimeTicksFrom(video?.runtime ? video : meta);
-    return ticks ? Math.round(ticks / 10000) : null;
-  };
-
   router.get('/AudioFingerprints/:itemId', async (req: any, res: any) => {
     const config = await loadConfig(req);
     const items = config ? await listSeasonFingerprints(req.params.itemId, req.query.Kind ?? req.query.kind, config) : null;
@@ -4436,25 +4427,11 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       return;
     }
 
-    const meta = await fetchMeta(userUUID, descriptor.k === 'movie' ? 'movie' : 'series', descriptor.i);
-    if (!meta) {
-      res.json(itemList([], 0, 0));
-      return;
-    }
-
     const wanted = String(req.query.includeSegmentTypes ?? req.query.IncludeSegmentTypes ?? '')
       .split(',')
       .map((t) => t.trim())
       .filter(Boolean);
-    const segments = await segmentsFor(config, {
-      imdbId: meta._imdbId || meta.imdb_id || null,
-      tmdbId: meta._tmdbId || null,
-      kind: descriptor.k,
-      season: descriptor.k === 'episode' ? descriptor.s ?? null : null,
-      episode: descriptor.k === 'episode' ? descriptor.e ?? null : null,
-      ...(descriptor.k === 'episode' ? await malEpisodeFor(stremioIdFor(descriptor), config) : null),
-      runtimeMs: (await recallDuration(itemId)) ?? episodeRuntimeMs(meta, descriptor),
-    });
+    const segments = await itemSegments(userUUID, config, descriptor, itemId);
 
     const items = segments
       .filter((segment) => !wanted.length || wanted.includes(segment.type))

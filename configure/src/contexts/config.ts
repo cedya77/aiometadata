@@ -65,6 +65,8 @@ export interface JellyfinUser {
   /** Absent follows the main user. */
   trackerSource?: 'auto' | 'off' | 'mdblist' | 'trakt' | 'simkl' | 'publicmetadb' | 'anilist' | 'mal';
   skipSource?: SkipSource;
+  /** A play stopped in the end credits counts as watched. */
+  creditsWatched?: boolean;
   watchlistServices?: string[];
   /** Overrides the configuration's stream addon for this user. */
   streamUrl?: string;
@@ -510,6 +512,7 @@ export interface AppConfig {
   jellyfinUserHiddenTags?: string[];
   jellyfinUserHandoffNames?: string[];
   jellyfinSkipSource?: SkipSource;
+  jellyfinCreditsWatched?: boolean;
   jellyfinWatchlistServices?: string[];
   jellyfinUsers?: JellyfinUser[];
   customPosterUrlPattern?: string;

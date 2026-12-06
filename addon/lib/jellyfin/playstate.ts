@@ -105,6 +105,13 @@ async function watchedAtPercent(req: any): Promise<number> {
   return userUUID ? playedThresholdFor(userUUID, req.jellyfin?.profileId ?? null, req.jellyfin?.config) : serverPlayedThreshold();
 }
 
+/** Played past the watched point, or into the end credits for someone who counts them. */
+async function reachedWatched(req: any, config: any, session: ResolvedSession, positionMs: number): Promise<boolean> {
+  if (session.runtimeMs && session.runtimeMs > 0 && (positionMs / session.runtimeMs) * 100 >= (await watchedAtPercent(req))) return true;
+  const { inEndCredits } = require('./segments');
+  return inEndCredits(req.params.userUUID, config, session.descriptor, session.itemId, positionMs, session.runtimeMs);
+}
+
 interface SessionPosition {
   positionMs: number;
   at: number;
@@ -592,10 +599,7 @@ async function report(
   let played: boolean | null = null;
   if (event === 'played') played = true;
   if (event === 'stop') {
-    played =
-      session.runtimeMs && session.runtimeMs > 0
-        ? (positionMs / session.runtimeMs) * 100 >= (await watchedAtPercent(req))
-        : false;
+    played = await reachedWatched(req, config, session, positionMs);
     deletePosition(key);
   } else {
     // Recorded as playing, not unknown: a following tick reporting the same
@@ -1091,7 +1095,7 @@ export async function recordProgress(req: any, body: any, source: PlaySourceId =
         // Past the mark the title counts as watched now, as a Jellyfin server does it,
         // so a client that moves on without a usable stop still leaves it watched.
         // Rewound below it, the position is kept again; the watch stands.
-        const finished = Boolean(session.runtimeMs && (positionMs / session.runtimeMs) * 100 >= (await watchedAtPercent(req)));
+        const finished = await reachedWatched(req, config, session, positionMs);
         logger.debug(`Progress ${session.videoId} at ${positionMs}ms${finished ? ', past the watched mark' : ''}`);
         // Only a position played up to counts, not one jumped to: since the last report it
         // moved no further than playback could have, so scrubbing ahead and back marks nothing.

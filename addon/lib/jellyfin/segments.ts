@@ -228,6 +228,48 @@ export async function segmentsFor(config: any, lookup: Lookup): Promise<Segment[
   return Array.isArray(data?.segments) ? data.segments : [];
 }
 
+function runtimeOf(meta: any, descriptor: any): number | null {
+  const video = descriptor.k === 'episode'
+    ? (meta.videos || []).find((v: any) => v?.season === descriptor.s && v?.episode === descriptor.e)
+    : null;
+  const { runtimeTicksFrom } = require('./streams');
+  const ticks = runtimeTicksFrom(video?.runtime ? video : meta);
+  return ticks ? Math.round(ticks / 10000) : null;
+}
+
+/** A film's or an episode's skip markers, from the sources the user turned on, in their order. */
+export async function itemSegments(userUUID: string, config: any, descriptor: any, itemId: string): Promise<Segment[]> {
+  if (!config || (descriptor?.k !== 'movie' && descriptor?.k !== 'episode')) return [];
+  const { fetchMeta } = require('./items');
+  const meta = await fetchMeta(userUUID, descriptor.k === 'movie' ? 'movie' : 'series', descriptor.i);
+  if (!meta) return [];
+  const { stremioIdFor } = require('./ids');
+  const { recallDuration } = require('./streams');
+  return segmentsFor(config, {
+    imdbId: meta._imdbId || meta.imdb_id || null,
+    tmdbId: meta._tmdbId || null,
+    kind: descriptor.k,
+    season: descriptor.k === 'episode' ? descriptor.s ?? null : null,
+    episode: descriptor.k === 'episode' ? descriptor.e ?? null : null,
+    ...(descriptor.k === 'episode' ? await malEpisodeFor(stremioIdFor(descriptor), config) : null),
+    runtimeMs: (await recallDuration(itemId)) ?? runtimeOf(meta, descriptor),
+  });
+}
+
+// Timings are a title's, not a file's: credits that end well short of this file's end were timed on another cut of it.
+function creditsFit(outro: Segment, runtimeMs: number | null): boolean {
+  if (!runtimeMs) return true;
+  return outro.startMs >= runtimeMs / 2 && outro.endMs >= runtimeMs - Math.max(5 * 60_000, runtimeMs * 0.1);
+}
+
+/** Whether a play stopped here is in the end credits, for someone who counts them as watched. */
+export async function inEndCredits(userUUID: string, config: any, descriptor: any, itemId: string, positionMs: number, runtimeMs: number | null): Promise<boolean> {
+  if (config?.jellyfinCreditsWatched !== true || positionMs <= 0) return false;
+  if (runtimeMs && positionMs < runtimeMs / 2) return false;
+  const outro = (await itemSegments(userUUID, config, descriptor, itemId).catch(() => [])).find((segment) => segment.type === 'Outro');
+  return Boolean(outro && positionMs >= outro.startMs && creditsFit(outro, runtimeMs));
+}
+
 export function segmentId(itemId: string, type: SegmentType): string {
   return createHash('md5').update(`${itemId}|${type}`).digest('hex');
 }

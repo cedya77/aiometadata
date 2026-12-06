@@ -39,8 +39,10 @@ export interface UserConfig {
   jellyfinUserHiddenTags?: string[];
   jellyfinUserHandoffNames?: string[];
   jellyfinSkipSource?: 'auto' | 'off' | 'publicmetadb' | 'aniskip' | 'introdb' | Array<'publicmetadb' | 'aniskip' | 'introdb'>;
+  /** A play stopped in the end credits counts as watched. */
+  jellyfinCreditsWatched?: boolean;
   jellyfinWatchlistServices?: string[];
-  jellyfinUsers?: Array<{ id: string; name: string; avatar?: string; tags: string[]; hiddenTags?: string[]; trackers?: boolean; trackerSource?: string; skipSource?: string | string[]; watchlistServices?: string[]; handoffNames?: string[]; accounts?: any; streamUrl?: string; pin?: string; liveTv?: LiveTvPick }>;
+  jellyfinUsers?: Array<{ id: string; name: string; avatar?: string; tags: string[]; hiddenTags?: string[]; trackers?: boolean; trackerSource?: string; skipSource?: string | string[]; creditsWatched?: boolean; watchlistServices?: string[]; handoffNames?: string[]; accounts?: any; streamUrl?: string; pin?: string; liveTv?: LiveTvPick }>;
   /** Serve the collection layout's images through this instance's image cache. */
   collectionImagesViaCache?: boolean;
   providers?: {

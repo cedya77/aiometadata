@@ -21,6 +21,17 @@ export function senderClient(userAgent: unknown): { name: string; deviceId: stri
 
 const position = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value) : null);
 
+/** A stop its sender calls unfinished that ended in the end credits, as watched for someone who counts them. */
+export async function withCreditsVerdict(userUUID: string, config: any, type: string, id: string, body: any): Promise<any> {
+  if (body?.event !== 'stop' || body.played === true || config?.jellyfinCreditsWatched !== true) return body;
+  if (type !== 'movie' && type !== 'series') return body;
+  const descriptor = descriptorForVideo(type, typeof body.videoId === 'string' && body.videoId ? body.videoId : id);
+  const positionMs = position(body.positionMs);
+  if (!descriptor || positionMs === null) return body;
+  const { inEndCredits } = require('./segments');
+  return (await inEndCredits(userUUID, config, descriptor, encodeJellyfinId(descriptor), positionMs, position(body.durationMs))) ? { ...body, played: true } : body;
+}
+
 /** A watch-state event from a front-end's own server, kept in this server's history as its plays are. */
 export function recordPushedEvent(userUUID: string, profileId: string | null, scope: string, userAgent: unknown, type: string, id: string, body: any): Promise<void> {
   if (type !== 'movie' && type !== 'series') return Promise.resolve();

@@ -5988,10 +5988,11 @@ addon.post(["/stremio/:userUUID/watch_state/push/:type/:id.json", "/stremio/:use
     const { handlePlaybackReport, viewerScope } = require('./lib/playbackHandler');
     const { runAsAccountOwner } = require('./lib/jellyfin/viewer');
     const { accountOwner } = require('./lib/accounts');
-    const outcome = await runAsAccountOwner(accountOwner(viewer), () => handlePlaybackReport(type, id, req.body, viewer, userUUID));
+    const { recordPushedEvent, withCreditsVerdict } = require('./lib/jellyfin/pushedPlays');
+    const body = await runAsAccountOwner(accountOwner(viewer), () => withCreditsVerdict(userUUID, viewer, type, id, req.body));
+    const outcome = await runAsAccountOwner(accountOwner(viewer), () => handlePlaybackReport(type, id, body, viewer, userUUID));
     if (outcome.accepted) {
-      const { recordPushedEvent } = require('./lib/jellyfin/pushedPlays');
-      recordPushedEvent(userUUID, profileForViewer(config, userUUID, named)?.id ?? null, viewerScope(userUUID, viewer), req.get('user-agent'), type, id, req.body)
+      recordPushedEvent(userUUID, profileForViewer(config, userUUID, named)?.id ?? null, viewerScope(userUUID, viewer), req.get('user-agent'), type, id, body)
         .catch((error) => consola.error(`[Playback] Recording ${type}/${id} here failed: ${error.message}`));
     }
     if (outcome.status === 204) {
