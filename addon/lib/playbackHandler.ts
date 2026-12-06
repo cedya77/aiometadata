@@ -132,6 +132,8 @@ function writesTrackersFor(config: any): boolean {
 export interface PlaybackOutcome {
   status: number;
   reason?: string;
+  /** A play or mark acted on, not one repeated, echoed or carrying nothing to keep. */
+  accepted?: boolean;
 }
 
 /**
@@ -241,7 +243,7 @@ export async function handleBulkPlaybackReport(
   }
   if (writesTrackersFor(config)) await enqueueTrackerWrites(userUUID, config, jobs);
 
-  return { status: 204 };
+  return { status: 204, accepted: true };
 }
 
 /** Which of these PublicMetaDB already lists as watched, where its library is mirrored here. */
@@ -316,14 +318,14 @@ async function handleDismissal(
   if (isDuplicate(viewerScope(userUUID, config), typeof body.id === 'string' && body.id ? body.id : null)) return { status: 204 };
 
   logger.info(`dismissed ${type}/${videoId}`);
-  if (!writesTrackersFor(config)) return { status: 204 };
+  if (!writesTrackersFor(config)) return { status: 204, accepted: true };
   const { scrobblingTrackers } = require('./trackers');
   const item = String(body.metaId || videoId);
   const jobs: OutboxJob[] = (scrobblingTrackers() as WatchTrackingService[])
     .filter((service) => shouldTrackServiceMediaType(config, service, mediaType))
     .map((service) => ({ service, op: 'clearResume', item, coalesce: `resume:${videoId}`, payload: { type, id: videoId } }));
   await enqueueTrackerWrites(userUUID, config, jobs);
-  return { status: 204 };
+  return { status: 204, accepted: true };
 }
 
 function episodeOrder(videoId: string): number {
@@ -407,7 +409,7 @@ export async function handlePlaybackReport(
     await enqueueTrackerWrites(userUUID, config, await planReport(type, id, report, progress, config, watchedAt, userUUID));
   }
 
-  return { status: 204 };
+  return { status: 204, accepted: true };
 }
 
 /**

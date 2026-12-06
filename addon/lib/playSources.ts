@@ -13,11 +13,14 @@ export interface PlaySource {
   sendsProgress: boolean;
   /** How the client shows on the server, for one whose events do not arrive as its own requests. */
   client?: { name: string; deviceId: string };
+  /** Its events reach the trackers on their own, so what it plays is only recorded here. */
+  reportsItself?: boolean;
 }
 
 const CLIENTS = {
   jellyfin: { scrobbles: scrobblesJellyfin, resources: ['watch_state', 'playback'], needsTracker: true, sendsProgress: true },
   stremio: { scrobbles: scrobblesStremio, resources: ['player', 'library'], needsTracker: false, sendsProgress: false, client: { name: 'Stremio', deviceId: 'stremio' } },
+  watchState: { scrobbles: scrobblesJellyfin, resources: [], needsTracker: true, sendsProgress: false, client: { name: 'Watch State', deviceId: 'watch-state' }, reportsItself: true },
 } satisfies Record<string, PlaySource>;
 
 export type PlaySourceId = keyof typeof CLIENTS | 'dashboard';
