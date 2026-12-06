@@ -62,14 +62,26 @@ async function fromPublicMetaDb(apiKey: string, lookup: Lookup): Promise<Segment
 
 // Reads need no key; the id is IMDb's and the numbering the show's own.
 async function fromIntroDb(lookup: Lookup): Promise<Segment[]> {
-  if (lookup.kind !== 'episode' || !lookup.imdbId || lookup.season === null || lookup.season === undefined || !lookup.episode) return [];
-  const params = new URLSearchParams({ imdb_id: String(lookup.imdbId), season: String(lookup.season), episode: String(lookup.episode) });
+  const movie = lookup.kind === 'movie';
+  if (!lookup.imdbId || (!movie && (lookup.season === null || lookup.season === undefined || !lookup.episode))) return [];
+  const params = new URLSearchParams(movie
+    ? { imdb_id: String(lookup.imdbId), is_movie: 'true' }
+    : { imdb_id: String(lookup.imdbId), season: String(lookup.season), episode: String(lookup.episode) });
   const response = await httpGet(`${baseUrl('INTRODB_BASE_URL', 'https://api.introdb.app')}/segments?${params.toString()}`, {
     headers: { accept: 'application/json' },
     timeout: envInt('INTRODB_TIMEOUT_MS', 5000, 500),
   });
   if (response.status !== 200) return [];
   const body: any = response.data;
+  // A film has only end credits; an intro row on one sits inside them.
+  if (movie) {
+    const outro = range('Outro', body?.outro?.start_ms, body?.outro?.end_ms);
+    if (!outro) return [];
+    const scene = Number(body?.post_credits?.start_ms);
+    // A scene partway through the credits ends the skip, so it isn't jumped past.
+    if (scene > outro.startMs && scene < outro.endMs) outro.endMs = scene;
+    return [outro];
+  }
   const out: Segment[] = [];
   for (const [key, type] of [['intro', 'Intro'], ['recap', 'Recap'], ['outro', 'Outro']] as Array<[string, SegmentType]>) {
     const segment = range(type, body?.[key]?.start_ms, body?.[key]?.end_ms);
@@ -189,7 +201,8 @@ export async function segmentsFor(config: any, lookup: Lookup): Promise<Segment[
   const sources = skipSources(config);
   if (!sources.length) return [];
   const pmdbKey: string = config?.apiKeys?.publicmetadb || '';
-  const key = `jf_segments:v4:${sources.join('+')}:${lookup.kind}:${lookup.tmdbId || ''}:${lookup.imdbId || ''}:${lookup.season ?? ''}:${lookup.episode ?? ''}:${lookup.malId ?? ''}:${lookup.malEpisode ?? ''}:${Math.round((lookup.runtimeMs ?? 0) / 1000)}`;
+  // Films are asked of IntroDB from v5, so the empty answers they were cached with before are passed over.
+  const key = `jf_segments:${lookup.kind === 'movie' ? 'v5' : 'v4'}:${sources.join('+')}:${lookup.kind}:${lookup.tmdbId || ''}:${lookup.imdbId || ''}:${lookup.season ?? ''}:${lookup.episode ?? ''}:${lookup.malId ?? ''}:${lookup.malEpisode ?? ''}:${Math.round((lookup.runtimeMs ?? 0) / 1000)}`;
   const ttl = envInt('JELLYFIN_SEGMENTS_TTL', 7 * 24 * 60 * 60, 60);
 
   const data = await cacheWrapGlobal(key, async () => {
