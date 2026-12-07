@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { PLAY_SOURCES } from '../playSources';
+import type { PlaybackOutcome } from '../playbackHandler';
+import { PLAY_SOURCES, type PlaySourceId } from '../playSources';
 import { descriptorForVideo, runInOrder, titleType } from '../stremioEvents';
 import { clientRequest } from './context';
 import { encodeJellyfinId } from './ids';
 import { parseStremioId, type Descriptor } from './idsCodec';
 import { recordClientMark, recordClientPlay, recordUserData } from './playstate';
-import { runInViewerScope } from './viewer';
+import { runAsAccountOwner, runInViewerScope } from './viewer';
+
+export interface PushClient { name: string; deviceId: string; version?: string; device?: string }
 
 // A library's or a browser's agent names no app, so the session keeps the generic name.
 const UNNAMED = /^(mozilla|node|node-fetch|undici|axios|got|ky|curl|wget|python.*|aiohttp|httpx|okhttp|go-http-client|java|deno|bun|dart|postmanruntime)$/i;
 
 /** The app the sender names in its User-Agent, for showing its plays as its own. */
-export function senderClient(userAgent: unknown): { name: string; deviceId: string; version?: string } {
+export function senderClient(userAgent: unknown): PushClient {
   const fallback = PLAY_SOURCES.watchState.client as { name: string; deviceId: string };
   const named = typeof userAgent === 'string' ? /^([A-Za-z][\w.-]{0,39})(?:\/([\w.+-]{1,32}))?(?:\s|$)/.exec(userAgent.trim()) : null;
   if (!named || UNNAMED.test(named[1])) return fallback;
@@ -32,22 +35,47 @@ export async function withCreditsVerdict(userUUID: string, config: any, type: st
   return (await inEndCredits(userUUID, config, descriptor, encodeJellyfinId(descriptor), positionMs, position(body.durationMs))) ? { ...body, played: true } : body;
 }
 
-/** A watch-state event from a front-end's own server, kept in this server's history as its plays are. */
-export function recordPushedEvent(userUUID: string, profileId: string | null, scope: string, userAgent: unknown, type: string, id: string, body: any): Promise<void> {
-  if (type !== 'movie' && type !== 'series') return Promise.resolve();
-  const videoId = typeof body?.videoId === 'string' && body.videoId ? body.videoId : id;
-  const req = clientRequest(userUUID, profileId, senderClient(userAgent));
-  return runInOrder(`${scope}|push|${videoId}`, () => runInViewerScope(false, () => record(req, type, id, videoId, body)));
+/**
+ * A play or mark from outside, sent to the trackers and kept in this server's history. The viewer is the
+ * configuration scoped to the person it is for.
+ */
+export async function acceptPushedEvent(event: {
+  userUUID: string;
+  viewer: any;
+  profileId: string | null;
+  type: string;
+  id: string;
+  body: any;
+  client: PushClient;
+  source: PlaySourceId;
+}): Promise<PlaybackOutcome> {
+  const { userUUID, viewer, type, id } = event;
+  const { handlePlaybackReport, viewerScope } = require('../playbackHandler');
+  const { accountOwner } = require('../accounts');
+  const body = await runAsAccountOwner(accountOwner(viewer), () => withCreditsVerdict(userUUID, viewer, type, id, event.body));
+  const outcome: PlaybackOutcome = await runAsAccountOwner(accountOwner(viewer), () => handlePlaybackReport(type, id, body, viewer, userUUID));
+  if (outcome.accepted) {
+    recordPushedEvent(userUUID, event.profileId, viewerScope(userUUID, viewer), event.client, event.source, type, id, body)
+      .catch((error) => require('consola').error(`[Playback] Recording ${type}/${id} here failed: ${error.message}`));
+  }
+  return outcome;
 }
 
-async function record(req: any, type: 'movie' | 'series', id: string, videoId: string, body: any): Promise<void> {
+function recordPushedEvent(userUUID: string, profileId: string | null, scope: string, client: PushClient, source: PlaySourceId, type: string, id: string, body: any): Promise<void> {
+  if (type !== 'movie' && type !== 'series') return Promise.resolve();
+  const videoId = typeof body?.videoId === 'string' && body.videoId ? body.videoId : id;
+  const req = clientRequest(userUUID, profileId, client);
+  return runInOrder(`${scope}|push|${videoId}`, () => runInViewerScope(false, () => record(req, source, type, id, videoId, body)));
+}
+
+async function record(req: any, source: PlaySourceId, type: 'movie' | 'series', id: string, videoId: string, body: any): Promise<void> {
   const event = String(body?.event || '');
 
   if (event === 'start' || event === 'pause' || event === 'stop') {
     const descriptor = descriptorForVideo(type, videoId);
     const positionMs = position(body?.positionMs);
     if (!descriptor || (positionMs === null && event !== 'start')) return;
-    await recordClientPlay(req, { action: event, descriptor, positionMs: positionMs ?? 0, durationMs: position(body?.durationMs) ?? 0 }, 'watchState');
+    await recordClientPlay(req, { action: event, descriptor, positionMs: positionMs ?? 0, durationMs: position(body?.durationMs) ?? 0 }, source);
     return;
   }
 
@@ -63,12 +91,12 @@ async function record(req: any, type: 'movie' | 'series', id: string, videoId: s
       title: { k: type, t: titleType(metaId, type), i: metaId },
       videos,
       ...(videos.length > 1 ? { scope: 'season' as const } : {}),
-    }, 'watchState');
+    }, source);
     return;
   }
 
   if (event === 'dismissed') {
     const descriptor = descriptorForVideo(type, videoId);
-    if (descriptor) await recordUserData(req, { ItemId: encodeJellyfinId(descriptor), PlaybackPositionTicks: 0 }, 'watchState');
+    if (descriptor) await recordUserData(req, { ItemId: encodeJellyfinId(descriptor), PlaybackPositionTicks: 0 }, source);
   }
 }

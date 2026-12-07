@@ -171,10 +171,13 @@ export function clientInfo(req: any): { client: string; device: string; deviceId
   };
 }
 
+// A name from outside must not end its quoted value early.
+const quoted = (value: string): string => value.replace(/["\\,]/g, ' ').trim();
+
 /** The request a Jellyfin client would have made, for work that reaches the server another way. */
-export function clientRequest(userUUID: string, profileId: string | null, client?: { name: string; deviceId: string; version?: string }): any {
+export function clientRequest(userUUID: string, profileId: string | null, client?: { name: string; deviceId: string; version?: string; device?: string }): any {
   const headers: Record<string, string> = client
-    ? { 'x-emby-authorization': `MediaBrowser Client="${client.name}", Device="${client.name}", DeviceId="${client.deviceId}", Version="${client.version ?? ''}"`, 'user-agent': client.name }
+    ? { 'x-emby-authorization': `MediaBrowser Client="${quoted(client.name)}", Device="${quoted(client.device ?? client.name)}", DeviceId="${quoted(client.deviceId)}", Version="${quoted(client.version ?? '')}"`, 'user-agent': client.name }
     : {};
   return { params: { userUUID }, jellyfin: { userUUID, profileId }, query: {}, headers, get: (name: string) => headers[name.toLowerCase()] };
 }

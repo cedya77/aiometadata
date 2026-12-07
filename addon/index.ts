@@ -5985,16 +5985,17 @@ addon.post(["/stremio/:userUUID/watch_state/push/:type/:id.json", "/stremio/:use
   if (!viewer) return refuseUnknownViewer(res, 'Playback', userUUID, named);
 
   try {
-    const { handlePlaybackReport, viewerScope } = require('./lib/playbackHandler');
-    const { runAsAccountOwner } = require('./lib/jellyfin/viewer');
-    const { accountOwner } = require('./lib/accounts');
-    const { recordPushedEvent, withCreditsVerdict } = require('./lib/jellyfin/pushedPlays');
-    const body = await runAsAccountOwner(accountOwner(viewer), () => withCreditsVerdict(userUUID, viewer, type, id, req.body));
-    const outcome = await runAsAccountOwner(accountOwner(viewer), () => handlePlaybackReport(type, id, body, viewer, userUUID));
-    if (outcome.accepted) {
-      recordPushedEvent(userUUID, profileForViewer(config, userUUID, named)?.id ?? null, viewerScope(userUUID, viewer), req.get('user-agent'), type, id, body)
-        .catch((error) => consola.error(`[Playback] Recording ${type}/${id} here failed: ${error.message}`));
-    }
+    const { acceptPushedEvent, senderClient } = require('./lib/jellyfin/pushedPlays');
+    const outcome = await acceptPushedEvent({
+      userUUID,
+      viewer,
+      profileId: profileForViewer(config, userUUID, named)?.id ?? null,
+      type,
+      id,
+      body: req.body,
+      client: senderClient(req.get('user-agent')),
+      source: 'watchState',
+    });
     if (outcome.status === 204) {
       return res.status(204).end();
     }
