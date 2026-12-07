@@ -4258,6 +4258,15 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     default: 86400,
   },
   {
+    key: 'SIGN_IN_REMEMBER_DAYS',
+    envVar: 'SIGN_IN_REMEMBER_DAYS',
+    label: 'Keep Me Signed In (days)',
+    description: 'How long a sign-in lasts on a device where "Keep me signed in" is on, for the dashboard with the admin key and for a configuration opened with its password. It is extended once a day while the device keeps using it. With it off, the sign-in ends when the browser closes. Changing ADMIN_KEY or a configuration\'s password ends the sign-ins made with the old one.',
+    category: 'Sign-In & Access',
+    type: 'number',
+    default: 30,
+  },
+  {
     key: 'TRUST_PROXY_HOPS',
     envVar: 'TRUST_PROXY_HOPS',
     label: 'Trusted Proxy Hops',

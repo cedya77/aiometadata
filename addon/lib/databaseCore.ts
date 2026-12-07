@@ -2872,7 +2872,7 @@ export class DatabaseCore {
   }
 
   /**
-   * Stores a new configuration password and signs out every app that signed in to the configuration.
+   * Stores a new configuration password and signs out every app and device that signed in to the configuration.
    * Personal page sessions are signed with the stored hash, so they end on their own.
    */
   async setUserPassword(userUUID: string, password: string): Promise<boolean> {
@@ -2884,6 +2884,7 @@ export class DatabaseCore {
     const changed = this.type === 'sqlite' ? result.changes > 0 : result.rowCount > 0;
     if (changed) {
       await require('./jellyfin/tokens').revokeUserTokens(userUUID).catch((error: any) => logger.warn(`Signing out clients for ${userUUID} failed: ${error.message}`));
+      await require('./configSession').endConfigSessions(userUUID).catch((error: any) => logger.warn(`Signing out devices for ${userUUID} failed: ${error.message}`));
     }
     return changed;
   }

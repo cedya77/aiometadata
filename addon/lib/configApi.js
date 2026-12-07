@@ -664,10 +664,14 @@ class ConfigApi {
       // password is not asked for again. It was verified once, when the
       // configuration was saved to the account.
       const accountId = req.session?.accountId;
-      if (accountId && await database.ownsConfig(accountId, userUUID)) {
+      const ownedByAccount = Boolean(accountId) && await database.ownsConfig(accountId, userUUID);
+      // So is a device that opened it with the password before and was kept signed in.
+      const configSession = require('./configSession');
+      if (ownedByAccount || await configSession.holdsConfigSession(req, userUUID)) {
         const owned = await database.getUserConfig(userUUID);
         if (owned) {
-          await database.touchAccountConfig(accountId, userUUID);
+          if (ownedByAccount) await database.touchAccountConfig(accountId, userUUID);
+          else await configSession.renewConfigSession(req, res, userUUID);
           return res.json({
             success: true,
             userUUID,
@@ -681,6 +685,7 @@ class ConfigApi {
       }
 
       if (!password) {
+        await configSession.renewConfigSession(req, res, userUUID);
         return res.status(400).json({ error: 'Password is required' });
       }
       // Check if UUID is trusted
@@ -698,6 +703,8 @@ class ConfigApi {
       if (!isTrusted && addonPassword && addonPassword === process.env.ADDON_PASSWORD) {
         await database.trustUUID(userUUID);
       }
+      await configSession.openConfigSession(req, res, userUUID, req.body?.remember === true)
+        .catch((error) => logger.warn(`Could not keep ${userUUID} signed in on this device: ${error.message}`));
       
       // Strip instance-specific fields that shouldn't be returned from saved config
       const sanitizedConfig = {
@@ -739,8 +746,7 @@ class ConfigApi {
       // A signed-in owner saves without the password. Its hash is left exactly
       // as it was, so the configuration keeps working for anyone loading it the
       // usual way.
-      const accountId = req.session?.accountId;
-      const ownsConfig = Boolean(accountId) && await database.ownsConfig(accountId, userUUID);
+      const ownsConfig = await require('./configAccess').holdsConfig(req, userUUID);
 
       if (!password && !ownsConfig) {
         return res.status(400).json({ error: 'Password is required' });

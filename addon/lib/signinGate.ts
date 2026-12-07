@@ -62,6 +62,7 @@ function isProtectedApi(pathname: string): boolean {
 }
 
 function hasAdminKey(req: any): boolean {
+  if (req?.adminKeySession === true) return true;
   const key = process.env.ADMIN_KEY;
   return Boolean(key) && req?.headers?.['x-admin-key'] === key;
 }

@@ -8,6 +8,7 @@ import { Bell, LogIn, LogOut, Eye, EyeOff, BarChart3, Pencil, Check, X } from 'l
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { AboutLicensesDialog } from '@/components/AboutLicensesDialog';
 
 const LazyChangelogModal = lazy(() =>
@@ -33,6 +34,7 @@ export function Header() {
   const [signedIn, setSignedIn] = useState(false);
   const [autoLoadTried, setAutoLoadTried] = useState(false);
   const [saveToAccount, setSaveToAccount] = useState(true);
+  const [rememberDevice, setRememberDevice] = useState(true);
   /** The URL may name an alias, so ownership is settled by the auto-load, not a string match. */
   const [ownsUrlConfig, setOwnsUrlConfig] = useState(false);
   const [uuidInput, setUuidInput] = useState('');
@@ -90,9 +92,12 @@ export function Header() {
       // Don't prompt for login on dashboard route
       const isDashboardRoute = /^\/dashboard(\/|$)/.test(window.location.pathname);
       
+      // A URL naming a configuration is opened by the auto-load below, which asks only when that fails.
+      const namesConfig = /\/stremio\/[A-Za-z0-9_-]{3,}(\/|$)/.test(window.location.pathname);
+
       if (!auth.authenticated && isFromStremio && !isDashboardRoute) {
         sessionStorage.removeItem('fromStremioSettings');
-        setTimeout(() => setIsLoginOpen(true), 100);
+        if (!namesConfig) setTimeout(() => setIsLoginOpen(true), 100);
       }
     } catch {}
   }, []);
@@ -178,9 +183,9 @@ export function Header() {
   };
 
   /**
-   * Arriving at a configure URL for a configuration saved to your account opens
-   * it straight away, which is the point of saving it. Anything not saved falls
-   * through to the usual prompt.
+   * Arriving at a configure URL for a configuration saved to your account, or
+   * one this device was kept signed in to, opens it straight away. Anything else
+   * falls through to the usual prompt.
    */
   useEffect(() => {
     if (!uuidFromUrl || auth.authenticated || autoLoadTried) return;
@@ -188,15 +193,14 @@ export function Header() {
 
     (async () => {
       try {
-        const status = await fetch('/api/auth/status').then(r => (r.ok ? r.json() : null));
-        if (!status?.signedIn) return;
         // Just ask. The identifier in the URL may be an alias, which only the
-        // server can match against what the account owns; a refusal falls
-        // through to the usual prompt.
+        // server can match against what the account owns or the device holds; a
+        // refusal falls through to the usual prompt.
         const opened = await handleLoadProfile(uuidFromUrl, { quiet: true });
         setOwnsUrlConfig(opened);
+        if (!opened) setIsLoginOpen(true);
       } catch {
-        // Falls through to the normal prompt.
+        setIsLoginOpen(true);
       }
     })();
   }, [uuidFromUrl, auth.authenticated, autoLoadTried]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -313,7 +317,7 @@ export function Header() {
       const response = await fetch(`/api/config/load/${encodeURIComponent(uuidInput)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: passwordInput, addonPassword: addonPasswordInput })
+        body: JSON.stringify({ password: passwordInput, addonPassword: addonPasswordInput, remember: rememberDevice })
       });
       if (!response.ok) {
         let message = 'Failed to load configuration';
@@ -488,6 +492,10 @@ export function Header() {
             onClick={async () => {
               setAuthTransitioning(true);
               setIsLoginOpen(false);
+              // Forget this device too, or the configuration would open again on the next visit.
+              if (auth.userUUID) {
+                await fetch(`/api/config/session/${encodeURIComponent(auth.userUUID)}`, { method: 'DELETE' }).catch(() => undefined);
+              }
               await resetConfig();
               setAuth({ authenticated: false, userUUID: null, password: null });
               toast.success('Signed out and reset configuration');
@@ -714,6 +722,13 @@ export function Header() {
                   </Button>
                 </div>
               </div>
+              <label htmlFor="remember-device" className="flex cursor-pointer items-start justify-between gap-4 rounded-lg border px-3 py-2.5">
+                <span className="space-y-0.5">
+                  <span className="block text-sm font-medium">Keep me signed in on this device</span>
+                  <span className="block text-xs text-muted-foreground">Opens this configuration without its password next time. Leave this off on a shared device.</span>
+                </span>
+                <Switch id="remember-device" checked={rememberDevice} onCheckedChange={setRememberDevice} className="mt-0.5" />
+              </label>
               {requireAddonPassword && isUUIDTrusted === false && (
                 <div className="space-y-2">
                   <Label htmlFor="addonPassword">Addon Password</Label>

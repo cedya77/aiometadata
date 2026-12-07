@@ -7,9 +7,16 @@ export interface ConfigAccess {
   passwordHash: string | null;
 }
 
+/** Whether the request already holds the configuration: its account owns it, or this device opened it before. */
+export async function holdsConfig(req: any, userUUID: string): Promise<boolean> {
+  const accountId = req?.session?.accountId;
+  if (accountId && await database.ownsConfig(accountId, userUUID)) return true;
+  return require('./configSession').holdsConfigSession(req, userUUID);
+}
+
 /**
- * Resolves a request's claim on a configuration, by the account that owns it or
- * by its password.
+ * Resolves a request's claim on a configuration, by the account that owns it, a
+ * session this device opened with its password, or the password itself.
  *
  * Signing in through an identity provider never asks for the configuration's own
  * password, so a route that accepts nothing else shuts those users out of a
@@ -25,8 +32,7 @@ export async function resolveConfigAccess(
 ): Promise<ConfigAccess | null> {
   if (!userUUID) return null;
 
-  const accountId = req?.session?.accountId;
-  if (accountId && await database.ownsConfig(accountId, userUUID)) {
+  if (await holdsConfig(req, userUUID)) {
     const config = await database.getUserConfig(userUUID);
     if (config) return { config, passwordHash: await storedHash(userUUID) };
   }

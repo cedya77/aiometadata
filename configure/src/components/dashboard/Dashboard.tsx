@@ -22,6 +22,10 @@ import {
 } from "@/hooks/useDashboardQueries";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -39,6 +43,8 @@ import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  MonitorSmartphone,
 } from "lucide-react";
 import { navigateDashboard, settleDashboardEntry, useDashboardRoute } from "@/lib/dashboardRoute";
 import { recall, profileKey, SELECTED_KEY } from "./jellyfinUtils";
@@ -80,6 +86,7 @@ function AdminLoginModal({
 }: AdminLoginModalProps) {
   const { login, loginAsGuest, isLoading, ssoEnabled, session, signOut } = useAdmin();
   const [inputAdminKey, setInputAdminKey] = useState("");
+  const [remember, setRemember] = useState(true);
   const [error, setError] = useState("");
   const [showAdminInput, setShowAdminInput] = useState(false);
 
@@ -90,7 +97,7 @@ function AdminLoginModal({
     }
 
     setError("");
-    const success = await login(inputAdminKey);
+    const success = await login(inputAdminKey, remember);
     if (success) {
       setInputAdminKey("");
       setError("");
@@ -249,6 +256,13 @@ function AdminLoginModal({
                 disabled={adminKeyNotConfigured}
               />
             </div>
+            <label htmlFor="admin-key-remember" className="flex cursor-pointer items-start justify-between gap-4 rounded-lg border px-3 py-2.5">
+              <span className="space-y-0.5">
+                <span className="block text-sm font-medium">Keep me signed in on this device</span>
+                <span className="block text-xs text-muted-foreground">Leave this off on a shared device.</span>
+              </span>
+              <Switch id="admin-key-remember" checked={remember} onCheckedChange={setRemember} disabled={adminKeyNotConfigured} className="mt-0.5" />
+            </label>
             <div className="flex justify-between gap-2">
               <Button type="button" variant="outline" onClick={handleBackToOptions}>
                 Back
@@ -364,7 +378,8 @@ const ADMIN_TABS = new Set<DashboardTab>(['operations', 'users', 'jellyfin', 'lo
 interface AdminStatusBadgeProps {}
 
 function AdminStatusBadge({}: AdminStatusBadgeProps) {
-  const { isAdmin, isGuest, adminKey, session, logout, signOut } = useAdmin();
+  const { isAdmin, isGuest, adminKey, session, keySession, logout, signOut, signOutEverywhere } = useAdmin();
+  const [confirmEverywhere, setConfirmEverywhere] = useState(false);
 
   // Determine current access level based on AdminContext state
   const accessLevel: AccessLevel = isAdmin ? 'admin' : isGuest ? 'guest' : 'none';
@@ -394,7 +409,42 @@ function AdminStatusBadge({}: AdminStatusBadgeProps) {
           Guest
         </Badge>
       )}
-      {(adminKey || isGuest || session) && (
+      {keySession ? (
+        <>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm">
+                <LogOut className="h-4 w-4 mr-1" />
+                Logout
+                <ChevronDown className="h-3.5 w-3.5 ml-1 opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={handleLogout}>
+                <LogOut className="h-4 w-4 mr-2" />
+                Sign out on this device
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setConfirmEverywhere(true)} className="text-red-400 focus:text-red-300">
+                <MonitorSmartphone className="h-4 w-4 mr-2" />
+                Sign out on all devices
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <ConfirmDialog
+            isOpen={confirmEverywhere}
+            onClose={() => setConfirmEverywhere(false)}
+            onConfirm={async () => {
+              setConfirmEverywhere(false);
+              if (!(await signOutEverywhere())) toast.error("Could not sign out every device, try again");
+            }}
+            title="Sign out on all devices?"
+            description="Every browser and home screen app signed in with the admin key is signed out, this one included. Each needs the key again to get back in."
+            confirmText="Sign out everywhere"
+            variant="destructive"
+          />
+        </>
+      ) : (adminKey || isGuest || session) && (
         <Button variant="outline" size="sm" onClick={handleLogout}>
           <LogOut className="h-4 w-4 mr-1" />
           Logout

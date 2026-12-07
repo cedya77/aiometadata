@@ -39,7 +39,9 @@ whole folder):
 - `addon/lib/catalogKeyArgs.ts`
 - `addon/lib/collectionBuilder/homeOrder.ts`
 - `addon/lib/collectionBuilder/mergeModes.ts`
+- `addon/lib/configSession.ts`
 - `addon/lib/dashboardApp.ts`
+- `addon/lib/dashboardKeySession.ts`
 - `addon/lib/featureDatabase.ts`
 - `addon/lib/playSources.ts`
 - `addon/lib/tmdbSeriesRuntime.ts`

@@ -699,6 +699,7 @@ require('./lib/authRoutes').register(addon, {
   rateLimit: configLoadRateLimitMiddleware,
   requireAdmin: requireDashboardAdmin,
 });
+addon.use(require('./lib/dashboardKeySession').attachKeySession);
 
 // --- Jellyfin API ---
 require('./lib/jellyfin').register(addon, {
@@ -6030,8 +6031,7 @@ addon.post("/webhooks/media-server/:userUUID/:key", async function (req, res) {
 
 /** The configuration a dashboard request may read: its signed-in owner's, or one opened with its password. */
 async function configForDashboard(req, userUUID) {
-  const accountId = req.session?.accountId;
-  if (accountId && (await database.ownsConfig(accountId, userUUID))) return (await database.getUserConfig(userUUID).catch(() => null)) ?? {};
+  if (await require('./lib/configAccess').holdsConfig(req, userUUID)) return (await database.getUserConfig(userUUID).catch(() => null)) ?? {};
   const password = req.body?.password;
   return password ? database.verifyUserAndGetConfig(userUUID, String(password)) : null;
 }
@@ -6198,8 +6198,7 @@ addon.post("/api/stremio/:userUUID/event-status", configLoadRateLimitMiddleware,
   const userUUID = String(req.params.userUUID);
   const password = req.body?.password;
   try {
-    const accountId = req.session?.accountId;
-    const owns = Boolean(accountId) && (await database.ownsConfig(accountId, userUUID));
+    const owns = await require('./lib/configAccess').holdsConfig(req, userUUID);
     const verified = !owns && password ? await database.verifyUserAndGetConfig(userUUID, String(password)) : null;
     if (!owns && !verified) {
       return res.status(401).json({ error: 'Sign in or enter the configuration password to read the Stremio status' });
@@ -7387,6 +7386,13 @@ addon.delete('/api/config/delete-user/:userUUID', async (req, res) => {
 // --- Change the configuration password ---
 const CONFIG_PASSWORD_MIN = 6;
 const CONFIG_PASSWORD_MAX = 200;
+// Forgets this device for the configuration; the configuration and its password are untouched.
+addon.delete('/api/config/session/:userUUID', async (req, res) => {
+  await require('./lib/configSession').closeConfigSession(req, res, String(req.params.userUUID || ''));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ signedOut: true });
+});
+
 addon.post('/api/config/change-password/:userUUID', configLoadRateLimitMiddleware, async (req, res) => {
   const userUUID = String(req.params.userUUID || '');
   const { currentPassword, newPassword } = req.body || {};
@@ -7396,10 +7402,18 @@ addon.post('/api/config/change-password/:userUUID', configLoadRateLimitMiddlewar
     return res.status(400).json({ error: `The new password needs ${CONFIG_PASSWORD_MIN} to ${CONFIG_PASSWORD_MAX} characters` });
   }
   try {
-    // An account that owns the configuration needs no password, as for every other change to it.
-    const access = await resolveConfigAccess(req, userUUID, typeof currentPassword === 'string' ? currentPassword : null);
+    // An account that owns the configuration needs no password, as for every other change to it. A device
+    // kept signed in does: it may use the configuration, not take it over.
+    const accountId = req.session?.accountId;
+    const ownedByAccount = Boolean(accountId) && (await database.ownsConfig(accountId, userUUID));
+    const current = typeof currentPassword === 'string' && currentPassword ? currentPassword : null;
+    const access = ownedByAccount || (current && (await database.verifyUserAndGetConfig(userUUID, current)));
     if (!access) return res.status(401).json({ error: 'The current password is not right' });
+    const configSession = require('./lib/configSession');
+    const remembered = await configSession.rememberedConfigSession(req, userUUID);
     if (!(await database.setUserPassword(userUUID, next))) return res.status(404).json({ error: 'User not found' });
+    // Every other device signed in with the old password is signed out; this one stays.
+    if (remembered !== null) await configSession.openConfigSession(req, res, userUUID, remembered).catch(() => undefined);
     consola.info(`[Config] Password changed for ${userUUID}; its Jellyfin sign-ins were ended`);
     return res.json({ success: true });
   } catch (error) {
@@ -7684,7 +7698,7 @@ const jellyfinRoute = (access) => require('./lib/jellyfin/ownPage').ownPageGuard
 function requireDashboardAdmin(req, res, next) {
   // A signed-in administrator needs no key. ADMIN_KEY stays the way in when the
   // identity provider is unreachable or SSO was never set up.
-  if (hasPermission(req, 'admin')) {
+  if (hasPermission(req, 'admin') || req.adminKeySession) {
     return next();
   }
 
@@ -7740,10 +7754,47 @@ addon.get("/api/dashboard/config", (req, res) => {
   }
 });
 
+// Answers from the sign-in cookie, so no cached copy may stand in for another sign-in.
+addon.use('/api/dashboard/auth', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.setHeader('Vary', 'Cookie');
+  next();
+});
+
 // Lightweight auth check endpoint - verifies admin key without loading heavy data
 addon.get("/api/dashboard/auth/check", requireDashboardAdmin, (req, res) => {
   // If we get here, the admin key is valid (requireDashboardAdmin passed)
   res.json({ authenticated: true });
+});
+
+// Trades the admin key for a session cookie, kept across restarts of the browser when asked to remember.
+addon.post("/api/dashboard/auth/session", async (req, res) => {
+  const adminKey = process.env.ADMIN_KEY;
+  if (!adminKey) {
+    return res.status(401).json({ error: 'Unauthorized', message: 'ADMIN_KEY environment variable must be configured to access the dashboard with a key.' });
+  }
+  const key = typeof req.body?.key === 'string' ? req.body.key : '';
+  if (!key || key !== adminKey) return res.status(401).json({ error: 'Unauthorized' });
+  try {
+    await require('./lib/dashboardKeySession').openKeySession(req, res, key, req.body?.remember === true);
+    res.json({ authenticated: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Could not sign in, try again' });
+  }
+});
+
+addon.delete("/api/dashboard/auth/session", async (req, res) => {
+  await require('./lib/dashboardKeySession').closeKeySession(req, res);
+  res.json({ signedOut: true });
+});
+
+addon.post("/api/dashboard/auth/sessions/close-all", requireDashboardAdmin, async (req, res) => {
+  try {
+    await require('./lib/dashboardKeySession').closeAllKeySessions(req, res);
+    res.json({ signedOut: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Could not sign out every device, try again' });
+  }
 });
 
 // Note: Admin authentication is now applied per-route instead of globally

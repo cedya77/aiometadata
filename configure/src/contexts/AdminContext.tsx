@@ -17,9 +17,13 @@ interface AdminContextType {
   adminKey: string | null;
   /** Set when signed in through the identity provider. */
   session: AuthSession | null;
+  /** Signed in with the admin key; the browser holds a session cookie, not the key. */
+  keySession: boolean;
   ssoEnabled: boolean;
   signOut: () => Promise<void>;
-  login: (key: string) => Promise<boolean>;
+  /** Signs out every device signed in with the admin key, this one included. */
+  signOutEverywhere: () => Promise<boolean>;
+  login: (key: string, remember?: boolean) => Promise<boolean>;
   loginAsGuest: () => void;
   logout: () => void;
   isLoading: boolean;
@@ -34,9 +38,38 @@ export const AdminContext = createContext<AdminContextType | undefined>(undefine
 const ADMIN_KEY_STORAGE = 'admin-key';
 const ADMIN_SESSION_STORAGE = 'admin-session';
 const GUEST_SESSION_STORAGE = 'guest-session';
+const SESSION_ENDPOINT = '/api/dashboard/auth/session';
 
-// Message returned by backend when ADMIN_KEY is not configured
-const ADMIN_KEY_NOT_CONFIGURED_MESSAGE = 'ADMIN_KEY environment variable must be configured to access the dashboard';
+function readGuest(): boolean {
+  try {
+    return localStorage.getItem(GUEST_SESSION_STORAGE) === 'true' || sessionStorage.getItem(GUEST_SESSION_STORAGE) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function writeGuest(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(GUEST_SESSION_STORAGE, 'true');
+    else localStorage.removeItem(GUEST_SESSION_STORAGE);
+    sessionStorage.removeItem(GUEST_SESSION_STORAGE);
+  } catch {
+    // storage may be unavailable
+  }
+}
+
+/** Opens a cookie session for the key; whether the server took it, and whether it has a key at all. */
+async function openSession(key: string, remember: boolean): Promise<{ ok: boolean; configured: boolean }> {
+  const response = await fetch(SESSION_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key, remember }),
+  });
+  if (response.ok) return { ok: true, configured: true };
+  const body = await response.json().catch(() => null);
+  return { ok: false, configured: !String(body?.message || '').includes('ADMIN_KEY environment variable must be configured') };
+}
+
 
 export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
@@ -48,6 +81,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [logViewerMaxEntries, setLogViewerMaxEntries] = useState(DEFAULT_LOG_VIEWER_MAX_ENTRIES);
   const [jellyfinEnabled, setJellyfinEnabled] = useState(false);
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [keySession, setKeySession] = useState(false);
   const [ssoEnabled, setSsoEnabled] = useState(false);
 
   // Fetch dashboard config to determine guest mode availability
@@ -97,36 +131,15 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Check if admin features are available
-  const checkAdminFeaturesAvailable = async (): Promise<{ available: boolean; configured: boolean }> => {
+  /** Whether the key check answered for a signed-in cookie, and whether the server has a key to sign in with. */
+  const readKeyCheck = async (): Promise<{ signedIn: boolean; configured: boolean }> => {
     try {
-      // Use lightweight auth check endpoint
-      const response = await fetch('/api/dashboard/auth/check', {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json'
-        }
-      });
-      
-      if (response.status === 401) {
-        // Check if the 401 is due to ADMIN_KEY not being configured
-        try {
-          const data = await response.json();
-          if (data.message && data.message.includes('ADMIN_KEY environment variable must be configured')) {
-            // ADMIN_KEY is not configured on the server
-            return { available: false, configured: false };
-          }
-        } catch {
-          // If we can't parse JSON, assume it's a normal auth failure
-        }
-        // Normal 401 - admin features are available and require authentication
-        return { available: true, configured: true };
-      }
-      
-      // If it returns 200, admin features are disabled (no ADMIN_KEY set)
-      return { available: false, configured: false };
-    } catch (error) {
-      return { available: false, configured: true };  // Network error, assume configured
+      const response = await fetch('/api/dashboard/auth/check');
+      if (response.ok) return { signedIn: true, configured: true };
+      const data = await response.json().catch(() => null);
+      return { signedIn: false, configured: !String(data?.message || '').includes('ADMIN_KEY environment variable must be configured') };
+    } catch {
+      return { signedIn: false, configured: true };
     }
   };
 
@@ -153,9 +166,31 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
+        // A key sign-in lives in an HttpOnly cookie, so the server is asked whether it still holds.
+        const keyCheck = await readKeyCheck();
+        if (keyCheck.signedIn) {
+          setKeySession(true);
+          setIsAdmin(true);
+          setIsGuest(false);
+          setAdminKey(null);
+          setIsLoading(false);
+          return;
+        }
+
+        // A key kept in this tab by an earlier version is traded for a cookie session and dropped.
+        const legacyKey = sessionStorage.getItem(ADMIN_KEY_STORAGE);
+        sessionStorage.removeItem(ADMIN_KEY_STORAGE);
+        sessionStorage.removeItem(ADMIN_SESSION_STORAGE);
+        if (legacyKey && (await openSession(legacyKey, false).catch(() => ({ ok: false }))).ok) {
+          setKeySession(true);
+          setIsAdmin(true);
+          setIsGuest(false);
+          setIsLoading(false);
+          return;
+        }
+
         // Check for existing guest session
-        const guestSession = sessionStorage.getItem(GUEST_SESSION_STORAGE);
-        if (guestSession === 'true' && config.guestModeEnabled) {
+        if (readGuest() && config.guestModeEnabled) {
           // Restore guest session
           setIsGuest(true);
           setIsAdmin(false);
@@ -164,50 +199,13 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        // Check if admin features are available (ADMIN_KEY is set)
-        const { available: adminFeaturesAvailable, configured } = await checkAdminFeaturesAvailable();
-        
-        // Update the adminKeyConfigured state if different from config
-        if (!configured) {
-          setAdminKeyConfigured(false);
-        }
-        
-        if (!adminFeaturesAvailable) {
-          // Admin features are disabled (no ADMIN_KEY set or not configured)
-          setIsAdmin(false);
-          setAdminKey(null);
-          setIsLoading(false);
-          return;
-        }
-
-        // Admin features are available and require authentication, check for existing session
-        const storedKey = sessionStorage.getItem(ADMIN_KEY_STORAGE);
-        const sessionActive = sessionStorage.getItem(ADMIN_SESSION_STORAGE);
-        
-        if (storedKey && sessionActive) {
-          // Verify the key is still valid
-          const { valid: isValid, configured } = await verifyAdminKey(storedKey);
-          
-          // Update adminKeyConfigured state if we detect it's not configured
-          if (!configured) {
-            setAdminKeyConfigured(false);
-          }
-          
-          if (isValid) {
-            setAdminKey(storedKey);
-            setIsAdmin(true);
-          } else {
-            // Clear invalid session
-            sessionStorage.removeItem(ADMIN_KEY_STORAGE);
-            sessionStorage.removeItem(ADMIN_SESSION_STORAGE);
-          }
-        }
+        if (!keyCheck.configured) setAdminKeyConfigured(false);
       } catch (error) {
         console.error('Error checking admin session:', error);
         // Clear any invalid session data
         sessionStorage.removeItem(ADMIN_KEY_STORAGE);
         sessionStorage.removeItem(ADMIN_SESSION_STORAGE);
-        sessionStorage.removeItem(GUEST_SESSION_STORAGE);
+        writeGuest(false);
       } finally {
         setIsLoading(false);
       }
@@ -216,62 +214,21 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     checkExistingSession();
   }, []);
 
-  // Verify admin key and return result with configuration status
-  const verifyAdminKey = async (key: string): Promise<{ valid: boolean; configured: boolean }> => {
-    try {
-      // Use lightweight auth check endpoint
-      const responseWithKey = await fetch('/api/dashboard/auth/check', {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-key': key
-        }
-      });
-      
-      if (responseWithKey.ok) {
-        return { valid: true, configured: true };
-      }
-      
-      // Check if the 401 is due to ADMIN_KEY not being configured
-      if (responseWithKey.status === 401) {
-        try {
-          const data = await responseWithKey.json();
-          if (data.message && data.message.includes(ADMIN_KEY_NOT_CONFIGURED_MESSAGE)) {
-            // ADMIN_KEY is not configured on the server
-            return { valid: false, configured: false };
-          }
-        } catch {
-          // If we can't parse JSON, assume it's a normal auth failure
-        }
-      }
-      
-      return { valid: false, configured: true };
-    } catch (error) {
-      console.error('Error verifying admin key:', error);
-      return { valid: false, configured: true };  // Network error, assume configured
-    }
-  };
-
-  const login = async (key: string): Promise<boolean> => {
+  const login = async (key: string, remember = true): Promise<boolean> => {
     try {
       setIsLoading(true);
-      const { valid: isValid, configured } = await verifyAdminKey(key);
-      
-      // Update adminKeyConfigured state based on response
+      const { ok, configured } = await openSession(key, remember);
       if (!configured) {
         setAdminKeyConfigured(false);
         return false;
       }
-      
-      if (isValid) {
-        setAdminKey(key);
-        setIsAdmin(true);
-        sessionStorage.setItem(ADMIN_KEY_STORAGE, key);
-        sessionStorage.setItem(ADMIN_SESSION_STORAGE, 'true');
-        return true;
-      } else {
-        return false;
-      }
+      if (!ok) return false;
+      setKeySession(true);
+      setIsAdmin(true);
+      setIsGuest(false);
+      setAdminKey(null);
+      writeGuest(false);
+      return true;
     } catch (error) {
       console.error('Error during admin login:', error);
       return false;
@@ -281,12 +238,24 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    if (keySession) void fetch(SESSION_ENDPOINT, { method: 'DELETE' }).catch(() => undefined);
+    setKeySession(false);
     setAdminKey(null);
     setIsAdmin(false);
     setIsGuest(false);
     sessionStorage.removeItem(ADMIN_KEY_STORAGE);
     sessionStorage.removeItem(ADMIN_SESSION_STORAGE);
-    sessionStorage.removeItem(GUEST_SESSION_STORAGE);
+    writeGuest(false);
+  };
+
+  const signOutEverywhere = async (): Promise<boolean> => {
+    const response = await fetch('/api/dashboard/auth/sessions/close-all', { method: 'POST' }).catch(() => null);
+    if (!response?.ok) return false;
+    setKeySession(false);
+    setAdminKey(null);
+    setIsAdmin(false);
+    setIsGuest(false);
+    return true;
   };
 
   const loginAsGuest = () => {
@@ -298,10 +267,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     setIsGuest(true);
     setIsAdmin(false);
     setAdminKey(null);
-    sessionStorage.setItem(GUEST_SESSION_STORAGE, 'true');
-    // Clear any admin session data
-    sessionStorage.removeItem(ADMIN_KEY_STORAGE);
-    sessionStorage.removeItem(ADMIN_SESSION_STORAGE);
+    writeGuest(true);
   };
 
   const signOut = async () => {
@@ -320,8 +286,10 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     isGuest,
     adminKey,
     session,
+    keySession,
     ssoEnabled,
     signOut,
+    signOutEverywhere,
     login,
     loginAsGuest,
     logout,
