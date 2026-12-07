@@ -29,11 +29,16 @@ const SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|sh)$/;
 // Generated, vendored or third-party files that carry their own terms.
 const SKIP = [/^node_modules\//, /^dist\//, /^LICENSES\//, /\.d\.ts$/, /^public\//];
 
-// Licenses a production dependency may carry. A package may also use
+// Licenses a production dependency may carry. MPL-2.0 is file-level and holds
+// only for the package's own files, used unmodified. A package may also use
 // LGPL-3.0-or-later when it is a prebuilt libvips binary loaded by sharp:
 // dynamically linked and unmodified, which both licenses allow.
-const ALLOWED = new Set(['MIT', 'ISC', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'BlueOak-1.0.0', 'CC0-1.0', 'Unlicense']);
+const ALLOWED = new Set(['MIT', 'ISC', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'BlueOak-1.0.0', 'CC0-1.0', 'Unlicense', 'MPL-2.0']);
 const LGPL_OK = /^@img\/sharp-/;
+
+// Packages that declare their license in the old "licenses" array, which the
+// lockfile does not copy; checked against each package's own LICENSE file.
+const DECLARED = { busboy: 'MIT', streamsearch: 'MIT' };
 
 function readFslPatterns() {
   const text = readFileSync(join(ROOT, 'LICENSING.md'), 'utf8');
@@ -98,7 +103,7 @@ function checkDependencies() {
   for (const [path, pkg] of Object.entries(lock.packages || {})) {
     if (!path || pkg.dev) continue;
     const name = path.replace(/^.*node_modules\//, '');
-    const license = typeof pkg.license === 'string' ? pkg.license : null;
+    const license = typeof pkg.license === 'string' ? pkg.license : DECLARED[name] ?? null;
     if (!license) problems.push(`${name}@${pkg.version}: no license in package-lock.json`);
     else if (!allowedExpression(license, name)) problems.push(`${name}@${pkg.version}: license "${license}" is not on the allowlist`);
   }
