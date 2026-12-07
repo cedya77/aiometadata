@@ -20,6 +20,10 @@ export function scrobblesStremio(config: any): boolean {
   return config?.playbackReporting === true && config?.stremioScrobbling === true;
 }
 
+export function scrobblesMediaServer(config: any): boolean {
+  return config?.playbackReporting === true && config?.mediaServerScrobbling === true;
+}
+
 export function syncsStremioLibrary(config: any): boolean {
   return scrobblesStremio(config) && config?.stremioLibraryWatchlist === true;
 }

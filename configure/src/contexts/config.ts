@@ -498,6 +498,10 @@ export interface AppConfig {
   stremioLibraryWatchlist?: boolean;
   /** When the Stremio switch was last turned on, to tell whether the installed manifest predates it. */
   stremioScrobblingSince?: number;
+  /** Plays sent by the user's own Plex, Jellyfin or Emby server to its webhook link. */
+  mediaServerScrobbling?: boolean;
+  /** The secret part of that link; a new one stops the old link. */
+  mediaServerWebhookKey?: string;
   /** Password a Jellyfin client signs in with, for accounts that have no configuration password. */
   jellyfinAppPassword?: string;
   /** Tracker the Jellyfin resume shelf reads from. `auto` picks a capable one. */

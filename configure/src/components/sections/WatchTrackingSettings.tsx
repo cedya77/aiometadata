@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
 import type { ReactNode } from 'react';
-import { Puzzle } from 'lucide-react';
+import { Puzzle, Server } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Reporting, Step } from '@/components/settings/StepTimeline';
 import { Segmented } from '@/components/settings/Segmented';
+import { MediaServerSetup } from '@/components/sections/MediaServerSetup';
 import { useConfig } from '@/contexts/ConfigContext';
 import type { WatchTrackingService } from '@/contexts/config';
+import { useJellyfinServer } from '@/hooks/useJellyfinServer';
 import { useStremioLinkStatus } from '@/hooks/useStremioLinkStatus';
 import { CARD_SERVICES, isHolder } from '@/lib/cardAccounts';
 import { navigateToSettingsSection } from '@/lib/settingsRoute';
 import { cn } from '@/lib/utils';
 import {
+  ago,
   openServiceConnect,
   isWatchTrackingMediaTypeSelected,
+  newWebhookKey,
   scrobblesJellyfin,
+  scrobblesMediaServer,
   scrobblesStremio,
   stremioLinkState,
   WATCH_TRACKING_SERVICE_DEFINITIONS,
@@ -23,16 +28,6 @@ import {
   withStremioEventsSince,
   type WatchTrackingMediaType,
 } from '@/lib/watchTracking';
-
-function ago(at: number): string {
-  const minutes = Math.floor((Date.now() - at) / 60000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  const days = Math.floor(hours / 24);
-  return days === 1 ? 'yesterday' : `${days} days ago`;
-}
 
 function SourceCard({ id, icon, title, hint, checked, onChange, children }: {
   id: string;
@@ -64,6 +59,9 @@ export function WatchTrackingSettings() {
   const finished = config.playbackReporting === true;
   const stremioOn = scrobblesStremio(config);
   const jellyfinOn = scrobblesJellyfin(config);
+  const mediaServerOn = scrobblesMediaServer(config);
+  const offersMediaServer = useJellyfinServer().mediaServerWebhooks || mediaServerOn;
+  const anySourceOn = stremioOn || jellyfinOn || mediaServerOn;
   const linkStatus = useStremioLinkStatus(stremioOn);
 
   // Any install that has reported counts; the newest report is the one shown.
@@ -81,14 +79,15 @@ export function WatchTrackingSettings() {
   const connected = WATCH_TRACKING_SERVICES.filter((service) => WATCH_TRACKING_SERVICE_DEFINITIONS[service].hasCredential(config));
   const unconnected = WATCH_TRACKING_SERVICES.filter((service) => !connected.includes(service));
 
-  // Both read as off while a title counts when opened. Turning one on moves step 2 to finished with only that
+  // All read as off while a title counts when opened. Turning one on moves step 2 to finished with only that
   // one on. Turning the last one off leaves step 2 at finished, so nothing is recorded rather than every title opened.
-  const setSource = (source: 'jellyfinScrobbling' | 'stremioScrobbling', on: boolean) => {
+  const setSource = (source: 'jellyfinScrobbling' | 'stremioScrobbling' | 'mediaServerScrobbling', on: boolean) => {
     setConfig((prev) => {
+      const keyed = on && source === 'mediaServerScrobbling' && !prev.mediaServerWebhookKey ? { mediaServerWebhookKey: newWebhookKey() } : {};
       if (prev.playbackReporting !== true) {
-        return on ? withStremioEventsSince(prev, { ...prev, playbackReporting: true, jellyfinScrobbling: false, stremioScrobbling: false, [source]: true }) : prev;
+        return on ? withStremioEventsSince(prev, { ...prev, ...keyed, playbackReporting: true, jellyfinScrobbling: false, stremioScrobbling: false, mediaServerScrobbling: false, [source]: true }) : prev;
       }
-      return withStremioEventsSince(prev, { ...prev, [source]: on });
+      return withStremioEventsSince(prev, { ...prev, ...keyed, [source]: on });
     });
   };
 
@@ -148,12 +147,26 @@ export function WatchTrackingSettings() {
                 </>
               ) : null}
             </SourceCard>
+            {offersMediaServer ? (
+              <div className="md:col-span-2">
+                <SourceCard
+                  id="media-server-scrobbling"
+                  icon={<Server className="h-4 w-4 text-muted-foreground" />}
+                  title="Your own media server"
+                  hint="Plex, Jellyfin or Emby sends its plays here through a webhook"
+                  checked={mediaServerOn}
+                  onChange={(on) => setSource('mediaServerScrobbling', on)}
+                >
+                  {mediaServerOn ? <MediaServerSetup /> : null}
+                </SourceCard>
+              </div>
+            ) : null}
           </div>
-          <p className={cn('text-sm', finished && !stremioOn && !jellyfinOn ? 'text-amber-400' : 'text-muted-foreground')}>
+          <p className={cn('text-sm', finished && !anySourceOn ? 'text-amber-400' : 'text-muted-foreground')}>
             {!finished
               ? "Turn one on to count a title once it's finished."
-              : !stremioOn && !jellyfinOn
-                ? 'Both are off, so nothing will be recorded.'
+              : !anySourceOn
+                ? 'All are off, so nothing will be recorded.'
                 : "Using an app that isn't listed? Step 2 can count a title as watched as soon as it's opened."}
           </p>
         </Step>

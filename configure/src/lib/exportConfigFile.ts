@@ -58,6 +58,8 @@ export function exportConfigFile(
     ...config,
     apiKeys: excludeApiKeys ? emptyApiKeys : { ...config.apiKeys },
     ...withoutManagerSecrets(config, excludeApiKeys),
+    // The link is this configuration's alone; an imported copy makes its own.
+    mediaServerWebhookKey: undefined,
     ...(excludeApiKeys ? { jellyfinUserPin: undefined } : {}),
     ...(excludeApiKeys && config.jellyfinUsers
       ? { jellyfinUsers: config.jellyfinUsers.map(({ pin: _pin, ...user }) => (user.accounts ? { ...user, accounts: { ...user.accounts, apiKeys: {} } } : user)) }

@@ -143,6 +143,12 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: ['scrobble', 'jellyfin', 'playback', 'aiostreams'],
   },
   {
+    id: 'watch-tracking.mediaServerScrobbling', section: 'watch-tracking', anchor: 'media-server-scrobbling',
+    label: 'Your Own Media Server',
+    description: 'Record plays your own Plex, Jellyfin or Emby server sends to a private webhook link.',
+    keywords: ['plex', 'emby', 'jellyfin', 'webhook', 'media server', 'scrobble', 'playback'],
+  },
+  {
     id: 'watch-tracking.simklWatchTracking', section: 'watch-tracking', anchor: 'simkl-watch-tracking',
     label: 'Simkl Checkin',
     description: 'Automatically sync your watch progress to external services when you play content.',

@@ -665,6 +665,7 @@ const respond = function (req, res, data, opts?) {
       anilistRequiresAuth: require('./utils/anilistAccess').anilistRequiresAuth(),
       jellyfinEnabled: String(getSetting('JELLYFIN_API_ENABLED') || '').trim().toLowerCase() === 'true',
       jellyfinLiveTv: require('./lib/jellyfin/livetv/gate').liveTvEnabled(),
+      mediaServerWebhooks: require('./lib/mediaServers').mediaServerWebhooksOffered(),
       jellyfinResolveOnOpen: String(getSetting('JELLYFIN_RESOLVE_ON_OPEN') || 'user'),
       jellyfinUpcomingMode: String(getSetting('JELLYFIN_UPCOMING_MODE') || 'user'),
       jellyfinBaseUrl: require('./lib/installUrl').baseUrlFrom(process.env.HOST_NAME, req.get('host')),
@@ -6003,6 +6004,46 @@ addon.post(["/stremio/:userUUID/watch_state/push/:type/:id.json", "/stremio/:use
   } catch (error) {
     consola.error(`[Playback] Failed to handle ${type}/${id}: ${error.message}`);
     return res.status(500).json({ error: "Failed to record playback" });
+  }
+});
+
+// --- Media server webhooks (Plex, Jellyfin, Emby) ---
+// One private link per configuration takes every server's payload. Plex always
+// sends a multipart form, Emby can; Jellyfin's plugin and Emby otherwise send JSON.
+addon.post("/webhooks/media-server/:userUUID/:key", async function (req, res) {
+  const { userUUID, key } = req.params;
+  try {
+    const { readMultipartJson } = require('./lib/mediaServers/multipart');
+    const payload = req.is('multipart/form-data') ? await readMultipartJson(req) : req.body;
+    const { receiveWebhook } = require('./lib/mediaServers/intake');
+    const result = await receiveWebhook(String(userUUID), String(key), payload);
+    if (result.status === 204) return res.status(204).end();
+    return res.status(result.status).json({ error: result.error || 'Rejected' });
+  } catch (error) {
+    consola.warn(`[MediaServer] Unreadable webhook for ${userUUID}: ${error.message}`);
+    return res.status(400).json({ error: 'Unreadable webhook' });
+  }
+});
+
+addon.post("/api/media-server/:userUUID/status", configLoadRateLimitMiddleware, async function (req, res) {
+  const userUUID = String(req.params.userUUID);
+  const password = req.body?.password;
+  try {
+    const accountId = req.session?.accountId;
+    const owns = Boolean(accountId) && (await database.ownsConfig(accountId, userUUID));
+    const verified = !owns && password ? await database.verifyUserAndGetConfig(userUUID, String(password)) : null;
+    if (!owns && !verified) {
+      return res.status(401).json({ error: 'Sign in or enter the configuration password to read the media server status' });
+    }
+    const config = verified ?? (await database.getUserConfig(userUUID).catch(() => null));
+    const { viewerByName } = require('./lib/jellyfin/profiles');
+    const { readStatus } = require('./lib/mediaServers/status');
+    const status = await readStatus(userUUID, (name) => Boolean(config && viewerByName(config, userUUID, name)));
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(status);
+  } catch (error) {
+    consola.error(`[MediaServer] Failed to read the status for ${userUUID}: ${error.message}`);
+    return res.status(500).json({ error: 'Failed to read the media server status' });
   }
 });
 

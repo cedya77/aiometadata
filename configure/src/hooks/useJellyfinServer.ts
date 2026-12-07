@@ -12,6 +12,8 @@ export interface JellyfinServer {
   baseUrl: string;
   resolveOnOpen: ResolveOnOpenMode;
   upcomingMode: UpcomingMode;
+  /** Whether users here may send plays from their own Plex, Jellyfin or Emby server. */
+  mediaServerWebhooks: boolean;
 }
 
 async function fetchInstanceConfig(): Promise<Record<string, unknown>> {
@@ -41,6 +43,7 @@ export function useJellyfinServer(active = true): JellyfinServer {
     baseUrl,
     resolveOnOpen: pick(data?.jellyfinResolveOnOpen, ['user', 'always', 'never'] as const, 'user'),
     upcomingMode: pick(data?.jellyfinUpcomingMode, ['user', 'caught-up', 'airing'] as const, 'user'),
+    mediaServerWebhooks: data?.mediaServerWebhooks === true,
   };
 }
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { scrobblesJellyfin, scrobblesStremio } from './watchTracking';
+import { scrobblesJellyfin, scrobblesMediaServer, scrobblesStremio } from './watchTracking';
 
 export interface PlaySource {
   /** Whether what this source reports reaches the trackers. */
@@ -21,6 +21,7 @@ const CLIENTS = {
   jellyfin: { scrobbles: scrobblesJellyfin, resources: ['watch_state', 'playback'], needsTracker: true, sendsProgress: true },
   stremio: { scrobbles: scrobblesStremio, resources: ['player', 'library'], needsTracker: false, sendsProgress: false, client: { name: 'Stremio', deviceId: 'stremio' } },
   watchState: { scrobbles: scrobblesJellyfin, resources: [], needsTracker: true, sendsProgress: false, client: { name: 'Watch State', deviceId: 'watch-state' }, reportsItself: true },
+  mediaServer: { scrobbles: scrobblesMediaServer, resources: [], needsTracker: true, sendsProgress: false, client: { name: 'Media Server', deviceId: 'media-server' }, reportsItself: true },
 } satisfies Record<string, PlaySource>;
 
 export type PlaySourceId = keyof typeof CLIENTS | 'dashboard';
@@ -35,9 +36,13 @@ export const PLAY_SOURCES: Record<PlaySourceId, PlaySource> = {
   },
 };
 
-/** The source a live session came from, told apart by the client name a source without its own requests plays under. */
-export function sourceOfApp(app: { client: string } | null | undefined): PlaySourceId {
-  const found = (Object.entries(CLIENTS) as Array<[keyof typeof CLIENTS, PlaySource]>).find(([, source]) => source.client && source.client.name === app?.client);
+/**
+ * The source a live session came from, told apart by the device id or client name a source without its own
+ * requests plays under. Senders named after their own app keep the source's device id as a prefix.
+ */
+export function sourceOfApp(app: { client: string } | null | undefined, device?: string | null): PlaySourceId {
+  const found = (Object.entries(CLIENTS) as Array<[keyof typeof CLIENTS, PlaySource]>).find(([, source]) => source.client
+    && (source.client.name === app?.client || (typeof device === 'string' && (device === source.client.deviceId || device.startsWith(`${source.client.deviceId}-`)))));
   return found ? found[0] : 'jellyfin';
 }
 

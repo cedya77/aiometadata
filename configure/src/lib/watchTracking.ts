@@ -88,6 +88,30 @@ export function scrobblesStremio(config: AppConfig): boolean {
   return config.playbackReporting === true && config.stremioScrobbling === true;
 }
 
+export function scrobblesMediaServer(config: AppConfig): boolean {
+  return config.playbackReporting === true && config.mediaServerScrobbling === true;
+}
+
+/** How long ago a moment was, in words. */
+export function ago(at: number): string {
+  const minutes = Math.floor((Date.now() - at) / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? 'yesterday' : `${days} days ago`;
+}
+
+export function newWebhookKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function mediaServerWebhookUrl(baseUrl: string, userUUID: string, key: string): string {
+  return `${baseUrl.replace(/\/+$/, '')}/webhooks/media-server/${encodeURIComponent(userUUID)}/${key}`;
+}
+
 export type ConnectTarget = { section: SettingsSectionId; dialog?: IntegrationDialog; anchor?: string };
 
 /** Where a service is connected: its sign-in in Catalogs, or its key field in Integrations. */
