@@ -83,6 +83,34 @@ async function described(userUUID: string, videoId: string): Promise<any> {
   return again;
 }
 
+const GENRE_WAIT_MS = 3000;
+
+/**
+ * The title's genres and whether it is anime. A show's come from the episode index its play already
+ * loaded; a film's, or a show's index stored before genres were kept, from its meta, which is slow or
+ * missing at worst and then lists none.
+ */
+async function genresOf(userUUID: string, type: 'movie' | 'series', metaId: string, videoId: string): Promise<{ genres: string[]; anime: boolean }> {
+  let anime = false;
+  try {
+    anime = require('../jellyfin/canonicalIds').isAnimeTitle(videoId, type);
+  } catch {
+    // no mapping to tell
+  }
+  let listed: unknown[] | null = null;
+  if (type === 'series') {
+    const index = await require('../jellyfin/episodeIndex').seriesIndex(userUUID, metaId, { held: true }).catch(() => null);
+    if (Array.isArray(index?.genres)) listed = index.genres;
+  }
+  if (!listed) {
+    const { fetchMeta } = require('../jellyfin/items');
+    const meta = await Promise.race([fetchMeta(userUUID, type, metaId).catch(() => null), wait(GENRE_WAIT_MS).then(() => null)]);
+    listed = Array.isArray(meta?.genres) ? meta.genres : [];
+  }
+  const genres = [...new Set(listed.map((genre) => String(genre).trim()).filter(Boolean))].slice(0, 10);
+  return { genres, anime: anime || genres.some((genre) => /^anime$/i.test(genre)) };
+}
+
 /** One message for a play or a mark of one or more videos of the same title. */
 export async function messageFor(input: {
   userUUID: string;
@@ -111,6 +139,8 @@ export async function messageFor(input: {
     }
   }
   const parsed = parseStremioId(first.videoId);
+  const titleId = named.seriesId ?? parsed?.base ?? first.videoId;
+  const kind = await genresOf(input.userUUID, first.type, parsed?.base ?? titleId, first.videoId);
   const runtimeMs = first.runtimeMs || named.runtimeMs || null;
   const positionMs = input.positionMs ?? null;
   return {
@@ -122,10 +152,12 @@ export async function messageFor(input: {
       type: first.type,
       name: named.title !== first.videoId ? named.title : parsed?.base ?? first.videoId,
       year: named.year ?? null,
-      id: named.seriesId ?? parsed?.base ?? first.videoId,
+      id: titleId,
       ids: idsFrom([...(named.keys ?? []), first.videoId]),
       poster: plainImage(named.posterUrl),
       backdrop: plainImage(named.backdropUrl),
+      genres: kind.genres,
+      anime: kind.anime,
     },
     episodes,
     position: positionMs !== null

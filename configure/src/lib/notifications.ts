@@ -232,7 +232,8 @@ export const SAMPLE_BODY = `{
   "title": {
     "type": "series", "name": "Frasier", "year": null, "id": "tt0106004",
     "ids": { "imdb": "tt0106004", "tmdb": "3452", "tvdb": "77811" },
-    "poster": "https://…", "backdrop": "https://…"
+    "poster": "https://…", "backdrop": "https://…",
+    "genres": ["Comedy"], "anime": false
   },
   "episode": { "season": 2, "number": 5, "name": "Duke's, We Hardly Knew Ye", "videoId": "tt0106004:2:5" },
   "episodes": [ … the same, one for each episode marked together … ],

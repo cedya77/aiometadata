@@ -65,6 +65,9 @@ export interface NotificationMessage {
     ids: NotificationIds;
     poster: string | null;
     backdrop: string | null;
+    /** As the title's meta lists them. */
+    genres: string[];
+    anime: boolean;
   };
   /** The episode played or marked; a mark of several lists them all. */
   episodes: NotificationEpisode[];
