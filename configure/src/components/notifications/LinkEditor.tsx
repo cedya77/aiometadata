@@ -67,33 +67,57 @@ function Hint({ children, tone = 'muted' }: { children: ReactNode; tone?: 'muted
   return <p className={cn('text-xs leading-relaxed', tone === 'error' ? 'text-red-300' : 'text-muted-foreground')}>{children}</p>;
 }
 
-function Disclosure({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <details className="group rounded-lg border bg-background/40">
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-xs font-medium text-foreground/80 hover:text-foreground [&::-webkit-details-marker]:hidden">
-        <ChevronRight className="h-3.5 w-3.5 transition-transform group-open:rotate-90" aria-hidden="true" />
-        {title}
-      </summary>
-      <div className="border-t px-3 py-2.5">{children}</div>
-    </details>
-  );
-}
-
 function copyText(text: string, what: string) {
   void navigator.clipboard.writeText(text).then(() => toast.success(`${what} copied`), () => toast.error('Could not copy'));
 }
 
-function Code({ children, copy }: { children: string; copy?: string }) {
+/** A code sample folded under its title; one meant to be pasted somewhere has Copy beside the title, folded or not. */
+function CodeSample({ title, code, copy }: { title: string; code: string; copy?: string }) {
   return (
-    <div className="relative">
-      {copy ? (
-        <Button type="button" variant="outline" size="sm" className="absolute right-0 top-0 h-7 gap-1.5 px-2 text-xs" onClick={() => copyText(children, copy)}>
-          <Copy className="h-3.5 w-3.5" /> Copy
-        </Button>
-      ) : null}
-      <pre className={cn('max-h-64 overflow-auto whitespace-pre font-mono text-[11px] leading-relaxed text-foreground/80', copy && 'pt-9')}>{children}</pre>
-    </div>
+    <details className="group rounded-lg border bg-background/40">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 py-1 pl-3 pr-1 text-xs font-medium text-foreground/80 hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="h-3.5 w-3.5 shrink-0 transition-transform group-open:rotate-90" aria-hidden="true" />
+        <span className="min-w-0 flex-1 py-1">{title}</span>
+        {copy ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
+            onClick={(click) => { click.preventDefault(); copyText(code, copy); }}
+          >
+            <Copy className="h-3.5 w-3.5" /> Copy
+          </Button>
+        ) : null}
+      </summary>
+      <pre className={cn('overflow-x-auto whitespace-pre border-t px-3 py-2.5 font-mono text-[11px] leading-relaxed text-foreground/80', !copy && 'max-h-72 overflow-y-auto')}>{code}</pre>
+    </details>
   );
+}
+
+/** Numbered steps for setting something up on the other side. */
+function SetupSteps({ steps }: { steps: Array<{ title: ReactNode; body?: ReactNode }> }) {
+  return (
+    <ol className="space-y-2.5">
+      {steps.map((step, index) => (
+        <li key={index} className="flex gap-2.5">
+          <span className="mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-muted-foreground/30 bg-card text-[11px] font-semibold" aria-hidden="true">{index + 1}</span>
+          <div className="min-w-0 flex-1 space-y-2">
+            <p className="text-sm leading-5 text-foreground/75">{step.title}</p>
+            {step.body}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Path({ children }: { children: ReactNode }) {
+  return <span className="font-medium text-foreground">{children}</span>;
+}
+
+function Code({ children }: { children: ReactNode }) {
+  return <code className="rounded bg-muted/60 px-1 py-px font-mono text-[12px] text-foreground">{children}</code>;
 }
 
 function SecretInput({ id, value, onChange, placeholder, invalid }: { id: string; value: string; onChange: (value: string) => void; placeholder?: string; invalid?: boolean }) {
@@ -235,7 +259,7 @@ export function LinkEditor({ open, link, isNew, people, episodesOffered, onClose
   return (
     <>
       <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-        <DialogContent className="sm:max-w-2xl" onOpenAutoFocus={(event) => event.preventDefault()}>
+        <DialogContent className="sm:max-w-2xl lg:max-h-[90vh] lg:max-w-3xl" onOpenAutoFocus={(event) => event.preventDefault()}>
           <DialogHeader>
             <DialogTitle>{isNew ? 'Add a link' : `Edit ${draft.name || defaultName(draft)}`}</DialogTitle>
             <DialogDescription>Choose where it goes, who it is for and what it sends.</DialogDescription>
@@ -301,7 +325,10 @@ export function LinkEditor({ open, link, isNew, people, episodesOffered, onClose
                       {checked && problem ? (
                         <Hint tone="error">Add the address you open Home Assistant at, or paste a Nabu Casa webhook address.</Hint>
                       ) : (
-                        <Hint>The address you open Home Assistant at. A Nabu Casa webhook address, or a full one ending in /api/webhook/…, works pasted as it is.</Hint>
+                        <Hint>
+                          The address you open Home Assistant at, such as your Nabu Casa remote address or your own domain.
+                          A Nabu Casa webhook address, or a full one ending in /api/webhook/…, works pasted as it is.
+                        </Hint>
                       )}
                     </div>
                     {ha.cloud ? (
@@ -328,19 +355,33 @@ export function LinkEditor({ open, link, isNew, people, episodesOffered, onClose
                             <RefreshCw className="h-3.5 w-3.5" /> New
                           </Button>
                         </div>
-                        <Hint>Hard to guess on purpose: anyone who has it can set off the automation. The examples below already use it.</Hint>
+                        <Hint>Hard to guess on purpose: anyone who has it can set off the automation. The automations below already use it.</Hint>
                       </div>
                     )}
-                    <div className="space-y-2">
-                      <Disclosure title="Automation: dim the lights while watching"><Code copy="Automation">{lightsAutomation(ha.id ?? webhookId)}</Code></Disclosure>
-                      <Disclosure title="Automation: tell my phone"><Code copy="Automation">{phoneAutomation(ha.id ?? webhookId)}</Code></Disclosure>
-                      <Disclosure title="What it receives"><Code>{SAMPLE_BODY}</Code></Disclosure>
+                    <div className="space-y-3 border-t pt-3.5">
+                      <h4 className="text-sm font-semibold">Then, in Home Assistant</h4>
+                      <SetupSteps
+                        steps={[
+                          { title: <>Go to <Path>Settings › Automations &amp; scenes</Path> and pick <Path>Create automation › Create new automation</Path>.</> },
+                          {
+                            title: <>Open the <Path>⋮</Path> menu at the top right, pick <Path>Edit in YAML</Path>, and replace what is there with one of these.</>,
+                            body: (
+                              <div className="space-y-2">
+                                <CodeSample title="Lights: dim while playing, brighten on pause or stop" code={lightsAutomation(ha.id ?? webhookId)} copy="Automation" />
+                                <CodeSample title="Phone: a notification for each event" code={phoneAutomation(ha.id ?? webhookId)} copy="Automation" />
+                              </div>
+                            ),
+                          },
+                          { title: <>Change <Code>light.living_room</Code> or <Code>notify.mobile_app_your_phone</Code> to yours, then <Path>Save</Path>.</> },
+                          { title: <>Send a test below, then open the automation's <Path>Traces</Path> to see what arrived.</> },
+                        ]}
+                      />
+                      <CodeSample title="What it receives" code={SAMPLE_BODY} />
+                      <Hint>
+                        Keep local_only: false, so the automation takes messages from outside your home network. Apple Home and Google Home
+                        devices work too, through Home Assistant's HomeKit and Google Assistant integrations.
+                      </Hint>
                     </div>
-                    <Hint>
-                      In Home Assistant, add an automation, switch it to YAML and paste one of these, then change the light or phone to yours.
-                      Keep local_only: false, so it takes messages from outside your home network. Apple Home and Google Home devices work too,
-                      through Home Assistant's HomeKit and Google Assistant integrations.
-                    </Hint>
                   </>
                 ) : null}
 
@@ -473,8 +514,8 @@ export function LinkEditor({ open, link, isNew, people, episodesOffered, onClose
                       <Hint>Every message carries an X-AIOM-Signature header made with this, so your app can tell it came from here.</Hint>
                     </div>
                     <div className="space-y-2">
-                      <Disclosure title="What it receives"><Code>{SAMPLE_BODY}</Code></Disclosure>
-                      <Disclosure title="Checking the signature in Node.js"><Code>{SIGNATURE_CHECK}</Code></Disclosure>
+                      <CodeSample title="What it receives" code={SAMPLE_BODY} />
+                      <CodeSample title="Checking the signature in Node.js" code={SIGNATURE_CHECK} copy="Code" />
                     </div>
                   </>
                 ) : null}
@@ -546,7 +587,7 @@ export function LinkEditor({ open, link, isNew, people, episodesOffered, onClose
             </div>
           </div>
 
-          <DialogFooter className="flex-row items-center justify-between gap-2 sm:space-x-0">
+          <DialogFooter className="sticky -bottom-4 z-10 -mx-4 -mb-4 flex-row items-center justify-between gap-2 border-t border-white/[0.06] bg-card/95 px-4 py-3 backdrop-blur-xl sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:space-x-0 sm:px-6 sm:py-4">
             {isNew ? <span /> : (
               <Button type="button" variant="ghost" className="gap-1.5 px-2.5 text-red-300 hover:bg-red-500/10 hover:text-red-200 sm:px-4" onClick={() => setConfirmRemove(true)}>
                 <Trash2 className="h-4 w-4" /> Remove
