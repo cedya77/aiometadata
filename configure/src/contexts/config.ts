@@ -244,6 +244,29 @@ export interface ManagerAccount {
   lastSyncedAt?: string;
 }
 
+export type NotificationEvent = 'started' | 'paused' | 'resumed' | 'finished' | 'stopped' | 'marked' | 'unmarked' | 'episode';
+export type NotificationKind = 'discord' | 'homeassistant' | 'json' | 'voicemonkey';
+
+export interface NotificationLink {
+  id: string;
+  name: string;
+  enabled: boolean;
+  kind: NotificationKind;
+  url?: string;
+  secret?: string;
+  voiceMonkey?: {
+    token: string;
+    mode: 'trigger' | 'announce';
+    startDevice?: string;
+    stopDevice?: string;
+    speaker?: string;
+  };
+  /** Person keys ('main' or a household person's id); empty means everyone. */
+  people: string[];
+  events: NotificationEvent[];
+  createdAt?: number;
+}
+
 export interface AppConfig {
   language: string;
   addonName: string;
@@ -502,6 +525,8 @@ export interface AppConfig {
   mediaServerScrobbling?: boolean;
   /** The secret part of that link; a new one stops the old link. */
   mediaServerWebhookKey?: string;
+  /** Where plays, marks and new episodes are sent: Discord, Alexa through Voice Monkey, or any JSON receiver. */
+  notificationLinks?: NotificationLink[];
   /** Password a Jellyfin client signs in with, for accounts that have no configuration password. */
   jellyfinAppPassword?: string;
   /** Tracker the Jellyfin resume shelf reads from. `auto` picks a capable one. */

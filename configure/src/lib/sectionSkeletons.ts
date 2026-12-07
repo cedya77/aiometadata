@@ -214,6 +214,18 @@ export const SECTION_SKELETONS: Record<SettingsSectionId, SkeletonSpec> = {
       { kind: 'card', card: { descriptionLines: 2, control: 'text' } },
     ],
   },
+  'notifications': {
+    className: 'space-y-8',
+    blocks: [
+      {
+        kind: 'heading',
+        title: 'Notifications',
+        description: 'Send what happens here to Discord, Home Assistant or your own apps.',
+      },
+      { kind: 'card', card: { descriptionLines: 2, control: 'text' } },
+      { kind: 'card', card: { descriptionLines: 3, control: 'text' } },
+    ],
+  },
 
   'people': {
     className: 'space-y-8',

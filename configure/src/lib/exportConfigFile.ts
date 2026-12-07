@@ -61,6 +61,10 @@ export function exportConfigFile(
     // The link is this configuration's alone; an imported copy makes its own.
     mediaServerWebhookKey: undefined,
     ...(excludeApiKeys ? { jellyfinUserPin: undefined } : {}),
+    // A link's address, token and secret are as private as a key; the link itself stays, asking for them again.
+    ...(excludeApiKeys && config.notificationLinks
+      ? { notificationLinks: config.notificationLinks.map(({ url: _url, secret: _secret, voiceMonkey, ...link }) => ({ ...link, ...(voiceMonkey ? { voiceMonkey: { ...voiceMonkey, token: '' } } : {}) })) }
+      : {}),
     ...(excludeApiKeys && config.jellyfinUsers
       ? { jellyfinUsers: config.jellyfinUsers.map(({ pin: _pin, ...user }) => (user.accounts ? { ...user, accounts: { ...user.accounts, apiKeys: {} } } : user)) }
       : {}),

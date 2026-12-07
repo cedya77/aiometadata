@@ -149,6 +149,12 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: ['plex', 'emby', 'jellyfin', 'webhook', 'media server', 'scrobble', 'playback'],
   },
   {
+    id: 'notifications.links', section: 'notifications', anchor: 'notification-links',
+    label: 'Notification Links',
+    description: 'Send plays, marks and new episodes to Discord, Home Assistant, any app as JSON, or Alexa through Voice Monkey.',
+    keywords: ['notifications', 'notify', 'webhook', 'discord', 'home assistant', 'homekit', 'apple home', 'google home', 'alexa', 'voice monkey', 'echo', 'n8n', 'json', 'lights', 'routine', 'alert'],
+  },
+  {
     id: 'watch-tracking.simklWatchTracking', section: 'watch-tracking', anchor: 'simkl-watch-tracking',
     label: 'Simkl Checkin',
     description: 'Automatically sync your watch progress to external services when you play content.',

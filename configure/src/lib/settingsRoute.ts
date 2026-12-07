@@ -11,6 +11,7 @@ export type SettingsSectionId =
   | 'catalogs'
   | 'people'
   | 'watch-tracking'
+  | 'notifications'
   | 'jellyfin'
   | 'configuration';
 
@@ -34,6 +35,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'people', title: 'People', group: 'Watching' },
   { id: 'jellyfin', title: 'Jellyfin' },
   { id: 'watch-tracking', title: 'Watch Tracking' },
+  { id: 'notifications', title: 'Notifications' },
   { id: 'configuration', title: 'Configuration', group: '' },
 ];
 

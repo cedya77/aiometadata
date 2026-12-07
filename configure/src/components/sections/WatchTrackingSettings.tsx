@@ -60,7 +60,9 @@ export function WatchTrackingSettings() {
   const stremioOn = scrobblesStremio(config);
   const jellyfinOn = scrobblesJellyfin(config);
   const mediaServerOn = scrobblesMediaServer(config);
-  const offersMediaServer = useJellyfinServer().mediaServerWebhooks || mediaServerOn;
+  const instance = useJellyfinServer();
+  const offersMediaServer = instance.mediaServerWebhooks || mediaServerOn;
+  const offersNotifications = instance.notificationLinks || Boolean(config.notificationLinks?.length);
   const anySourceOn = stremioOn || jellyfinOn || mediaServerOn;
   const linkStatus = useStremioLinkStatus(stremioOn);
 
@@ -254,6 +256,19 @@ export function WatchTrackingSettings() {
                 className="font-medium text-foreground/80 underline-offset-2 hover:text-foreground hover:underline"
               >
                 People
+              </button>
+              .
+            </p>
+          ) : null}
+          {offersNotifications ? (
+            <p className="text-sm text-muted-foreground">
+              To tell Discord, Home Assistant or your own apps too, add a link in{' '}
+              <button
+                type="button"
+                onClick={() => navigateToSettingsSection('notifications')}
+                className="font-medium text-foreground/80 underline-offset-2 hover:text-foreground hover:underline"
+              >
+                Notifications
               </button>
               .
             </p>

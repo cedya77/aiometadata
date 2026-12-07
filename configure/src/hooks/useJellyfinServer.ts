@@ -14,6 +14,11 @@ export interface JellyfinServer {
   upcomingMode: UpcomingMode;
   /** Whether users here may send plays from their own Plex, Jellyfin or Emby server. */
   mediaServerWebhooks: boolean;
+  /** Whether users here may send their plays, marks and new episodes to Discord, Alexa or their own apps. */
+  notificationLinks: boolean;
+  /** Whether new episodes can be among them: they come from the episode alerts. */
+  notificationEpisodes: boolean;
+  notificationLinksMax: number;
 }
 
 async function fetchInstanceConfig(): Promise<Record<string, unknown>> {
@@ -44,6 +49,9 @@ export function useJellyfinServer(active = true): JellyfinServer {
     resolveOnOpen: pick(data?.jellyfinResolveOnOpen, ['user', 'always', 'never'] as const, 'user'),
     upcomingMode: pick(data?.jellyfinUpcomingMode, ['user', 'caught-up', 'airing'] as const, 'user'),
     mediaServerWebhooks: data?.mediaServerWebhooks === true,
+    notificationLinks: data?.notificationLinks === true,
+    notificationEpisodes: data?.notificationEpisodes === true,
+    notificationLinksMax: Number(data?.notificationLinksMax) > 0 ? Number(data?.notificationLinksMax) : 5,
   };
 }
 

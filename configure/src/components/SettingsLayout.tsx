@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import {
   ChevronLeft, ChevronRight,
   Sparkles, SlidersHorizontal, KeyRound, Film, Paintbrush,
-  Filter, Search, LayoutGrid, Eye, Settings2, Users,
+  Filter, Search, LayoutGrid, Eye, Settings2, Users, Bell,
 } from "lucide-react";
 import { SectionSkeleton } from '@/components/settings/SectionSkeleton';
 import { SectionErrorBoundary } from '@/components/settings/SectionErrorBoundary';
@@ -47,6 +47,7 @@ const SECTION_IMPORTS: Record<SettingsSectionId, () => Promise<{ default: Compon
   'search': () => import('./sections/SearchSettings').then((m) => ({ default: m.SearchSettings as ComponentType })),
   'catalogs': () => import('./sections/CatalogsSettings').then((m) => ({ default: m.CatalogsSettings as ComponentType })),
   'watch-tracking': () => import('./sections/WatchTrackingSettings').then((m) => ({ default: m.WatchTrackingSettings as ComponentType })),
+  'notifications': () => import('./sections/NotificationsSettings').then((m) => ({ default: m.NotificationsSettings as ComponentType })),
   'people': () => import('./sections/PeopleSettings').then((m) => ({ default: m.PeopleSettings as ComponentType })),
   'jellyfin': () => import('./sections/JellyfinSettings').then((m) => ({ default: m.JellyfinSettings as ComponentType })),
   'configuration': () => import('./ConfigurationManager').then((m) => ({ default: m.ConfigurationManager as ComponentType })),
@@ -91,6 +92,7 @@ const SECTION_VIEWS: Record<SettingsSectionId, {
   'search': { Component: lazy(SECTION_IMPORTS['search']), icon: Search },
   'catalogs': { Component: lazy(SECTION_IMPORTS['catalogs']), icon: LayoutGrid },
   'watch-tracking': { Component: lazy(SECTION_IMPORTS['watch-tracking']), icon: Eye },
+  'notifications': { Component: lazy(SECTION_IMPORTS['notifications']), icon: Bell },
   'people': { Component: lazy(SECTION_IMPORTS['people']), icon: Users },
   'jellyfin': { Component: lazy(SECTION_IMPORTS['jellyfin']), icon: JellyfinGlyph },
   'configuration': { Component: lazy(SECTION_IMPORTS['configuration']), icon: Settings2 },
