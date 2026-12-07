@@ -732,13 +732,13 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     min: 1,
   },
   {
-    key: 'NOTIFICATION_PAUSE_SETTLE_SECONDS',
-    envVar: 'NOTIFICATION_PAUSE_SETTLE_SECONDS',
-    label: 'Notification Link Pause Wait (seconds)',
+    key: 'NOTIFICATION_PAUSE_SETTLE_MS',
+    envVar: 'NOTIFICATION_PAUSE_SETTLE_MS',
+    label: 'Notification Link Pause Wait (ms)',
     description: 'How long a pause is held before it is sent. A resume within this time cancels both, so seeking or rewinding, which players report as quick pauses and resumes, sends nothing. 0 sends every pause at once.',
     category: 'Features',
     type: 'number',
-    default: 5,
+    default: 5000,
     min: 0,
   },
   {

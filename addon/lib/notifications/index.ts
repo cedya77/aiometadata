@@ -58,7 +58,7 @@ async function send(userUUID: string, viewer: any, event: NotificationEvent, pla
  */
 const heldPauses = new Map<string, NodeJS.Timeout>();
 
-const pauseSettleMs = (): number => envInt('NOTIFICATION_PAUSE_SETTLE_SECONDS', 5, 0) * 1000;
+const pauseSettleMs = (): number => envInt('NOTIFICATION_PAUSE_SETTLE_MS', 5000, 0);
 
 /** A play started, paused, resumed or ended, as this server settled it. */
 export function notifyPlay(
