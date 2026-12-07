@@ -666,6 +666,9 @@ const respond = function (req, res, data, opts?) {
       jellyfinEnabled: String(getSetting('JELLYFIN_API_ENABLED') || '').trim().toLowerCase() === 'true',
       jellyfinLiveTv: require('./lib/jellyfin/livetv/gate').liveTvEnabled(),
       mediaServerWebhooks: require('./lib/mediaServers').mediaServerWebhooksOffered(),
+      notificationLinks: require('./lib/notifications/links').notificationLinksOffered(),
+      notificationEpisodes: require('./lib/notifications/links').episodeLinksOffered(),
+      notificationLinksMax: require('./lib/notifications/links').maxLinks(),
       jellyfinResolveOnOpen: String(getSetting('JELLYFIN_RESOLVE_ON_OPEN') || 'user'),
       jellyfinUpcomingMode: String(getSetting('JELLYFIN_UPCOMING_MODE') || 'user'),
       jellyfinBaseUrl: require('./lib/installUrl').baseUrlFrom(process.env.HOST_NAME, req.get('host')),
@@ -6025,25 +6028,77 @@ addon.post("/webhooks/media-server/:userUUID/:key", async function (req, res) {
   }
 });
 
+/** The configuration a dashboard request may read: its signed-in owner's, or one opened with its password. */
+async function configForDashboard(req, userUUID) {
+  const accountId = req.session?.accountId;
+  if (accountId && (await database.ownsConfig(accountId, userUUID))) return (await database.getUserConfig(userUUID).catch(() => null)) ?? {};
+  const password = req.body?.password;
+  return password ? database.verifyUserAndGetConfig(userUUID, String(password)) : null;
+}
+
 addon.post("/api/media-server/:userUUID/status", configLoadRateLimitMiddleware, async function (req, res) {
   const userUUID = String(req.params.userUUID);
-  const password = req.body?.password;
   try {
-    const accountId = req.session?.accountId;
-    const owns = Boolean(accountId) && (await database.ownsConfig(accountId, userUUID));
-    const verified = !owns && password ? await database.verifyUserAndGetConfig(userUUID, String(password)) : null;
-    if (!owns && !verified) {
+    const config = await configForDashboard(req, userUUID);
+    if (!config) {
       return res.status(401).json({ error: 'Sign in or enter the configuration password to read the media server status' });
     }
-    const config = verified ?? (await database.getUserConfig(userUUID).catch(() => null));
     const { viewerByName } = require('./lib/jellyfin/profiles');
     const { readStatus } = require('./lib/mediaServers/status');
-    const status = await readStatus(userUUID, (name) => Boolean(config && viewerByName(config, userUUID, name)));
+    const status = await readStatus(userUUID, (name) => Boolean(viewerByName(config, userUUID, name)));
     res.setHeader('Cache-Control', 'no-store');
     return res.json(status);
   } catch (error) {
     consola.error(`[MediaServer] Failed to read the status for ${userUUID}: ${error.message}`);
     return res.status(500).json({ error: 'Failed to read the media server status' });
+  }
+});
+
+// --- Notification links (Discord, Alexa through Voice Monkey, any JSON receiver) ---
+addon.post("/api/notifications/:userUUID/status", configLoadRateLimitMiddleware, async function (req, res) {
+  const userUUID = String(req.params.userUUID);
+  try {
+    const config = await configForDashboard(req, userUUID);
+    if (!config) return res.status(401).json({ error: 'Sign in or enter the configuration password to read your links' });
+    const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).filter((id) => typeof id === 'string').slice(0, 20);
+    const { readLinkStatus } = require('./lib/notifications/status');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ links: await readLinkStatus(userUUID, ids) });
+  } catch (error) {
+    consola.error(`[Notifications] Failed to read the link status for ${userUUID}: ${error.message}`);
+    return res.status(500).json({ error: 'Failed to read the link status' });
+  }
+});
+
+const { LRUCache: NotificationTestCounter } = require('lru-cache');
+const notificationTests = new NotificationTestCounter({ max: 10000, ttl: 60 * 1000 });
+
+// Sends one sample message on a link as the editor holds it, saved or not, and reports the receiver's answer.
+addon.post("/api/notifications/:userUUID/test", configLoadRateLimitMiddleware, async function (req, res) {
+  const userUUID = String(req.params.userUUID);
+  try {
+    const { notificationLinksOffered, readLink, linkProblem } = require('./lib/notifications/links');
+    if (!notificationLinksOffered()) return res.status(404).json({ error: 'Notification links are turned off on this server' });
+    const config = await configForDashboard(req, userUUID);
+    if (!config) return res.status(401).json({ error: 'Sign in or enter the configuration password to send a test' });
+    const tests = (notificationTests.get(userUUID) ?? 0) + 1;
+    notificationTests.set(userUUID, tests, { noUpdateTTL: true });
+    if (tests > 10) return res.status(429).json({ error: 'That is a lot of tests; try again in a minute' });
+
+    const link = readLink({ ...req.body?.link, id: 'dashboard-test', createdAt: Date.now() });
+    if (!link) return res.status(400).json({ error: 'That link is not complete yet' });
+    const problem = linkProblem(link);
+    if (problem) return res.status(400).json({ error: problem });
+    const { sampleMessage } = require('./lib/notifications/sample');
+    const message = await sampleMessage(userUUID, config, link, typeof req.body?.event === 'string' ? req.body.event : null);
+    if (!message) return res.status(400).json({ error: 'This link takes no events yet' });
+    const { attempt } = require('./lib/notifications/deliver');
+    const result = await attempt(link, message);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: result.ok, code: result.code, detail: result.detail, event: message.event });
+  } catch (error) {
+    consola.error(`[Notifications] Test for ${userUUID} failed: ${error.message}`);
+    return res.status(500).json({ error: 'The test could not be sent' });
   }
 });
 

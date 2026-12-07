@@ -174,7 +174,7 @@ export interface AlertState {
   muted: Array<{ id: string; name: string }>;
 }
 
-async function mutedShows(userUUID: string, profile: string): Promise<Record<string, string>> {
+export async function mutedShows(userUUID: string, profile: string): Promise<Record<string, string>> {
   const held = await database.getPreferences(userUUID, profile, PREF_ID, '').catch(() => null);
   const muted = held?.muted;
   return muted && typeof muted === 'object' ? muted : {};
@@ -236,7 +236,7 @@ export async function muteShow(userUUID: string, profile: string | null, seriesI
   await database.savePreferences(userUUID, column, PREF_ID, '', { ...held, muted: shows });
 }
 
-interface Aired {
+export interface Aired {
   id: string;
   seriesId: string | null;
   seriesName: string;
@@ -349,7 +349,7 @@ export async function sendTest(userUUID: string, profile: string | null, endpoin
   });
 }
 
-interface Plan {
+export interface Plan {
   to: number;
   items: Aired[];
 }
@@ -369,7 +369,7 @@ async function profileGone(userUUID: string, profile: string): Promise<boolean> 
  * What airs for a profile over the next hours, read from its calendar once and held, so a check
  * between reads costs a Redis get instead of a calendar build.
  */
-async function planFor(userUUID: string, profile: string, now: number): Promise<Plan | null> {
+export async function planFor(userUUID: string, profile: string, now: number): Promise<Plan | null> {
   const key = planKey(userUUID, profile);
   const held = await redis.get(key).catch(() => null);
   if (held) {
@@ -438,6 +438,15 @@ async function alertDevice(row: SubscriptionRow, aired: Aired[], now: number): P
   await database.setPushDigestDay(row.endpoint, row.user_uuid, row.profile, clock.day);
 }
 
+/** What aired for a profile within the lookback and is still unwatched, leaving out muted shows; null without a calendar. */
+export async function airedFor(userUUID: string, profile: string, now: number): Promise<Aired[] | null> {
+  const plan = await planFor(userUUID, profile, now);
+  if (!plan) return null;
+  const lookback = envInt('JELLYFIN_EPISODE_ALERTS_LOOKBACK_HOURS', 36, 6) * HOUR_MS;
+  const muted = await mutedShows(userUUID, profile);
+  return plan.items.filter((item) => item.at <= now && item.at > now - lookback && !item.played && !(item.seriesId && item.seriesId in muted));
+}
+
 let running = false;
 
 export async function runEpisodeAlerts(now = Date.now()): Promise<{ profiles: number; devices: number }> {
@@ -450,14 +459,11 @@ export async function runEpisodeAlerts(now = Date.now()): Promise<{ profiles: nu
       const group = `${row.user_uuid}\u0000${row.profile}`;
       groups.set(group, [...(groups.get(group) ?? []), row]);
     }
-    const lookback = envInt('JELLYFIN_EPISODE_ALERTS_LOOKBACK_HOURS', 36, 6) * HOUR_MS;
     await mapWithConcurrency([...groups.values()], 2, async (devices) => {
       const { user_uuid: userUUID, profile } = devices[0];
       try {
-        const plan = await planFor(userUUID, profile, now);
-        if (!plan) return;
-        const muted = await mutedShows(userUUID, profile);
-        const aired = plan.items.filter((item) => item.at <= now && item.at > now - lookback && !item.played && !(item.seriesId && item.seriesId in muted));
+        const aired = await airedFor(userUUID, profile, now);
+        if (!aired) return;
         // Runs with nothing aired too, so a due summary records its day.
         for (const device of devices) await alertDevice(device, aired, now);
       } catch (error: any) {
@@ -478,6 +484,7 @@ export function startEpisodeAlerts(): void {
     const claimed = await redis.set(TICK_LOCK, '1', 'EX', Math.max(60, minutes * 60 - 30), 'NX').catch(() => null);
     if (!claimed) return;
     await runEpisodeAlerts().catch((error) => logger.warn(`Episode alerts failed: ${error?.message || error}`));
+    await require('../notifications/episodes').runEpisodeLinks().catch((error: any) => logger.warn(`Episode links failed: ${error?.message || error}`));
   };
   setTimeout(() => {
     void tick();

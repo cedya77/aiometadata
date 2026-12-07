@@ -80,7 +80,7 @@ const titles = new LRUCache<string, Named>({
   ttl: envInt('JELLYFIN_DASHBOARD_TITLE_TTL', 24 * 60 * 60, 60) * 1000,
 });
 
-interface Named {
+export interface Named {
   /** Every identity the play answers to: its id spellings, the meta's ids, the episode it located. */
   keys: string[];
   title: string;
@@ -114,7 +114,7 @@ async function withDeadline<T, F = null>(work: Promise<T>, onTimeout: F = null a
 const runtimeMsOf = (runtime: unknown): number => Math.round((parseRuntimeTicks(runtime) ?? 0) / 10_000);
 
 // The meta's own images: an episode's still and its show's poster, a film's backdrop and poster.
-async function describe(userUUID: string, videoId: string): Promise<Named> {
+export async function describe(userUUID: string, videoId: string): Promise<Named> {
   const key = `${userUUID}:${videoId}`;
   const held = titles.get(key);
   if (held) return held;

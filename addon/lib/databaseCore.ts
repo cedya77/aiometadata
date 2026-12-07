@@ -1136,6 +1136,10 @@ export class DatabaseCore {
     const previousAppPassword = newAppPassword ? previousConfig?.jellyfinAppPassword : undefined;
     const pinChanged = hasUsers ? await require('./jellyfin/pins').securePins(normalizedConfig, previousConfig) : [];
 
+    if (normalizedConfig && Array.isArray(normalizedConfig.notificationLinks)) {
+      normalizedConfig = { ...normalizedConfig, notificationLinks: require('./notifications/links').stampLinks(normalizedConfig.notificationLinks) };
+    }
+
     let configJson: string;
     if (normalizedConfig && typeof normalizedConfig === 'object' && !Array.isArray(normalizedConfig)) {
       const configForHash = { ...normalizedConfig };
@@ -1187,6 +1191,9 @@ export class DatabaseCore {
     for (const profileId of pinChanged) {
       await require('./jellyfin/tokens').revokeUserTokens(userUUID, profileId).catch((error: any) => logger.warn(`Signing out ${userUUID} user ${profileId ?? 'main'} failed: ${error.message}`));
     }
+
+    require('./notifications/episodes').rememberEpisodeLinks(userUUID, normalizedConfig)
+      .catch((error: any) => logger.debug(`Episode links not recorded for ${userUUID}: ${error?.message || error}`));
 
     if (syncOnSave) {
       try {
@@ -1982,6 +1989,21 @@ export class DatabaseCore {
       : `INSERT INTO jellyfin_preferences (user_uuid, profile, pref_id, client, data, updated_at) VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (user_uuid, profile, pref_id, client) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`;
     await this.runQuery(query, [userUUID, profile, prefId, client, JSON.stringify(data), Date.now()]);
+  }
+
+  async deletePreferences(userUUID: string, profile: string, prefId: string, client: string): Promise<void> {
+    const query = this.type === 'sqlite'
+      ? 'DELETE FROM jellyfin_preferences WHERE user_uuid = ? AND profile = ? AND pref_id = ? AND client = ?'
+      : 'DELETE FROM jellyfin_preferences WHERE user_uuid = $1 AND profile = $2 AND pref_id = $3 AND client = $4';
+    await this.runQuery(query, [userUUID, profile, prefId, client]);
+  }
+
+  /** Every configuration holding an account-wide preference of this kind. */
+  async listPreferenceOwners(prefId: string): Promise<string[]> {
+    const query = this.type === 'sqlite'
+      ? "SELECT user_uuid FROM jellyfin_preferences WHERE pref_id = ? AND profile = '' AND client = ''"
+      : "SELECT user_uuid FROM jellyfin_preferences WHERE pref_id = $1 AND profile = '' AND client = ''";
+    return ((await this.allQuery(query, [prefId])) || []).map((row: any) => String(row.user_uuid));
   }
 
   async listWatchlist(userUUID: string, profile = ''): Promise<any[]> {

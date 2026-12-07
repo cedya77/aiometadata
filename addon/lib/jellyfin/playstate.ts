@@ -172,6 +172,15 @@ function appOf(req: any): SessionPosition['app'] {
   return { client, device, version };
 }
 
+type PlayApp = { client: string; device?: string | null };
+
+/** The app a play or mark came from, as a notification names it. */
+function appFor(req: any, source: PlaySourceId): PlayApp {
+  if (source === 'dashboard') return { client: 'Dashboard', device: null };
+  const app = appOf(req);
+  return { client: app?.client || PLAY_SOURCES[source]?.client?.name || 'Jellyfin', device: app?.device && app.device !== app.client ? app.device : null };
+}
+
 function sameSession(known: SessionPosition, device: string, playSession: string | undefined): boolean {
   if (known.playSession && playSession) return known.playSession === playSession;
   return (known.device ?? device) === device;
@@ -611,7 +620,7 @@ async function report(
     if (event === 'stop') await recordPlaystate(userUUID, profile, session, event, positionMs, played, config);
     return;
   }
-  await settle(userUUID, config, profile, session, event, positionMs, played, edgeAt, source);
+  await settle(userUUID, config, profile, session, event, positionMs, played, edgeAt, source, { app: appFor(req, source), resumed: resumedFrom !== null });
 }
 
 async function settle(
@@ -623,11 +632,15 @@ async function settle(
   positionMs: number,
   played: boolean | null,
   edgeAt: number | null = null,
-  source: PlaySourceId = 'jellyfin'
+  source: PlaySourceId = 'jellyfin',
+  notice: { app: PlayApp; resumed: boolean } | null = null
 ): Promise<void> {
   const tells = relaysToTrackers(config, source);
   // The table is written before any tracker is told, so a read never waits on one.
   await recordPlaystate(userUUID, profile, session, event, positionMs, played, config, event === 'stop' && played === true, !tells);
+  if (event === 'start' || event === 'pause' || event === 'stop') {
+    require('../notifications').notifyPlay(userUUID, config, session, event, { positionMs, played, resumed: notice?.resumed, app: notice?.app ?? null });
+  }
   if (played === true && session.descriptor.k === 'episode') {
     const { undropOnWatch } = require('./dropped');
     undropOnWatch(userUUID, config, [session.descriptor.i]);
@@ -709,7 +722,7 @@ async function markEach(req: any, body: any, event: 'played' | 'unplayed', span:
 
   const marked = await markedItemIds(userUUID, itemId, span);
   if (span) marked.ids = await stillToMark(userUUID, config, profile, marked.ids, event === 'played');
-  await markItems(userUUID, config, profile, marked, event, source, at);
+  await markItems(userUUID, config, profile, marked, event, source, at, appFor(req, source));
 }
 
 // A mark on a title the server still holds as playing is the stop that never arrived.
@@ -747,7 +760,8 @@ async function markItems(
   marked: MarkTarget,
   event: 'played' | 'unplayed',
   source: PlaySourceId,
-  at: number | null = null
+  at: number | null = null,
+  app: PlayApp | null = null
 ): Promise<void> {
   const played = event === 'played';
   const itemId = marked.metaId ?? marked.ids[0];
@@ -776,6 +790,7 @@ async function markItems(
     );
   }
 
+  require('../notifications').notifyMark(userUUID, config, sessions, played, app);
   if (played) {
     const { undropOnWatch } = require('./dropped');
     undropOnWatch(userUUID, config, sessions.filter((session) => session.descriptor.k === 'episode').map((session) => session.descriptor.i));
@@ -921,7 +936,7 @@ export async function recordClientMark(req: any, mark: ClientMark, source: PlayS
   const { profileKey } = require('./profiles');
   const profile = profileKey(config);
   for (const id of marked.ids) await closeOpenSession(userUUID, config, profile, id, mark.played, source);
-  await markItems(userUUID, config, profile, marked, mark.played ? 'played' : 'unplayed', source);
+  await markItems(userUUID, config, profile, marked, mark.played ? 'played' : 'unplayed', source, null, appFor(req, source));
 }
 
 export async function recordPlayed(req: any, body: any, source: PlaySourceId = 'jellyfin', at: number | null = null): Promise<void> {
@@ -1109,7 +1124,7 @@ export async function recordProgress(req: any, body: any, source: PlaySourceId =
         if (finished && !previous?.playedAt) {
           next.playedAt = now;
           setPosition(key, next);
-          await settle(userUUID, config, profileKey(config), session, 'stop', positionMs, true, null, source);
+          await settle(userUUID, config, profileKey(config), session, 'stop', positionMs, true, null, source, { app: appFor(req, source), resumed: false });
           return;
         }
         if (!finished) {
