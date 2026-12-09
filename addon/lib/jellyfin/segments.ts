@@ -262,12 +262,19 @@ function creditsFit(outro: Segment, runtimeMs: number | null): boolean {
   return outro.startMs >= runtimeMs / 2 && outro.endMs >= runtimeMs - Math.max(5 * 60_000, runtimeMs * 0.1);
 }
 
+/** Where the end credits start, for someone who counts them as watched, when this file has credits timed for it. */
+export async function creditsStartMs(userUUID: string, config: any, descriptor: any, itemId: string, runtimeMs: number | null): Promise<number | null> {
+  if (config?.jellyfinCreditsWatched !== true) return null;
+  const outro = (await itemSegments(userUUID, config, descriptor, itemId).catch(() => [])).find((segment) => segment.type === 'Outro');
+  return outro && creditsFit(outro, runtimeMs) ? outro.startMs : null;
+}
+
 /** Whether a play stopped here is in the end credits, for someone who counts them as watched. */
 export async function inEndCredits(userUUID: string, config: any, descriptor: any, itemId: string, positionMs: number, runtimeMs: number | null): Promise<boolean> {
   if (config?.jellyfinCreditsWatched !== true || positionMs <= 0) return false;
   if (runtimeMs && positionMs < runtimeMs / 2) return false;
-  const outro = (await itemSegments(userUUID, config, descriptor, itemId).catch(() => [])).find((segment) => segment.type === 'Outro');
-  return Boolean(outro && positionMs >= outro.startMs && creditsFit(outro, runtimeMs));
+  const startMs = await creditsStartMs(userUUID, config, descriptor, itemId, runtimeMs);
+  return startMs !== null && positionMs >= startMs;
 }
 
 export function segmentId(itemId: string, type: SegmentType): string {

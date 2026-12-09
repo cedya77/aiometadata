@@ -548,7 +548,7 @@ function PersonDetail({ person, allTags, hasPmdb, mainSkipSource, showHandoff, j
             {jellyfin ? (
               <SettingRow
                 label="End credits count as watched"
-                description="Stopping anywhere in the end credits counts as watched, here and on the trackers, even before the watched point. Titles with no credits marker still go by the watched point."
+                description="A title with a credits marker counts as watched once the end credits start, here and on the trackers, instead of at the watched point, whether they start before it or after. Titles with no credits marker still go by the watched point."
                 control={
                   <Switch
                     id={`credits-watched-${user.id || 'main'}`}
