@@ -621,6 +621,10 @@ async function report(
 
   if (playedAt && (event === 'start' || event === 'pause' || played === true)) {
     if (event === 'stop') await recordPlaystate(userUUID, profile, session, event, positionMs, played, config);
+    // The trackers were told it finished; notification links still hear the play go on and end.
+    if (event === 'start' || event === 'pause' || event === 'stop') {
+      require('../notifications').notifyPlay(userUUID, config, session, event, { positionMs, played: null, resumed: resumedFrom !== null, app: appFor(req, source) });
+    }
     return;
   }
   await settle(userUUID, config, profile, session, event, positionMs, played, edgeAt, source, { app: appFor(req, source), resumed: resumedFrom !== null });
