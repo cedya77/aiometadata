@@ -251,6 +251,22 @@ export function JellyfinSettings() {
               }
             />
             <DetailRow
+              id="film-dates"
+              className="px-4 py-4"
+              controlClassName="w-full sm:w-auto"
+              label="Film dates"
+              description="When a watchlisted film counts as upcoming."
+              more="Release dates films by their main release, usually the cinema date. Home release dates them by the first digital, physical or TV release in any country, so a film stays in Upcoming until you can watch it at home. A film with no home release announced yet is left out until one is. Applies to the Upcoming row and the calendar."
+              control={
+                <Segmented
+                  label="Film dates"
+                  value={config.jellyfinFilmDates ?? 'release'}
+                  options={[['release', 'Release'], ['home', 'Home release']]}
+                  onChange={(v) => setConfig((prev) => ({ ...prev, jellyfinFilmDates: v === 'home' ? 'home' : undefined }))}
+                />
+              }
+            />
+            <DetailRow
               id="similar-titles"
               className="px-4 py-4"
               controlClassName="w-full sm:w-auto"

@@ -13,6 +13,8 @@ export interface UserConfig {
   /** SyncPlay lists the release another member is playing first. On when unset. */
   jellyfinMatchReleases?: boolean;
   jellyfinUpcomingMode?: 'airing';
+  /** Films in Upcoming and the calendar are dated by their first home release. Release date when unset. */
+  jellyfinFilmDates?: 'home';
   /** Where a title's similar titles come from. TMDB when unset. */
   jellyfinSimilarSource?: 'simkl';
   /** Playback is reported by the client, so the subtitle trigger is not used. */

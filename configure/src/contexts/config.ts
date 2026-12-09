@@ -506,6 +506,8 @@ export interface AppConfig {
   jellyfinStreamUrl?: string;
   jellyfinResolveOnOpen?: boolean;
   jellyfinUpcomingMode?: 'airing';
+  /** Films in Upcoming and the calendar are dated by their first home release. Release date when unset. */
+  jellyfinFilmDates?: 'home';
   /** Where a title's similar titles come from. TMDB when unset. */
   jellyfinSimilarSource?: 'simkl';
   jellyfinLatestRows?: boolean;

@@ -97,6 +97,8 @@ const logger = consola.withTag('Jellyfin');
 
 const NUMERIC_ORDER = new Intl.Collator(undefined, { numeric: true });
 const NEXT_UP_LOOKAHEAD = 3;
+// A film out longer than this with no release dates on hand is taken as out at home too.
+const HOME_RELEASE_LOOKBACK_MS = 365 * 24 * 60 * 60 * 1000;
 
 function maxMediaSources(): number {
   return envInt('JELLYFIN_MAX_MEDIA_SOURCES', 50, 1);
@@ -3940,7 +3942,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     }
 
     const digest = (await watchedSnapshot(userUUID, config)).fingerprint;
-    const memoKey = `${userUUID}:${profileKey(config)}:upcoming:${upcomingMode(config)}:${digest}`;
+    const memoKey = `${userUUID}:${profileKey(config)}:upcoming:${upcomingMode(config)}${datesFilmsByHomeRelease(config) ? ':home' : ''}:${digest}`;
     const holdMs = upcomingHoldMs();
     const ordered = await memoNextUp(userUUID, memoKey, () => buildUpcoming(userUUID, config), (items) =>
       items
@@ -4061,15 +4063,36 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     return items.filter(keepsUnderProfileCap(config));
   };
 
+  const datesFilmsByHomeRelease = (config: any): boolean => config?.jellyfinFilmDates === 'home';
+
+  /**
+   * When a film counts as out: its release date, or with home release dating, the first digital,
+   * physical or TV release anywhere. NaN leaves it out, as a film with no home release yet is.
+   */
+  const filmOutAt = async (userUUID: string, meta: any, released: number, byHome: boolean): Promise<number> => {
+    if (!byHome) return released;
+    const { homeReleaseAt } = require('../../utils/releaseAvailability');
+    let home: number | null | undefined = homeReleaseAt(meta);
+    if (home === undefined && !(released < Date.now() - HOME_RELEASE_LOOKBACK_MS)) {
+      home = homeReleaseAt(await fetchMeta(userUUID, 'movie', String(meta.id)).catch(() => null));
+    }
+    if (home === undefined) return released;
+    return home ?? NaN;
+  };
+
   /** Watchlisted films, from every watchlist, whose release date passes `keep`. */
   const watchlistFilms = async (userUUID: string, config: any, keep: (at: number) => boolean, seen: Set<string> = new Set()): Promise<any[]> => {
     const serverId = serverIdFor(userUUID);
     const filmLimit = envInt('JELLYFIN_UPCOMING_WATCHLIST_LIMIT', 100, 1);
+    const byHome = datesFilmsByHomeRelease(config);
     const films: any[] = [];
-    const addFilm = (meta: any, type: string) => {
+    const addFilm = async (meta: any, type: string) => {
       const item = metaToBaseItem(meta, type, serverId, null);
-      if (item.Type !== 'Movie' || !keep(Date.parse(item?.PremiereDate || '')) || seen.has(item.Id)) return;
+      if (item.Type !== 'Movie' || seen.has(item.Id)) return;
+      const at = await filmOutAt(userUUID, meta, Date.parse(item?.PremiereDate || ''), byHome);
+      if (!keep(at) || seen.has(item.Id)) return;
       if (keepsAnimeOnly(config) && !isAnimeTitle(String(meta.id), 'movie')) return;
+      if (byHome) item.PremiereDate = new Date(at).toISOString();
       seen.add(item.Id);
       films.push(item);
     };
@@ -4079,17 +4102,15 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     await mapWithConcurrency(watchlists, 2, async (catalog: any) => {
       const window = await fetchWindow(userUUID, catalog, 0, filmLimit, {}, undefined, profileTags(config))
         .catch(() => ({ items: [] as any[], hasMore: false }));
-      for (const meta of window.items) {
-        if (catalog.type !== 'all') addFilm(meta, catalog.type);
-        else if (meta?.type === 'movie') addFilm(meta, 'movie');
-      }
+      const listedFilms = catalog.type === 'all' ? window.items.filter((meta: any) => meta?.type === 'movie') : window.items;
+      await mapWithConcurrency(listedFilms, shelfConcurrency(), (meta: any) => addFilm(meta, catalog.type === 'all' ? 'movie' : catalog.type));
     });
     const listed = (await watchlistEntries(userUUID, config, filmLimit).catch(() => ({ entries: [] as any[] }))).entries
       .filter((entry: any) => entryItemType(entry) === 'Movie')
       .slice(0, filmLimit);
     await mapWithConcurrency(listed, shelfConcurrency(), async (entry: any) => {
       const meta = await fetchMeta(userUUID, 'movie', entry.metaId).catch(() => null);
-      if (meta) addFilm(meta, 'movie');
+      if (meta) await addFilm(meta, 'movie');
     });
     return films;
   };
@@ -4102,7 +4123,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     let whole: Promise<any[]> | null = null;
     const span = () => (whole ??= buildCalendar(userUUID, config, starts[0], starts[starts.length - 1] + blockMs - 1, withFilms));
     const blocks = await Promise.all(starts.map((start) => {
-      const memoKey = `${userUUID}:${profileKey(config)}:calendar:${start}:${blockMs}:${digest}${withFilms ? ':films' : ''}`;
+      const memoKey = `${userUUID}:${profileKey(config)}:calendar:${start}:${blockMs}:${digest}${withFilms ? (datesFilmsByHomeRelease(config) ? ':films-home' : ':films') : ''}`;
       const inBlock = (item: any) => {
         const at = Date.parse(item?.PremiereDate || '');
         return at >= start && at < start + blockMs;

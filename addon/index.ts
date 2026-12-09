@@ -619,7 +619,8 @@ const respond = function (req, res, data, opts?) {
 
   applyImageCachePrefix(data);
 
-  stripReleaseAvailabilityForResponse(data);
+  // Jellyfin's own reads stay in the process and date films by their home release.
+  if (req.params?.forJellyfin !== '1') stripReleaseAvailabilityForResponse(data);
   res.send(data);
 };
 

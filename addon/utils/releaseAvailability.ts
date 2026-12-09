@@ -175,9 +175,20 @@ function getReleaseAvailability(meta: MetaWithReleaseAvailability | null | undef
   return summarizeTmdbReleaseDates(meta.app_extras?.releaseDates);
 }
 
+/**
+ * When a film first came out at home anywhere (digital, physical or TV): null when TMDB lists
+ * its releases but none at home yet, undefined when the meta carries no release dates at all.
+ */
+function homeReleaseAt(meta: MetaWithReleaseAvailability | null | undefined): number | null | undefined {
+  const availability = getReleaseAvailability(meta);
+  if (!availability) return undefined;
+  return parseDateMs(availability.earliestHomeReleaseDate);
+}
+
 module.exports = {
   RELEASE_AVAILABILITY_FIELD,
   getReleaseAvailability,
+  homeReleaseAt,
   normalizeMetaReleaseAvailability,
   normalizeReleaseAvailabilityInPayload,
   stripReleaseAvailabilityForResponse,
