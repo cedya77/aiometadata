@@ -125,16 +125,17 @@ function TopTenCard({ title, rank }: { title: JellyfinYearTitle; rank: number })
   const line = !progress ? plural(title.episodes, "episode")
     : done && title.episodes >= progress.aired ? `${title.episodes} of ${progress.aired} · all of it`
       : `${title.episodes} of ${progress.aired} episodes`;
+  const wide = rank >= 10;
   return (
-    <TitleLink title={title} name={displayName(title)} className="group relative block w-[168px] shrink-0 snap-start">
+    <TitleLink title={title} name={displayName(title)} className={`group relative block shrink-0 snap-start ${wide ? "w-[218px]" : "w-[168px]"}`}>
       <span aria-hidden="true" className="absolute -left-1.5 -top-[18px] z-0 text-[92px] font-black leading-none tracking-[-0.06em]" style={OUTLINE}>{rank}</span>
-      <div className="relative z-[1] ml-[34px] overflow-hidden rounded-[14px] shadow-[0_20px_40px_-16px_rgba(0,0,0,0.8),inset_0_0_0_1px_rgba(255,255,255,0.1)]">
+      <div className={`relative z-[1] ${wide ? "ml-[84px]" : "ml-[34px]"} overflow-hidden rounded-[14px] shadow-[0_20px_40px_-16px_rgba(0,0,0,0.8),inset_0_0_0_1px_rgba(255,255,255,0.1)]`}>
         {poster
           ? <img src={artAt(poster, "w342", 342) ?? poster} alt="" loading="lazy" className="block aspect-[2/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]" />
           : <div className="aspect-[2/3] w-full bg-gradient-to-br from-zinc-700 to-zinc-900" />}
         {done && <span className={`${YEAR_GLASS} absolute right-2 top-2 rounded-full px-2 py-[3px] text-[10px] font-bold tracking-[0.04em] text-green-300`}>{state === "running" ? "CAUGHT UP" : "FINISHED"}</span>}
       </div>
-      <div className="ml-[34px] mt-2.5">
+      <div className={`${wide ? "ml-[84px]" : "ml-[34px]"} mt-2.5`}>
         <p className="truncate text-[13px] font-semibold decoration-white/35 underline-offset-4 group-hover:underline">{displayName(title)}</p>
         <p className="mb-1.5 mt-0.5 text-[11px] text-muted-foreground">{line}</p>
         {progress && <div className="h-[3px] overflow-hidden rounded-full bg-white/10"><div className={`h-full ${done ? "bg-green-400" : "bg-blue-400"}`} style={{ width: `${Math.round((progress.seen / progress.aired) * 100)}%` }} /></div>}
