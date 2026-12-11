@@ -81,8 +81,15 @@ function isPosterRatingEnabled(config) {
  * @param {object} [config] - User config (for API key and language placeholders)
  * @returns {string|null} Resolved URL or null
  */
+// Patterns pasted from a browser's address bar arrive with their braces URL-encoded.
+function decodeArtPlaceholders(pattern) {
+  return pattern.replace(/%7B((?:[a-z_]|\||%7C|\?|%3F)+)%7D/gi,
+    (_, inner) => `{${inner.replace(/%7C/gi, '|').replace(/%3F/gi, '?')}}`);
+}
+
 function resolveCustomArtUrl(pattern, ids, type, config, extra) {
   if (!pattern || typeof pattern !== 'string' || !pattern.trim()) return null;
+  pattern = decodeArtPlaceholders(pattern);
 
   // For RPDB/TOP patterns, try ID fallback: imdb → tmdb → tvdb
   const isRatingPosterService = pattern.includes('ratingposterdb.com') || pattern.includes('top-posters.com');
@@ -245,7 +252,7 @@ function resolvePosterPattern(config) {
 }
 
 function hasShapePlaceholder(pattern) {
-  return typeof pattern === 'string' && /\{shape\??\}/.test(pattern);
+  return typeof pattern === 'string' && /\{shape\??\}/.test(decodeArtPlaceholders(pattern));
 }
 
 function resolveLandscapePattern(config, posterPattern) {
