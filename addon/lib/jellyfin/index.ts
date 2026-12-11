@@ -499,6 +499,9 @@ export interface NextUpStep {
   episodes?: number;
   watched?: number;
   total?: number;
+  left?: number;
+  leftMs?: number | null;
+  newAt?: number | null;
   meta?: any;
 }
 
@@ -3876,12 +3879,32 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
         : borrowedFits
           ? borrowed!.airsAt ?? Math.min(Date.parse(next.PremiereDate || '') || nowMs, nowMs)
           : Date.parse(next?.PremiereDate || '');
-      const traced = async (step: Omit<NextUpStep, 'meta' | 'watched' | 'total'>) => {
+      const traced = async (step: Omit<NextUpStep, 'meta' | 'watched' | 'total' | 'left' | 'leftMs' | 'newAt'>) => {
         if (!trace) return;
         const regular = episodes.filter((episode: any) => episode.ParentIndexNumber !== 0);
         await applyWatchedState(regular, snapshot, userUUID, profileKey(config));
         const aired = regular.filter((episode: any) => !(Date.parse(episode.PremiereDate || '') > nowMs));
-        trace(row, sources.get(row) ?? 'server', { ...step, meta, watched: aired.filter((episode: any) => episode.UserData?.Played === true).length, total: aired.length });
+        const position = new Map(episodes.map((episode: any, i: number) => [episode, i]));
+        const from = step.outcome === 'shown' && next ? position.get(next) ?? Infinity : Infinity;
+        // An undated episode after one that airs later has not aired either.
+        const firstLater = regular.find((episode: any) => Date.parse(episode.PremiereDate || '') > nowMs);
+        const until = firstLater ? position.get(firstLater) ?? Infinity : Infinity;
+        const ahead = aired.filter((episode: any) => {
+          const at = position.get(episode) ?? -1;
+          return at >= from && at < until && episode.UserData?.Played !== true;
+        });
+        const runtimes = regular.map((episode: any) => Number(episode.RunTimeTicks) / 10_000).filter((ms: number) => ms > 0).sort((a: number, b: number) => a - b);
+        const usual = runtimes.length ? runtimes[Math.floor(runtimes.length / 2)] : 0;
+        const upcoming = regular.map((episode: any) => Date.parse(episode.PremiereDate || '')).filter((at: number) => at > nowMs);
+        trace(row, sources.get(row) ?? 'server', {
+          ...step,
+          meta,
+          watched: aired.filter((episode: any) => episode.UserData?.Played === true).length,
+          total: aired.length,
+          left: ahead.length,
+          leftMs: usual ? Math.round(ahead.reduce((sum: number, episode: any) => sum + (Number(episode.RunTimeTicks) / 10_000 || usual), 0)) : null,
+          newAt: upcoming.length ? Math.min(...upcoming) : null,
+        });
       };
       if (!next) {
         skipped += 1;

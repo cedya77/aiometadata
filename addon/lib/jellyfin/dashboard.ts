@@ -1529,6 +1529,9 @@ export interface ShowRow {
   episodes: number | null;
   watched: number | null;
   total: number | null;
+  left: number | null;
+  leftMs: number | null;
+  newAt: number | null;
 }
 
 const showsMemo = new LRUCache<string, Promise<{ rows: ShowRow[]; ms: number } | null>>({
@@ -1580,6 +1583,9 @@ async function readShows(userUUID: string, profile: string | null): Promise<{ ro
         episodes: step.episodes ?? null,
         watched: step.watched ?? null,
         total: step.total ?? null,
+        left: step.left ?? null,
+        leftMs: step.leftMs ?? null,
+        newAt: step.newAt ?? null,
       };
     });
     const seen = new Set<string>();
@@ -1836,6 +1842,15 @@ export async function dashboardLibrary(userUUID: string, profile: string | null,
       complete: watchlist.complete !== false,
       rows,
     };
+  });
+}
+
+export async function dropShow(userUUID: string, profile: string | null, metaId: string): Promise<boolean | null> {
+  return asProfile(userUUID, profile, async (config) => {
+    const { rateSeries } = require('./dropped');
+    const dropped = await rateSeries(userUUID, config, { k: 'series', i: metaId }, false);
+    forgetMemos(userUUID);
+    return Boolean(dropped);
   });
 }
 
