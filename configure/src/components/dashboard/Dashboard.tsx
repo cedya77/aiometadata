@@ -972,8 +972,8 @@ export function Dashboard() {
           </>
         )}
         </div>}
+        {openConfig}
       </Tabs>
-      {openConfig}
     </div>
   );
 }

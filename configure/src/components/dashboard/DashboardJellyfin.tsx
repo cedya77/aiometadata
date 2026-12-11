@@ -66,7 +66,7 @@ function SectionBar({ section, onSection }: { section: JellyfinSection; onSectio
     }
   }, [lit]);
   return (
-    <nav aria-label="Sections" className="sticky top-[57px] z-20 hidden border-t border-white/[0.06] bg-background/80 backdrop-blur-lg md:block">
+    <nav aria-label="Sections" className={`sticky ${isOwnPage() ? "top-0" : "top-[57px]"} z-20 hidden border-t border-white/[0.06] bg-background/80 backdrop-blur-lg md:block`}>
       <div ref={scroller} className="flex gap-1 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
         {SECTIONS.filter((entry) => !entry.under).map(({ key, label, icon: Icon }) => (
           <button
@@ -165,7 +165,7 @@ function Configuration({ userUUID, route, activeTab, onClose }: { userUUID: stri
   const sectionsTop = useRef<HTMLDivElement>(null);
   const setSection = (next: JellyfinSection) => {
     navigateDashboard({ tab: "jellyfin", config: userUUID, profile, page: null, section: next });
-    const stickyTop = window.matchMedia("(min-width: 768px)").matches ? 57 : 0;
+    const stickyTop = window.matchMedia("(min-width: 768px)").matches && !isOwnPage() ? 57 : 0;
     const top = sectionsTop.current ? sectionsTop.current.getBoundingClientRect().top + window.scrollY - stickyTop : 0;
     if (window.scrollY > top) requestAnimationFrame(() => window.scrollTo({ top, behavior: "instant" }));
   };
