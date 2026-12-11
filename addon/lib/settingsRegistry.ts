@@ -5287,6 +5287,16 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     min: 60,
   },
   {
+    key: 'TMDB_NOT_FOUND_CACHE_TTL',
+    envVar: 'TMDB_NOT_FOUND_CACHE_TTL',
+    label: 'TMDB Not Found Cache TTL (sec)',
+    description: 'How long a title, season or other TMDB answer that TMDB does not have is remembered as missing, so it is not asked for again on every request. A season or title added to TMDB in the meantime shows up once this runs out.',
+    category: 'Cache',
+    type: 'number',
+    default: 21600,
+    min: 60,
+  },
+  {
     key: 'TVDB_API_CACHE_TTL',
     envVar: 'TVDB_API_CACHE_TTL',
     label: 'TVDB Response Cache TTL (sec)',
