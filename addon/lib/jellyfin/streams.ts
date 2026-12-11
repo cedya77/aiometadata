@@ -145,6 +145,14 @@ function channelContainerOf(playable: PlayableStream): string | null {
   return null;
 }
 
+function hostOf(url: unknown): string {
+  try {
+    return new URL(String(url)).host.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
 function protocolOf(url: string): string {
   return /^rtsp:/i.test(url) ? 'Rtsp' : /^rtmps?:/i.test(url) ? 'Rtmp' : 'Http';
 }
@@ -183,6 +191,11 @@ export function mediaSourceIdFor(stream: any): string {
   const size = Number(stream?.behaviorHints?.videoSize);
   const filename = String(stream?.behaviorHints?.filename || '');
   const parts = [filename, Number.isFinite(size) && size > 0 ? String(size) : ''];
+
+  // Mirrors of one file on different hosts are separate versions. Only direct
+  // HTTP sources: a debrid service may hand out a different download host each time.
+  const host = data?.type === 'http' ? hostOf(stream?.url) : '';
+  if (host) parts.push(host);
 
   // A stream with no filename has nothing stable to be named by, so the text
   // is used with the volatile markers folded out of it.
