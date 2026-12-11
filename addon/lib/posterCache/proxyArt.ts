@@ -62,6 +62,26 @@ function onArtHost(host: string): boolean {
 // Signed apart from the art URLs themselves, so a fallback's signature never vouches for fetching that URL.
 const signFallback = (fallback: string): string => signProxyArtUrl(`fallback:${fallback}`);
 
+const signCached = (url: string): string => signProxyArtUrl(`cache:${url}`);
+
+/**
+ * The signature an image cache link carries when the server issues it for art outside the known hosts,
+ * which lets the cache fetch it from a private address. Empty for the known hosts and without a secret.
+ */
+export function cachedUrlSignature(url: string): string {
+  let host = '';
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    return '';
+  }
+  return onArtHost(host) ? '' : signCached(url);
+}
+
+export function cachedUrlVouched(url: string, sig: unknown): boolean {
+  return Boolean(sig) && matches(String(sig), signCached(url));
+}
+
 /** The fallback query: signed when the art comes from a host outside the known ones, so the route will follow it. */
 export function fallbackQuery(fallback: string | null | undefined): string {
   const value = fallback || '';

@@ -4,6 +4,7 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { ingestExternalLog } from '../logBuffer.js';
 import {
+  CACHE_SIGNATURE_SEGMENT,
   POSTER_CACHE_ROUTE,
   URL_ADDRESSABLE_CLASSES,
   isBuiltinPosterCacheEnabled,
@@ -14,6 +15,7 @@ import {
   type ImageClass,
   type UpstreamCacheMeta,
 } from './config.js';
+import { cachedUrlVouched } from './proxyArt.js';
 import { applyProxyResponseHeaders, etagMatches } from './proxyResponse.js';
 import { SIZED_WIDTH, resizeToWidth, sizedKey } from './resize.js';
 import * as store from './store.js';
@@ -59,6 +61,7 @@ function recentFailure(key: string): { status: number; message: string } | null 
 export interface ParsedRequest {
   imageClass: ImageClass;
   url: string;
+  sig?: string;
 }
 
 function readPosterCachePath(pathAfterMount: string): ParsedRequest | null {
@@ -71,11 +74,18 @@ function readPosterCachePath(pathAfterMount: string): ParsedRequest | null {
     remainder = classMatch[2];
   }
 
+  let sig: string | undefined;
+  const signed = CACHE_SIGNATURE_SEGMENT.exec(remainder);
+  if (signed) {
+    sig = signed[1];
+    remainder = signed[2];
+  }
+
   const collapsed = COLLAPSED_SCHEME.exec(remainder);
-  if (collapsed) return { imageClass, url: `${collapsed[1]}://${collapsed[2]}` };
+  if (collapsed) return { imageClass, url: `${collapsed[1]}://${collapsed[2]}`, sig };
 
   const full = FULL_SCHEME.exec(remainder);
-  if (full) return { imageClass, url: full[1] };
+  if (full) return { imageClass, url: full[1], sig };
 
   return null;
 }
@@ -198,8 +208,8 @@ async function pipeStream(
   if (shouldLogRequests()) log(3, `${req.method} ${imageClass} BYPASS ${bytes} ${url}`);
 }
 
-async function passThrough(req: any, res: any, url: string, imageClass: ImageClass): Promise<void> {
-  const { response, contentType, upstream } = await openImageStream(url);
+async function passThrough(req: any, res: any, url: string, imageClass: ImageClass, allowPrivateHost: boolean): Promise<void> {
+  const { response, contentType, upstream } = await openImageStream(url, { allowPrivateHost });
   await pipeStream(req, res, response.data, contentType, imageClass, url, upstream);
 }
 
@@ -207,7 +217,7 @@ async function passThrough(req: any, res: any, url: string, imageClass: ImageCla
  * A smaller copy, made from the cached original and kept beside it, when the
  * caller names a width step. Null sends the request on to the original.
  */
-async function sizedCopy(req: any, imageClass: ImageClass, cacheKey: string, url: string): Promise<store.FetchResult | null> {
+async function sizedCopy(req: any, imageClass: ImageClass, cacheKey: string, url: string, allowPrivateHost: boolean): Promise<store.FetchResult | null> {
   const width: number | undefined = req[SIZED_WIDTH];
   if (!width) return null;
   try {
@@ -215,7 +225,7 @@ async function sizedCopy(req: any, imageClass: ImageClass, cacheKey: string, url
       imageClass,
       sizedKey(cacheKey, width),
       async () => {
-        const original = await store.getOrFetch(imageClass, cacheKey, (validators) => fetchImage(url, { validators }));
+        const original = await store.getOrFetch(imageClass, cacheKey, (validators) => fetchImage(url, { validators, allowPrivateHost }));
         const body = await readEntry(original.entry);
         const resized = await resizeToWidth(body, original.entry.contentType, width);
         return { ...resized, upstream: original.entry.upstream };
@@ -259,7 +269,10 @@ export function posterCacheHandler() {
 
     const { imageClass, url } = parsed;
     const cacheKey = url;
-    const negative = recentFailure(cacheKey);
+    // A link the server signed may reach a private address; one built by hand never does.
+    const allowPrivateHost = cachedUrlVouched(url, parsed.sig);
+    const failureKey = allowPrivateHost ? `signed:${url}` : url;
+    const negative = recentFailure(failureKey);
     if (negative) {
       res.setHeader('X-Cache-Status', 'MISS');
       res.status(negative.status).json({ error: negative.message });
@@ -271,15 +284,15 @@ export function posterCacheHandler() {
 
     try {
       if (!shouldStore) {
-        await passThrough(req, res, url, imageClass);
+        await passThrough(req, res, url, imageClass, allowPrivateHost);
         return;
       }
 
       let entry: store.CacheEntry;
       let status: string;
       try {
-        const result = (await sizedCopy(req, imageClass, cacheKey, url)) ?? await store.getOrFetch(imageClass, cacheKey, (validators) =>
-          fetchImage(url, { validators }));
+        const result = (await sizedCopy(req, imageClass, cacheKey, url, allowPrivateHost)) ?? await store.getOrFetch(imageClass, cacheKey, (validators) =>
+          fetchImage(url, { validators, allowPrivateHost }));
         entry = result.entry;
         status = result.status;
       } catch (error: any) {
@@ -288,7 +301,7 @@ export function posterCacheHandler() {
           if (stream && !stream.destroyed && !stream.readableEnded && !claimStream(stream)) {
             await pipeStream(req, res, stream, error.contentType, imageClass, url, error.upstream);
           } else {
-            await passThrough(req, res, url, imageClass);
+            await passThrough(req, res, url, imageClass, allowPrivateHost);
           }
           return;
         }
@@ -330,7 +343,7 @@ export function posterCacheHandler() {
         if (logRequests) log(3, `${req.method} ${imageClass} client left mid-response ${url}`);
         return;
       }
-      if (!res[DELIVERING]) rememberFailure(cacheKey, status, message);
+      if (!res[DELIVERING]) rememberFailure(failureKey, status, message);
       recordError();
       // Errors are always logged: they are rare and are what an operator needs.
       log(status >= 500 ? 0 : 1, `${req.method} ${imageClass} ERROR ${status} ${url} — ${message}`);

@@ -6,7 +6,7 @@ const { toNuvioCollections } = require('./collectionBuilder/nuvioExport');
 const { toLayoutFile } = require('./collectionBuilder/layoutExport');
 const { buildBlueprintLookup } = require('./collectionBuilder/blueprintLookup');
 const { proxyCollectionImages } = require('./collectionBuilder/imageProxy');
-const { getCollectionImagePrefix } = require('./posterCache/config');
+const { cacheSignatureSegment, getCollectionImagePrefix } = require('./posterCache/config');
 const { isAliasFeatureEnabled, getAliasForUuid } = require('./aliasResolver');
 const buildInfo = require('./buildInfo');
 
@@ -43,7 +43,7 @@ async function loadEntries(userUUID) {
   if (!config) return { error: 'notFound' };
   let entries = Array.isArray(config.collections) ? config.collections : [];
   const prefix = config.collectionImagesViaCache ? getCollectionImagePrefix() : '';
-  if (prefix) entries = proxyCollectionImages(entries, prefix);
+  if (prefix) entries = proxyCollectionImages(entries, prefix, cacheSignatureSegment);
   return { config, entries };
 }
 

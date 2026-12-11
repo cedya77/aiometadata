@@ -2,7 +2,7 @@
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { animatedPosterOf, builderCollections, collectionById, folderById, imageOf, visibleSources } from '../jellyfin/collections';
 import { getCatalogs, type CatalogRef } from '../jellyfin/views';
-import { getCollectionImagePrefix } from '../posterCache/config';
+import { cacheSignatureSegment, getCollectionImagePrefix } from '../posterCache/config';
 import { proxyCollectionImages } from './imageProxy';
 import { FOLDER_MERGE_MODE, mergeModeOf } from './mergeModes';
 import { folderLayout, subFolders, type CollectionDraft, type FolderDraft } from './types';
@@ -30,7 +30,7 @@ export function isCollectionCatalogId(id: unknown): boolean {
 /** Tag-scoped, with images through the image cache as the exports serve them. */
 function scoped(config: any, tags: TagScope): any {
   const prefix = config?.collectionImagesViaCache ? getCollectionImagePrefix() : '';
-  const collections = prefix && Array.isArray(config.collections) ? proxyCollectionImages(config.collections, prefix) : config?.collections;
+  const collections = prefix && Array.isArray(config.collections) ? proxyCollectionImages(config.collections, prefix, cacheSignatureSegment) : config?.collections;
   return { ...config, collections, jellyfinProfileTags: [...(tags.show ?? [])], jellyfinProfileHiddenTags: [...(tags.hide ?? [])] };
 }
 

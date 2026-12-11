@@ -412,7 +412,8 @@ async function runOne(target: WarmTarget): Promise<void> {
     return;
   }
 
-  const result = await store.getOrFetch(target.imageClass, target.url, (validators) => fetchImage(target.url, { validators }), { awaitRefresh: true });
+  // Warm targets come from the server's own metas, so they are vouched for like the links it signs.
+  const result = await store.getOrFetch(target.imageClass, target.url, (validators) => fetchImage(target.url, { validators, allowPrivateHost: true }), { awaitRefresh: true });
   if (result.status === 'HIT') {
     stats.alreadyFresh += 1;
     classStats(target.imageClass).alreadyFresh += 1;

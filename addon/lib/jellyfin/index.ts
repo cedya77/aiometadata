@@ -3076,7 +3076,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
         const step = hasRenditions(url) ? null : widthStep(maxWidth);
         const unstored = step ? unstoredSource(local) : null;
         if (unstored) {
-          await sizedArtwork(req, res, unstored, step!, relaying);
+          await sizedArtwork(req, res, unstored.url, step!, relaying, unstored.allowPrivateHost);
           return;
         }
         await serveFromPosterCache(req, res, local, cached, step);
@@ -3232,7 +3232,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
   const revalidates = (header: unknown, etag: string): boolean =>
     String(header ?? '').split(',').map((tag) => tag.trim().replace(/^W\//, '')).some((tag) => tag === etag || tag === '*');
 
-  const relayImage = async (req: any, res: any, url: string): Promise<void> => {
+  const relayImage = async (req: any, res: any, url: string, allowPrivateHost = false): Promise<void> => {
     const send = (image: Artwork) => {
       const etag = image.etag ?? `"${imageTag(url)}"`;
       res.set('ETag', etag);
@@ -3260,7 +3260,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     liveRelays++;
     try {
       send(await cachedArtwork(key, async () => {
-        const image = await sourceImage(url, AbortSignal.timeout(imageSetting('JELLYFIN_IMAGE_RELAY_TIMEOUT_MS', 15000, 1000)));
+        const image = await sourceImage(url, AbortSignal.timeout(imageSetting('JELLYFIN_IMAGE_RELAY_TIMEOUT_MS', 15000, 1000)), allowPrivateHost);
         return { ...image, etag: `"${createHash('sha1').update(image.body).digest('hex').slice(0, 20)}"` };
       }));
     } catch (error: any) {
@@ -3271,10 +3271,10 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     }
   };
 
-  const sourceImage = async (url: string, signal?: AbortSignal): Promise<{ body: Buffer; contentType: string }> => {
+  const sourceImage = async (url: string, signal?: AbortSignal, allowPrivateHost = false): Promise<{ body: Buffer; contentType: string }> => {
     const { openImageStream } = require('../posterCache/upstream');
     const { getMaxObjectBytes } = require('../posterCache/config');
-    const upstream = await openImageStream(url, signal ? { signal } : undefined);
+    const upstream = await openImageStream(url, { ...(signal ? { signal } : {}), allowPrivateHost });
     if (upstream.notModified) throw new Error('not modified');
     const limit = getMaxObjectBytes();
     if (Number(upstream.response.headers?.['content-length'] || 0) > limit) {
@@ -3328,19 +3328,19 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     }
   };
 
-  const unstoredSource = (path: string): string | null => {
+  const unstoredSource = (path: string): { url: string; allowPrivateHost: boolean } | null => {
     const posterCache = require('../posterCache/config');
-    const match = /^\/([a-z]+)\/(https?:\/\/.+)$/i.exec(path.slice(posterCache.POSTER_CACHE_ROUTE.length));
+    const match = /^\/([a-z]+)\/(?:s\.([A-Za-z0-9_-]{22})\/)?(https?:\/\/.+)$/i.exec(path.slice(posterCache.POSTER_CACHE_ROUTE.length));
     if (!match || !posterCache.isValidImageClass(match[1]) || posterCache.isClassEnabled(match[1])) return null;
-    return match[2];
+    return { url: match[3], allowPrivateHost: require('../posterCache/proxyArt').cachedUrlVouched(match[3], match[2]) };
   };
 
-  const sizedArtwork = async (req: any, res: any, url: string, step: number, relaying: boolean): Promise<void> => {
+  const sizedArtwork = async (req: any, res: any, url: string, step: number, relaying: boolean, allowPrivateHost = false): Promise<void> => {
     let source: { body: Buffer; contentType: string } | undefined;
     try {
       const image = await cachedArtwork(`${url}|${step}|sized`, async () => {
         if (imageQueueFull()) throw new ImageQueueFull();
-        source = await sourceImage(url);
+        source = await sourceImage(url, undefined, allowPrivateHost);
         const { body, contentType } = source;
         return inImageSlot(() => shrinkToWidth(body, contentType, step), body.length);
       });
@@ -3348,7 +3348,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     } catch (error: any) {
       if (!(error instanceof ImageQueueFull)) logger.debug(`Image resize failed for ${url}: ${error?.message || error}`);
       if (error instanceof ImageQueueFull && source) sendArtwork(res, source, false);
-      else if (relaying) await relayImage(req, res, url);
+      else if (relaying) await relayImage(req, res, url, allowPrivateHost);
       else res.redirect(302, url);
     }
   };

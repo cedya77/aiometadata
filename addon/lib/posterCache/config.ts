@@ -86,9 +86,18 @@ export function getCacheableFields(): string[] {
   return Object.keys(META_FIELD_CLASSES).filter(isFieldCacheable);
 }
 
+export const CACHE_SIGNATURE_SEGMENT = /^\/s\.([A-Za-z0-9_-]{22})(\/.*)$/;
+
+/** The `s.<signature>/` segment the built-in cache reads before an image URL it may fetch from a private address. */
+export function cacheSignatureSegment(url: string): string {
+  if (!isBuiltinPosterCacheEnabled()) return '';
+  const sig: string = require('./proxyArt').cachedUrlSignature(url);
+  return sig ? `s.${sig}/` : '';
+}
+
 export function buildCachedUrl(base: string, imageClass: ImageClass, url: string): string {
   if (!isBuiltinPosterCacheEnabled()) return `${base}/${url}`;
-  return `${base}/${imageClass}/${url}`;
+  return `${base}/${imageClass}/${cacheSignatureSegment(url)}${url}`;
 }
 
 export function isValidImageClass(value: unknown): value is ImageClass {
