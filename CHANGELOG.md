@@ -2,6 +2,53 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [4.3.0](https://github.com/cedya77/aiometadata/compare/v4.2.3...v4.3.0) (2026-12-11)
+
+
+### Features
+
+* **cache:** make the TMDB, TVDB and TVmaze response caches configurable ([df0fcf6](https://github.com/cedya77/aiometadata/commit/df0fcf6e9242b46ec3a454ef342163e6bc8ea45c))
+* **dashboard:** add a Catch up section to the Jellyfin tab ([2917a63](https://github.com/cedya77/aiometadata/commit/2917a63bccb0191108f702d7b7c357a1411834e0))
+* **dashboard:** add an X to History cards to take a viewing out ([769b271](https://github.com/cedya77/aiometadata/commit/769b271beb18aa7d49658cb7327c718c8905c0ad))
+* **images:** let the image cache reach self-hosted art providers through links the server signs ([aace51c](https://github.com/cedya77/aiometadata/commit/aace51cde87c2ffc9b17140b74058858c73ac0b9))
+* **jellyfin:** date watchlisted films in Upcoming and the calendar by their home release ([b9b1303](https://github.com/cedya77/aiometadata/commit/b9b1303104fcda7d02007162ca43c9eea80648a6))
+* **jellyfin:** keep sending pauses, resumes and stops to notification links after a play is watched ([703cdbd](https://github.com/cedya77/aiometadata/commit/703cdbd745a4070ca0d3d930dc3eea661ab0b27f))
+* **jellyfin:** let end credits count as watched, per person ([e8c3dbf](https://github.com/cedya77/aiometadata/commit/e8c3dbf216e9be9ed7de2a18a3f0f1033e3e0915))
+* **jellyfin:** list torrent and usenet versions for players that stream them ([cf0fc8b](https://github.com/cedya77/aiometadata/commit/cf0fc8b1d31d4f66ee280b9fa539161abde2ec6c))
+* **jellyfin:** mark films' end credits from IntroDB ([8bc67cf](https://github.com/cedya77/aiometadata/commit/8bc67cf8430ce48f22a42d0de87fad081f722e48))
+* **jellyfin:** order favourites by the sort a client asks for ([68645d3](https://github.com/cedya77/aiometadata/commit/68645d37ccc10f6f4a6ab9ce8af26d2932a24695))
+* **jellyfin:** send episode alerts to a device when a followed episode airs ([3fe5a34](https://github.com/cedya77/aiometadata/commit/3fe5a346bff55992bed8e23b894b6e39cfeeb532))
+* **jellyfin:** send the session list over the socket to clients that follow it ([640ec34](https://github.com/cedya77/aiometadata/commit/640ec34012e3992eb61d378e16ebb9f0a2dbadea))
+* **jellyfin:** serve the shows left to catch up on, with time left and viewing pace ([47b63c9](https://github.com/cedya77/aiometadata/commit/47b63c9534968cf9c077316f1e222dc5173b4d9b))
+* **jellyfin:** show a live channel being watched in the sessions list ([f273bf6](https://github.com/cedya77/aiometadata/commit/f273bf6a44d6618bd12ffd9d8ae11e57826f3914))
+* **jellyfin:** take a viewing out of the history from the dashboard ([0a630bb](https://github.com/cedya77/aiometadata/commit/0a630bb89394d1ab0a84f291bfeb7c597c0608be))
+* **notifications:** add a Notifications tab ([ce9a4eb](https://github.com/cedya77/aiometadata/commit/ce9a4ebdd5df9696404956f5361b1db14d6ae533))
+* **notifications:** send plays, marks and new episodes to Discord, Home Assistant, Alexa and any app ([13d5ed5](https://github.com/cedya77/aiometadata/commit/13d5ed5f9c412ab14b46d46f34fb130fa38ef740))
+* **notifications:** take the pause wait in milliseconds ([97580f3](https://github.com/cedya77/aiometadata/commit/97580f33905cf09163fa7f5c1741d750d6c387ab))
+* **notifications:** walk through Home Assistant setup step by step in the link editor ([0e802fd](https://github.com/cedya77/aiometadata/commit/0e802fdbfccd7ba658b2c30bfa72168e5a2bfb67))
+* **sign-in:** keep the dashboard and configuration pages signed in on a device ([67e42f4](https://github.com/cedya77/aiometadata/commit/67e42f4f7fc302b5d358356edb3549716c5ca6dc))
+* **watch-state:** clear the trackers' resume point when a video is dismissed ([5bd5f16](https://github.com/cedya77/aiometadata/commit/5bd5f165132248a764851dd68083f5c94722a62d))
+* **watch-state:** keep pushed plays and marks in this server's own history ([5713275](https://github.com/cedya77/aiometadata/commit/571327555b65ef8358b87456d8902f9b4c95503b))
+* **watch-tracking:** take plays from Plex, Jellyfin and Emby webhooks ([65ad587](https://github.com/cedya77/aiometadata/commit/65ad587bebcab73295a3fa11027b20bc3c66605b))
+
+
+### Bug Fixes
+
+* **cache:** cache a provider error by its HTTP status ([98cdd21](https://github.com/cedya77/aiometadata/commit/98cdd21fe944dfdbf1071d2c0119f1cbe5fb6e0b))
+* **configure:** give the configuration page a sharp home screen icon ([6108b26](https://github.com/cedya77/aiometadata/commit/6108b26b92ea0afbda9ea30cd77178429d962dad))
+* **dashboard:** keep a two-digit rank clear of its poster in the year's top ten ([317e1b5](https://github.com/cedya77/aiometadata/commit/317e1b59398a1ec52eb598d5e5e55c5b5d0d6f68))
+* **dashboard:** keep the Jellyfin sections bar under the header instead of leaving a gap above it ([24cc388](https://github.com/cedya77/aiometadata/commit/24cc38815df90364c6403f1e05bdf6cb2d6ca99c))
+* **images:** read custom art patterns whose placeholder braces were saved URL-encoded ([11bcb5e](https://github.com/cedya77/aiometadata/commit/11bcb5ec3acb1b3e747acdcf6a935483a472e35e))
+* **jellyfin:** count a title as watched when its end credits start, for people who count the credits ([4cc61e0](https://github.com/cedya77/aiometadata/commit/4cc61e0d94b01ecd6ce1e579caf4e6f01eeadbd1))
+* **jellyfin:** keep mirrors of one file on different hosts as separate versions ([1959481](https://github.com/cedya77/aiometadata/commit/1959481b4ed5f2522b558b3ef3da90840c2d897f))
+* **jellyfin:** load Live TV channel logos and programme art from the client instead of the server ([285a083](https://github.com/cedya77/aiometadata/commit/285a083b4e5407e80dd525308fae43766066ddae))
+* **jellyfin:** play the original-language audio track for profiles that ask for it ([f38cdaa](https://github.com/cedya77/aiometadata/commit/f38cdaa2cdf0f0c70d00f69d9da3937b1ef7d671))
+* **jellyfin:** rank the year's top shows by hours watched rather than episodes ([0c26445](https://github.com/cedya77/aiometadata/commit/0c26445ebc8dc61ece4e61d2d65c084198350556))
+* **license:** put notifications and media-server intake under FSL and pass the dependency check ([4d030ae](https://github.com/cedya77/aiometadata/commit/4d030ae06a48a0ea942077bbb11d12d874b124bc))
+* **mal:** list a past season's anime from MAL's own season list ([4bb04d8](https://github.com/cedya77/aiometadata/commit/4bb04d816e5abf4df37fc70fee6b8eeef99dc097))
+* **movielens:** leave out ratings MovieLens refuses instead of failing the whole import ([409b3fa](https://github.com/cedya77/aiometadata/commit/409b3faed0ff0bfdbbff6b103feba2e143a580d6))
+* **tmdb:** remember titles and seasons TMDB does not have instead of asking again on every request ([1b79d81](https://github.com/cedya77/aiometadata/commit/1b79d815e96881945cf6c40326552f11b751cecd))
+
 ## [4.2.3](https://github.com/cedya77/aiometadata/compare/v4.2.2...v4.2.3) (2026-11-29)
 
 
