@@ -2,7 +2,7 @@
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useJellyfinPlays, type JellyfinTitleRef, type DashboardTab, type JellyfinPlayKind, type JellyfinPlayRow, type JellyfinProfileSummary } from "@/hooks/useDashboardQueries";
+import { useJellyfinPlays, type JellyfinTitleRef, type DashboardTab, type JellyfinEpisodeRef, type JellyfinPlayKind, type JellyfinPlayRow, type JellyfinProfileSummary } from "@/hooks/useDashboardQueries";
 
 /** The current time, kept fresh every `every` ms while active. */
 export function useNow(active: boolean, every: number): number {
@@ -15,6 +15,11 @@ export function useNow(active: boolean, every: number): number {
   return now;
 }
 
+export const episodeRef = (ref: JellyfinEpisodeRef | null): string => {
+  if (!ref || ref.number === null) return "";
+  const e = `E${ref.number}`;
+  return ref.season === null ? e : `S${ref.season} ${e}`;
+};
 export function when(value: number | null | undefined): string {
   if (!value) return "—";
   const diff = Date.now() - value;

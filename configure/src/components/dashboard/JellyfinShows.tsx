@@ -8,17 +8,11 @@ import {
   useJellyfinShowRefresh,
   useJellyfinShows,
   type DashboardTab,
-  type JellyfinEpisodeRef,
   type JellyfinShowRow,
 } from "@/hooks/useDashboardQueries";
 import { Art, Shelf } from "./JellyfinShared";
-import { when, useOpenTitle } from "./jellyfinUtils";
+import { episodeRef, when, useOpenTitle } from "./jellyfinUtils";
 
-const episodeRef = (ref: JellyfinEpisodeRef | null): string => {
-  if (!ref || ref.number === null) return "";
-  const e = `E${ref.number}`;
-  return ref.season === null ? e : `S${ref.season} ${e}`;
-};
 type ShowFilter = "all" | "next" | "waiting" | "done" | "problems";
 const SHOW_FILTERS: Array<{ key: ShowFilter; label: string; outcomes: string[] }> = [
   { key: "all", label: "All", outcomes: [] },

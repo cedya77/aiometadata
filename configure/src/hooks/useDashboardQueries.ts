@@ -1708,6 +1708,9 @@ export interface JellyfinShowRow {
   episodes: number | null;
   watched: number | null;
   total: number | null;
+  left: number | null;
+  leftMs: number | null;
+  newAt: number | null;
 }
 
 export function useJellyfinShows(userUUID: string | null, profile: string | null, fresh: number, options: DashboardQueryOptions = {}) {
@@ -1718,6 +1721,25 @@ export function useJellyfinShows(userUUID: string | null, profile: string | null
   return useJellyfinQuery<{ rows: JellyfinShowRow[]; ms: number }>(
     ['dashboard', 'jellyfin', 'shows', userUUID, profile, fresh] as const,
     `/api/dashboard/jellyfin/${encodeURIComponent(userUUID ?? '')}/shows${suffix}`,
+    { ...options, enabledWhen: Boolean(userUUID), poll: false }
+  );
+}
+
+export interface JellyfinCatchUp {
+  rows: JellyfinShowRow[];
+  pace: { weekMs: number; dayMs: number; weeks: number } | null;
+  staleDays: number;
+  ms: number;
+}
+
+export function useJellyfinCatchUp(userUUID: string | null, profile: string | null, fresh: number, options: DashboardQueryOptions = {}) {
+  const params = new URLSearchParams();
+  if (profile !== null) params.set('profile', profile);
+  if (fresh) params.set('fresh', '1');
+  const suffix = params.toString() ? `?${params}` : '';
+  return useJellyfinQuery<JellyfinCatchUp>(
+    ['dashboard', 'jellyfin', 'catch-up', userUUID, profile, fresh] as const,
+    `/api/dashboard/jellyfin/${encodeURIComponent(userUUID ?? '')}/catch-up${suffix}`,
     { ...options, enabledWhen: Boolean(userUUID), poll: false }
   );
 }
@@ -2085,6 +2107,19 @@ export function useJellyfinLibrary(userUUID: string | null, profile: string | nu
     `/api/dashboard/jellyfin/${encodeURIComponent(userUUID ?? '')}/library?${params}`,
     { ...options, enabledWhen: Boolean(userUUID), poll: false }
   );
+}
+
+export function useJellyfinDrop() {
+  const getHeaders = useApiHeaders();
+  return async (userUUID: string, profile: string | null, metaId: string): Promise<boolean> => {
+    const response = await fetch(`/api/dashboard/jellyfin/${encodeURIComponent(userUUID)}/library/drop`, {
+      method: 'POST',
+      headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ metaId, profile: profile ?? undefined }),
+    });
+    if (!response.ok) throw new Error(`Could not drop it (${response.status})`);
+    return Boolean((await response.json())?.dropped);
+  };
 }
 
 export function useJellyfinUndrop() {

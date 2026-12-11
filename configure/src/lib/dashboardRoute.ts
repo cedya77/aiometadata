@@ -6,9 +6,9 @@ import { ownPageBase, ownPageUser } from '@/lib/ownPage';
 
 export type DashboardPage = { kind: 'title'; ref: JellyfinTitleRef; season?: number | null } | { kind: 'person'; person: JellyfinTitlePerson };
 
-export type JellyfinSection = 'overview' | 'library' | 'shows' | 'calendar' | 'history' | 'playlists' | 'year' | 'trackers';
+export type JellyfinSection = 'overview' | 'library' | 'shows' | 'catch-up' | 'calendar' | 'history' | 'playlists' | 'year' | 'trackers';
 
-export const JELLYFIN_SECTIONS: readonly JellyfinSection[] = ['overview', 'library', 'shows', 'calendar', 'history', 'playlists', 'year', 'trackers'];
+export const JELLYFIN_SECTIONS: readonly JellyfinSection[] = ['overview', 'library', 'shows', 'catch-up', 'calendar', 'history', 'playlists', 'year', 'trackers'];
 
 export interface DashboardRoute {
   tab: DashboardTab | null;

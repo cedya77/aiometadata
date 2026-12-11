@@ -120,6 +120,7 @@ export default function JellyfinLibrary({ userUUID, profile, profileName, active
       void queryClient.invalidateQueries({ queryKey: ["dashboard", "jellyfin", "library", userUUID] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard", "jellyfin", "calendar", userUUID] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard", "jellyfin", "shows", userUUID] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard", "jellyfin", "catch-up", userUUID] });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not pick it back up");
     } finally {

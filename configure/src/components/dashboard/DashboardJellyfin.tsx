@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import JellyfinCalendar from "./JellyfinCalendar";
+import JellyfinCatchUp from "./JellyfinCatchUp";
 import JellyfinPlaylists from "./JellyfinPlaylists";
 import JellyfinLibrary from "./JellyfinLibrary";
 import JellyfinYear from "./JellyfinYear";
@@ -15,7 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Activity as ActivityIcon, Bookmark, CalendarDays, ChevronLeft, History, LayoutGrid, ListVideo, Loader2, MoreHorizontal, Network, Search, Sparkles, TableProperties, Tv, Upload, Users, LogOut } from "lucide-react";
+import { Activity as ActivityIcon, Bookmark, CalendarDays, ChevronLeft, History, Hourglass, LayoutGrid, ListVideo, Loader2, MoreHorizontal, Network, Search, Sparkles, TableProperties, Tv, Upload, Users, LogOut } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useJellyfinClearResume,
@@ -46,6 +47,7 @@ const SECTIONS: Array<{ key: JellyfinSection; label: string; icon: typeof Tv; un
   { key: "overview", label: "Overview", icon: ActivityIcon },
   { key: "library", label: "Library", icon: Bookmark, under: "overview" },
   { key: "shows", label: "Shows", icon: Tv },
+  { key: "catch-up", label: "Catch up", icon: Hourglass },
   { key: "calendar", label: "Calendar", icon: CalendarDays },
   { key: "history", label: "History", icon: History },
   { key: "playlists", label: "Playlists", icon: ListVideo },
@@ -399,6 +401,7 @@ function Configuration({ userUUID, route, activeTab, onClose }: { userUUID: stri
         )}
         {section === "library" && <JellyfinLibrary key={`library:${profile ?? ""}`} userUUID={userUUID} profile={profile} profileName={profileName} activeTab={activeTab} />}
         {section === "shows" && <Shows key={`shows:${profile ?? ""}`} userUUID={userUUID} profile={profile} profileName={profileName} activeTab={activeTab} />}
+        {section === "catch-up" && <JellyfinCatchUp key={`catch-up:${profile ?? ""}`} userUUID={userUUID} profile={profile} activeTab={activeTab} />}
         {section === "calendar" && <JellyfinCalendar key={`calendar:${profile ?? ""}`} userUUID={userUUID} profile={profile} profileName={profileName} activeTab={activeTab} />}
         {section === "history" && (
           <Shelf title="Recently played" count={played.more ? data.totals?.played ?? played.rows.length : played.rows.length}>
