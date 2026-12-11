@@ -2791,6 +2791,20 @@ export function useJellyfinWatchRemove() {
   };
 }
 
+export function useJellyfinHistoryRemove() {
+  const getHeaders = useApiHeaders();
+  return async (userUUID: string, profile: string | null, itemId: string, at: number): Promise<'removed' | 'unwatched'> => {
+    const response = await fetch(`/api/dashboard/jellyfin/${encodeURIComponent(userUUID)}/history/remove`, {
+      method: 'POST',
+      headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itemId, at, profile: profile ?? undefined }),
+    });
+    if (response.status === 409) throw new Error('That viewing is no longer in the history');
+    if (!response.ok) throw new Error(`Could not take it out of the history (${response.status})`);
+    return (await response.json()).outcome === 'removed' ? 'removed' : 'unwatched';
+  };
+}
+
 export interface JellyfinDevice {
   deviceId: string;
   client: string;

@@ -36,6 +36,12 @@ export function clock(ms: number): string {
   const s = total % 60;
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 }
+export function episodeCode(row: JellyfinPlayRow, spaced = false): string {
+  if (row.number === null) return "";
+  const e = `E${String(row.number).padStart(2, "0")}`;
+  if (row.season === null) return e;
+  return `S${String(row.season).padStart(2, "0")}${spaced ? " " : ""}${e}`;
+}
 export const percentOf = (row: JellyfinPlayRow): number | null =>
   row.runtimeMs > 0 ? Math.round((row.positionMs / row.runtimeMs) * 100) : null;
 const LONG_DATE = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "long", day: "numeric" });

@@ -2,10 +2,10 @@
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck, CircleDashed, CircleX, Film, Layers, Loader2, MoreHorizontal, Play, Repeat, ThumbsDown, Tv } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck, CircleDashed, CircleX, Film, Layers, Loader2, MoreHorizontal, Play, Repeat, ThumbsDown, Tv, X } from "lucide-react";
 import { type JellyfinPlayRow } from "@/hooks/useDashboardQueries";
 import { ActionMenu, Art, Sentinel, type MenuItem } from "./JellyfinShared";
-import { when, clock, percentOf, duration, useOpenTitle, titleRefOf } from "./jellyfinUtils";
+import { when, clock, percentOf, duration, useOpenTitle, titleRefOf, episodeCode } from "./jellyfinUtils";
 
 export type ProgressAction = "played" | "unplayed" | "clear" | "drop";
 
@@ -135,12 +135,6 @@ function stamp(value: number | null): string {
   if (!value) return "—";
   return `${STAMP_DAY.format(value)} at ${STAMP_TIME.format(value)}`;
 }
-function episodeCode(row: JellyfinPlayRow, spaced = false): string {
-  if (row.number === null) return "";
-  const e = `E${String(row.number).padStart(2, "0")}`;
-  if (row.season === null) return e;
-  return `S${String(row.season).padStart(2, "0")}${spaced ? " " : ""}${e}`;
-}
 const playedAt = (row: JellyfinPlayRow): number => row.watchedAt ?? row.lastPlayedAt ?? row.updatedAt;
 function RewatchChip() {
   return <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-foreground/80"><Repeat className="size-2.5" /> Rewatch</span>;
@@ -197,7 +191,37 @@ function groupByDay(rows: JellyfinPlayRow[]): DayGroup[] {
   }
   return [...days.values()].sort((a, b) => b.date.getTime() - a.date.getTime());
 }
-function EpisodeLine({ row }: { row: JellyfinPlayRow }) {
+export type HistoryRemove = (row: JellyfinPlayRow) => Promise<void>;
+function RemoveViewing({ name, onRemove }: { name: string; onRemove: () => Promise<void> }) {
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!armed || busy) return;
+    const timer = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(timer);
+  }, [armed, busy]);
+  const press = () => {
+    if (!armed) { setArmed(true); return; }
+    setBusy(true);
+    void onRemove().finally(() => { setBusy(false); setArmed(false); });
+  };
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={press}
+      onBlur={() => { if (!busy) setArmed(false); }}
+      aria-label={armed ? `Confirm taking ${name} out of the history` : `Take ${name} out of the history`}
+      title={armed ? "Click again to take it out of the history" : "Take out of the history"}
+      className={armed || busy
+        ? "flex h-6 shrink-0 items-center gap-1 rounded-full bg-red-500/90 px-2 text-[11px] font-medium text-white"
+        : "flex size-6 shrink-0 items-center justify-center rounded-full bg-black/60 text-white/80 transition hover:bg-red-500/80 hover:text-white"}
+    >
+      {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : armed ? "Remove?" : <X className="h-3.5 w-3.5" />}
+    </button>
+  );
+}
+function EpisodeLine({ row, onRemove }: { row: JellyfinPlayRow; onRemove?: HistoryRemove }) {
   return (
     <div className="flex gap-3 rounded-md border border-white/[0.06] bg-muted/20 p-2">
       <div className="w-24 shrink-0"><Art src={row.imageUrl ?? row.posterUrl} title={row.title} wide /></div>
@@ -205,11 +229,14 @@ function EpisodeLine({ row }: { row: JellyfinPlayRow }) {
         <p className="text-xs leading-tight truncate"><span className="text-primary font-medium">{episodeCode(row, true)}</span>{row.episodeTitle ? ` ${row.episodeTitle}` : ""}</p>
         <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">{stamp(playedAt(row))}{row.rewatch && <RewatchChip />}</p>
       </div>
-      {row.runtimeMs > 0 && <span className="self-end rounded bg-black/60 px-1.5 py-0.5 text-[10px] tabular-nums text-white">{duration(row.runtimeMs)}</span>}
+      <div className="flex shrink-0 flex-col items-end justify-between gap-1">
+        {onRemove && row.watchedAt !== null ? <RemoveViewing name={episodeCode(row, true) || row.title} onRemove={() => onRemove(row)} /> : <span />}
+        {row.runtimeMs > 0 && <span className="rounded bg-black/60 px-1.5 py-0.5 text-[10px] tabular-nums text-white">{duration(row.runtimeMs)}</span>}
+      </div>
     </div>
   );
 }
-function DayTileCard({ tile }: { tile: DayTile }) {
+function DayTileCard({ tile, onRemove }: { tile: DayTile; onRemove?: HistoryRemove }) {
   const [open, setOpen] = useState(false);
   const openTitle = useOpenTitle();
   const many = tile.rows.length > 1;
@@ -234,20 +261,20 @@ function DayTileCard({ tile }: { tile: DayTile }) {
         <div className="flex flex-col items-end justify-between shrink-0">
           {many
             ? <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => setOpen((v) => !v)} aria-label={open ? "Hide episodes" : "Show episodes"}>{open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</Button>
-            : <span className="rounded-full bg-black/60 p-1 text-white"><Check className="h-3 w-3" /></span>}
+            : onRemove && first.watchedAt !== null ? <RemoveViewing name={tile.show ? `${tile.title} ${episodeCode(first, true)}` : tile.title} onRemove={() => onRemove(first)} /> : <span />}
           {tile.runtimeMs > 0 && <span className="rounded bg-black/60 px-1.5 py-0.5 text-[10px] tabular-nums text-white">{duration(tile.runtimeMs)}</span>}
         </div>
       </div>
       {open && (
         <div className="grid grid-cols-1 gap-2 border-t border-white/[0.06] p-3 sm:grid-cols-2 lg:grid-cols-3">
-          {[...tile.rows].reverse().map((row) => <EpisodeLine key={`${row.profile}|${row.videoId}`} row={row} />)}
+          {[...tile.rows].reverse().map((row) => <EpisodeLine key={`${row.profile}|${row.videoId}`} row={row} onRemove={onRemove} />)}
         </div>
       )}
     </div>
   );
 }
 const DAY_TILE_CAP = 6;
-function PlayedDay({ day }: { day: DayGroup }) {
+function PlayedDay({ day, onRemove }: { day: DayGroup; onRemove?: HistoryRemove }) {
   const [all, setAll] = useState(false);
   const hidden = day.tiles.slice(DAY_TILE_CAP - 1);
   const capped = !all && day.tiles.length > DAY_TILE_CAP;
@@ -270,7 +297,7 @@ function PlayedDay({ day }: { day: DayGroup }) {
         </p>
       </div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {shown.map((tile) => <DayTileCard key={tile.key} tile={tile} />)}
+        {shown.map((tile) => <DayTileCard key={tile.key} tile={tile} onRemove={onRemove} />)}
         {capped && (
           <button type="button" onClick={() => setAll(true)} className="flex items-center gap-3 rounded-lg border border-dashed border-white/[0.15] p-3 text-left hover:bg-muted/30">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-muted/60 text-lg font-semibold tabular-nums">{rest.length}</span>
@@ -292,9 +319,9 @@ function PlayedDay({ day }: { day: DayGroup }) {
     </div>
   );
 }
-export function PlayedByDay({ rows }: { rows: JellyfinPlayRow[] }) {
+export function PlayedByDay({ rows, onRemove }: { rows: JellyfinPlayRow[]; onRemove?: HistoryRemove }) {
   const days = groupByDay(rows);
-  return <div className="space-y-5">{days.map((day) => <PlayedDay key={day.key} day={day} />)}</div>;
+  return <div className="space-y-5">{days.map((day) => <PlayedDay key={day.key} day={day} onRemove={onRemove} />)}</div>;
 }
 export function PlayTable({ rows, kind }: { rows: JellyfinPlayRow[]; kind: "progress" | "played" }) {
   return (

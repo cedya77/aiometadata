@@ -20,6 +20,7 @@ import { Activity as ActivityIcon, Bookmark, CalendarDays, ChevronLeft, History,
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useJellyfinClearResume,
+  useJellyfinHistoryRemove,
   useJellyfinConfiguration,
   useJellyfinExport,
   useJellyfinOverview,
@@ -35,7 +36,7 @@ import { MoreFooter, PlayTable, PlayedByDay, ProgressCard, Row, type ProgressAct
 import RemoteSheet, { type RemoteTarget } from "./JellyfinRemote";
 import { Sentinel, Shelf, Stat } from "./JellyfinShared";
 import { Shows } from "./JellyfinShows";
-import { when, useRemembered, activityOf, usePagedPlays, OpenTitleContext, titleRefOf, recall, remember, SELECTED_KEY, profileKey } from "./jellyfinUtils";
+import { when, useRemembered, activityOf, usePagedPlays, OpenTitleContext, titleRefOf, recall, remember, SELECTED_KEY, profileKey, episodeCode } from "./jellyfinUtils";
 import { useDashboardApp } from "@/lib/dashboardApp";
 import { navigateDashboard, useDashboardRoute, type DashboardLocation, type DashboardPage, type JellyfinSection } from "@/lib/dashboardRoute";
 
@@ -161,6 +162,7 @@ function ConfigurationSkeleton() {
   );
 }
 const EMPTY_PLAYS: JellyfinPlayRow[] = [];
+const viewingKey = (row: JellyfinPlayRow) => `${row.profileKey}|${row.videoId}|${row.watchedAt}`;
 function Configuration({ userUUID, route, activeTab, onClose }: { userUUID: string; route: DashboardLocation; activeTab: DashboardTab; onClose: () => void }) {
   const profile = route.profile;
   const section = route.section ?? "overview";
@@ -226,7 +228,27 @@ function Configuration({ userUUID, route, activeTab, onClose }: { userUUID: stri
       still: row.imageUrl ?? row.backdropUrl,
     },
   }), []);
-  const played = usePagedPlays(userUUID, profile, "played", data?.recentlyPlayed ?? EMPTY_PLAYS, data?.totals?.played ?? 0, activeTab);
+  const pagedPlayed = usePagedPlays(userUUID, profile, "played", data?.recentlyPlayed ?? EMPTY_PLAYS, data?.totals?.played ?? 0, activeTab);
+  const historyRemove = useJellyfinHistoryRemove();
+  const [taken, setTaken] = useState<ReadonlySet<string>>(() => new Set());
+  const played = useMemo(() => (taken.size ? { ...pagedPlayed, rows: pagedPlayed.rows.filter((row) => !taken.has(viewingKey(row))) } : pagedPlayed), [pagedPlayed, taken]);
+  useEffect(() => {
+    if (!taken.size) return;
+    const listed = new Set(pagedPlayed.rows.map(viewingKey));
+    if ([...taken].some((key) => !listed.has(key))) setTaken((held) => new Set([...held].filter((key) => listed.has(key))));
+  }, [pagedPlayed.rows, taken]);
+  const removeViewing = useCallback(async (row: JellyfinPlayRow) => {
+    if (row.watchedAt === null) return;
+    const name = [row.title, row.seriesId ? episodeCode(row, true) : ""].filter(Boolean).join(" ");
+    try {
+      const outcome = await historyRemove(userUUID, row.profileKey || null, row.itemId, row.watchedAt);
+      setTaken((held) => new Set(held).add(viewingKey(row)));
+      toast.success(outcome === "removed" ? `Took that viewing of ${name} out of the history` : `Marked ${name} unwatched`);
+      void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "dashboard" && q.queryKey[1] === "jellyfin" });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not take it out of the history");
+    }
+  }, [historyRemove, userUUID, queryClient]);
   const localTitles = useMemo<LocalTitle[]>(() => {
     const out = new Map<string, LocalTitle>();
     for (const row of [...progress.rows, ...played.rows]) {
@@ -409,7 +431,7 @@ function Configuration({ userUUID, route, activeTab, onClose }: { userUUID: stri
               ? <p className="text-xs text-muted-foreground">Nothing played yet.</p>
               : view === "table"
                 ? <PlayTable rows={played.rows} kind="played" />
-                : <PlayedByDay rows={played.rows} />}
+                : <PlayedByDay rows={played.rows} onRemove={removeViewing} />}
             {played.rows.length > 0 && <><Sentinel key={played.rows.length} onVisible={played.loadMore} /><MoreFooter paged={played} /></>}
           </Shelf>
         )}
