@@ -59,11 +59,11 @@ function Spotlight({ model, show, rest }: { model: YearModel; show: JellyfinYear
   let ahead = 0;
   let sum = 0;
   for (const other of rest) {
-    if (sum + other.episodes >= show.episodes) break;
-    sum += other.episodes;
+    if (sum + other.watchMs >= show.watchMs) break;
+    sum += other.watchMs;
     ahead += 1;
   }
-  const lead = ahead >= 2 ? `More episodes than your next ${ahead} shows put together.` : ahead === 1 ? "More episodes than any other show." : "Level with your next show for the most episodes.";
+  const lead = ahead >= 2 ? `More hours than your next ${ahead} shows put together.` : ahead === 1 ? "More hours than any other show." : "Level with your next show for the most hours.";
   const state = statusWord(show.facts?.status);
   const pct = progress ? Math.round((progress.seen / progress.aired) * 100) : 0;
   const left = progress ? progress.aired - progress.seen : 0;

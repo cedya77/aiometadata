@@ -21,7 +21,7 @@ const logger = consola.withTag('YearReview');
 const database: any = require('../../database');
 const redis: any = require('../../redisClient');
 
-const REVIEW_VERSION = 1;
+const REVIEW_VERSION = 2;
 const RATING_BATCH = 500;
 const SETUP_DIGEST = 12;
 
@@ -102,7 +102,7 @@ function episodesOf(title: YearTitle): number {
 
 function rankShows(timed: TimedYear): YearTitle[] {
   return timed.titles.filter((title) => title.kind === 'series').map((title) => ({ title, episodes: episodesOf(title) }))
-    .sort((a, b) => b.episodes - a.episodes || b.title.watchMs - a.title.watchMs).map(({ title }) => title);
+    .sort((a, b) => b.title.watchMs - a.title.watchMs || b.episodes - a.episodes).map(({ title }) => title);
 }
 
 async function networkOf(config: any, show: YearTitle | undefined): Promise<{ name: string; logo: string | null } | null> {

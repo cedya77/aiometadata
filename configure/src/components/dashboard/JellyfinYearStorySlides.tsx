@@ -74,20 +74,22 @@ export function IntroSlide({ model, owner }: StorySlideProps) {
 }
 
 function aheadOfTheRest(show: JellyfinYearTitle, model: YearModel): string {
-  const others = model.data.titles.filter((title) => title.kind === "series" && title !== show).map((title) => title.episodes).sort((a, b) => b - a);
+  const others = model.data.titles.filter((title) => title.kind === "series" && title !== show).map((title) => title.watchMs).sort((a, b) => b - a);
   let sum = 0;
   let beaten = 0;
-  for (const episodes of others) {
-    if (sum + episodes >= show.episodes) break;
-    sum += episodes;
+  for (const watchMs of others) {
+    if (sum + watchMs >= show.watchMs) break;
+    sum += watchMs;
     beaten += 1;
   }
-  if (beaten >= 2 && beaten === others.length) return "More episodes than every other show you watched put together.";
-  if (beaten >= 2) return `More episodes than your next ${beaten} shows put together.`;
+  if (beaten >= 2 && beaten === others.length) return "More hours than every other show you watched put together.";
+  if (beaten >= 2) return `More hours than your next ${beaten} shows put together.`;
   const second = model.data.titles.find((title) => title.key === model.data.topShows[1]);
-  if (second && show.episodes > second.episodes) return `${plural(show.episodes - second.episodes, "more episode")} than ${displayName(second)}, your number two.`;
-  const share = model.data.totals.shows.plays ? Math.round((show.plays.length / model.data.totals.shows.plays) * 100) : 0;
-  return `${share}% of every episode you played this year.`;
+  const gap = second ? hoursOf(show.watchMs - second.watchMs) : 0;
+  if (second && gap >= 1) return `${plural(gap, "more hour")} than ${displayName(second)}, your number two.`;
+  const showsMs = model.data.titles.reduce((total, title) => total + (title.kind === "series" ? title.watchMs : 0), 0);
+  const share = showsMs ? Math.round((show.watchMs / showsMs) * 100) : 0;
+  return `${share}% of the time you spent on shows this year.`;
 }
 
 export function TopShowSlide({ model }: StorySlideProps) {
