@@ -3075,7 +3075,9 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     url = sourceSized(url, liveKind ?? kind, maxWidth, clientListed(req, 'JELLYFIN_RASTER_LOGO_CLIENTS'));
 
     const relaying = relaysImages(req);
-    const cached = throughPosterCache(url, collectionArt ? 'collection' : liveKind ?? (descriptor?.k === 'episode' && kind === 'primary' ? 'thumb' : kind));
+    // Live TV art goes to the client directly: logo hosts often refuse server addresses.
+    const liveArt = descriptor?.k === 'channel' || descriptor?.k === 'program';
+    const cached = liveArt ? null : throughPosterCache(url, collectionArt ? 'collection' : liveKind ?? (descriptor?.k === 'episode' && kind === 'primary' ? 'thumb' : kind));
     if (cached) {
       const local = builtinPosterCachePath(cached);
       if (local) {
