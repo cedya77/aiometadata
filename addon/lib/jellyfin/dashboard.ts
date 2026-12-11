@@ -2190,6 +2190,19 @@ export async function dashboardWatchRemove(userUUID: string, profile: string | n
   });
 }
 
+export async function dashboardHistoryRemove(userUUID: string, profile: string | null, itemId: string, at: number): Promise<'removed' | 'unwatched' | false | null> {
+  const { runInViewerScope } = require('./viewer');
+  return runInViewerScope(false, async () => {
+    const req = clientRequest(userUUID, profile || null);
+    const { loadConfig } = require('./context');
+    const config = await loadConfig(req).catch(() => null);
+    if (!config || !scopedTo(config, profile)) return null;
+    const outcome = await require('./playstate').recordViewingTakeBack(req, itemId, at);
+    forgetMemos(userUUID);
+    return outcome;
+  });
+}
+
 export async function dashboardSameViewing(userUUID: string, profileKey: string, video: string, at: number, theirs: number): Promise<boolean | 'invalid' | null> {
   const config = await storedConfig(userUUID);
   if (!config) return null;

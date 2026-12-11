@@ -1077,6 +1077,28 @@ export async function recordWatchRemoval(req: any, itemId: string, at: number): 
   return true;
 }
 
+/** Takes one viewing out of the history: a title watched more than once loses that viewing, one watched once is marked unwatched. */
+export async function recordViewingTakeBack(req: any, itemId: string, at: number): Promise<'removed' | 'unwatched' | false> {
+  if (await recordWatchRemoval(req, itemId, at)) return 'removed';
+  const userUUID = req.params?.userUUID;
+  const { loadConfig } = require('./context');
+  const config = userUUID ? await loadConfig(req) : null;
+  const session = config ? await resolveSession(userUUID, itemId) : null;
+  if (!config || !session) return false;
+  const { profileKey } = require('./profiles');
+  const { videoIdAliases } = require('./aliases');
+  const spellings = [session.videoId, ...session.aliases, ...(await videoIdAliases(session.videoId, config).catch(() => [] as string[]))];
+  const runtimeMs = session.runtimeMs ?? 0;
+  const sameViewing = Math.max(runtimeMs > 0 ? runtimeMs : envInt('JELLYFIN_REWATCH_MIN_GAP_MINUTES', 10, 0) * 60_000, 60_000);
+  const database: any = require('../database');
+  const watches: Array<{ video_id: string; watched_at: number }> = await database.listWatchesFor(userUUID, profileKey(config), spellings, true);
+  const viewings = Math.max(0, ...spellings.map((id) => watches.filter((row) => row.video_id === id).length));
+  // Anything but one viewing near `at` means the page was out of date, and a mark would undo more than was asked.
+  if (viewings !== 1 || !watches.some((row) => Math.abs(row.watched_at - at) <= sameViewing)) return false;
+  await recordUnplayed(req, { ItemId: itemId }, 'dashboard');
+  return 'unwatched';
+}
+
 /** The episode and every aired one before it in its series, specials left out. */
 export async function recordPlayedUpTo(req: any, itemId: string, source: PlaySourceId = 'jellyfin'): Promise<void> {
   await markEach(req, { ItemId: itemId }, 'played', 'upTo', source);
