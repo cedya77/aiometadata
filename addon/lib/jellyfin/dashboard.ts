@@ -2,7 +2,7 @@
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { LRUCache } from 'lru-cache';
 import { envInt } from '../../utils/envNumber';
-import { parseStremioId } from './idsCodec';
+import { isLiveJellyfinId, parseStremioId } from './idsCodec';
 import { decodeJellyfinId, stremioIdFor } from './ids';
 import { liveSessions, liveSessionsFor, tellsTrackers, type LiveSession } from './playstate';
 import { syncStatus } from './playstateSync';
@@ -248,7 +248,8 @@ async function playRows(userUUID: string, rows: any[], names: Map<string, string
   return out;
 }
 async function sessionRows(userUUID: string, config: any, names: Map<string, string>): Promise<SessionRow[]> {
-  const own = await liveSessionsFor(userUUID);
+  // A channel has no title or runtime to show here.
+  const own = (await liveSessionsFor(userUUID)).filter((s) => !isLiveJellyfinId(s.itemId));
   const scrobbling = scrobblingTrackers();
   return mapWithConcurrency(own, 2, async (s) => {
     const descriptor = await decodeJellyfinId(s.itemId);

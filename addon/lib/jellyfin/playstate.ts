@@ -708,6 +708,37 @@ export async function recordStopped(req: any, body: any, source: PlaySourceId = 
   await report(req, body, 'stop', source);
 }
 
+/**
+ * A live channel being watched, held only so the session list shows it. Nothing
+ * is written to the history or sent to a tracker, as a channel has no position to keep.
+ */
+export async function recordLiveWatching(req: any, body: any, event: 'start' | 'progress' | 'stop'): Promise<void> {
+  const userUUID = req.params?.userUUID;
+  const itemId = bodyItemId(req, body);
+  if (!userUUID || !itemId) return;
+  const { loadConfig } = require('./context');
+  const config = await loadConfig(req);
+  if (!config) return;
+  const { profileKey } = require('./profiles');
+  const key = `${userUUID}:${profileKey(config)}:${itemId}`;
+  if (event === 'stop') {
+    deletePosition(key);
+    return;
+  }
+  const previous = await getPosition(key);
+  const paused = body?.IsPaused === true || body?.isPaused === true;
+  const device = require('./context').clientInfo(req).deviceId as string;
+  setPosition(key, {
+    positionMs: ticksToMs(body?.PositionTicks ?? body?.positionTicks) ?? 0,
+    at: Date.now(),
+    paused,
+    viewer: req.jellyfin?.profileId ?? previous?.viewer ?? null,
+    device,
+    app: appOf(req),
+    playSession: playSessionOf(body) ?? previous?.playSession,
+  }, previous !== undefined && previous.paused === paused && previous.device === device);
+}
+
 /** The mark-watched a client offers on an item, taken without it being played. */
 // A client marks a season or a whole series with one call on that item's id;
 // the mark applies to each aired episode in it. The table is written for all
