@@ -1677,12 +1677,22 @@ export class DatabaseCore {
     return rows ? rows.map((row: any) => row.user_uuid) : [];
   }
 
-  async listPlaystateInProgressFor(userUUID: string, limit: number, profile: string | null = null): Promise<any[]> {
-    const scoped = profile === null ? '' : (this.type === 'sqlite' ? ' AND profile = ?' : ' AND profile = $3');
-    const query = this.type === 'sqlite'
-      ? `SELECT * FROM jellyfin_playstate WHERE user_uuid = ? AND position_ms > 0${scoped} ORDER BY COALESCE(last_played_at, updated_at) DESC, updated_at, video_id LIMIT ?`
-      : `SELECT * FROM jellyfin_playstate WHERE user_uuid = $1 AND position_ms > 0${scoped} ORDER BY COALESCE(last_played_at, updated_at) DESC, updated_at, video_id LIMIT $2`;
-    return (await this.allQuery(query, profile === null ? [userUUID, limit] : this.type === 'sqlite' ? [userUUID, profile, limit] : [userUUID, limit, profile])) || [];
+  /** A profile filter for a query whose own placeholders end at `$2`: one history, several, or every one when null. */
+  private profileScope(profile: string | string[] | null, column: string): { sql: string; params: string[] } {
+    if (profile === null) return { sql: '', params: [] };
+    const sqlite = this.type === 'sqlite';
+    if (!Array.isArray(profile)) return { sql: ` AND ${column} = ${sqlite ? '?' : '$3'}`, params: [profile] };
+    if (!profile.length) return { sql: ' AND 1 = 0', params: [] };
+    return { sql: ` AND ${column} IN (${profile.map((_, i) => (sqlite ? '?' : `$${i + 3}`)).join(', ')})`, params: profile };
+  }
+
+  async listPlaystateInProgressFor(userUUID: string, limit: number, profile: string | string[] | null = null): Promise<any[]> {
+    const sqlite = this.type === 'sqlite';
+    const scope = this.profileScope(profile, 'profile');
+    const query = sqlite
+      ? `SELECT * FROM jellyfin_playstate WHERE user_uuid = ? AND position_ms > 0${scope.sql} ORDER BY COALESCE(last_played_at, updated_at) DESC, updated_at, video_id LIMIT ?`
+      : `SELECT * FROM jellyfin_playstate WHERE user_uuid = $1 AND position_ms > 0${scope.sql} ORDER BY COALESCE(last_played_at, updated_at) DESC, updated_at, video_id LIMIT $2`;
+    return (await this.allQuery(query, sqlite ? [userUUID, ...scope.params, limit] : [userUUID, limit, ...scope.params])) || [];
   }
 
   async listPlaystatePlayedFor(userUUID: string, limit: number, profile: string | null = null): Promise<any[]> {
@@ -1838,15 +1848,16 @@ export class DatabaseCore {
     return new Set(((await this.allQuery(query, [userUUID, profile])) || []).map((row: any) => String(row.video_id)));
   }
 
-  async listViewingHistory(userUUID: string, limit: number, profile: string | null = null): Promise<any[]> {
+  async listViewingHistory(userUUID: string, limit: number, profile: string | string[] | null = null): Promise<any[]> {
     const sqlite = this.type === 'sqlite';
-    const scoped = profile === null ? '' : ` AND w.profile = ${sqlite ? '?' : '$3'}`;
+    const scope = this.profileScope(profile, 'profile');
+    const scoped = this.profileScope(profile, 'w.profile').sql;
     // The Nth newest time decides the cut, so every row tied at it still takes its place in the full order.
     const cutRow = await this.getQuery(
       sqlite
-        ? `SELECT watched_at FROM jellyfin_watches WHERE user_uuid = ?${profile === null ? '' : ' AND profile = ?'} ORDER BY watched_at DESC LIMIT 1 OFFSET ?`
-        : `SELECT watched_at FROM jellyfin_watches WHERE user_uuid = $1${profile === null ? '' : ' AND profile = $3'} ORDER BY watched_at DESC LIMIT 1 OFFSET $2`,
-      profile === null ? [userUUID, limit - 1] : sqlite ? [userUUID, profile, limit - 1] : [userUUID, limit - 1, profile]
+        ? `SELECT watched_at FROM jellyfin_watches WHERE user_uuid = ?${scope.sql} ORDER BY watched_at DESC LIMIT 1 OFFSET ?`
+        : `SELECT watched_at FROM jellyfin_watches WHERE user_uuid = $1${scope.sql} ORDER BY watched_at DESC LIMIT 1 OFFSET $2`,
+      sqlite ? [userUUID, ...scope.params, limit - 1] : [userUUID, limit - 1, ...scope.params]
     );
     const cut = Number(cutRow?.watched_at) || 0;
     const query = `SELECT w.profile, w.video_id, w.watched_at, w.origin,
@@ -1856,7 +1867,7 @@ export class DatabaseCore {
       LEFT JOIN jellyfin_playstate p ON p.user_uuid = w.user_uuid AND p.profile = w.profile AND p.video_id = w.video_id
       WHERE w.user_uuid = ${sqlite ? '?' : '$1'}${scoped} AND w.watched_at >= ${cut}
       ORDER BY w.watched_at DESC, p.updated_at IS NULL, p.updated_at, w.video_id LIMIT ${sqlite ? '?' : '$2'}`;
-    const params = profile === null ? [userUUID, limit] : sqlite ? [userUUID, profile, limit] : [userUUID, limit, profile];
+    const params = sqlite ? [userUUID, ...scope.params, limit] : [userUUID, limit, ...scope.params];
     return (await this.allQuery(query, params)) || [];
   }
 

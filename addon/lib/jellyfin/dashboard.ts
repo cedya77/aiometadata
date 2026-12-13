@@ -192,6 +192,11 @@ function historyProfiles(config: any, userUUID: string): Array<{ key: string; na
   return out;
 }
 
+/** The histories a dashboard view reads: the one picked, or every current person's, never one left by someone removed. */
+function historyScope(config: any, userUUID: string, history: string | null): string | string[] {
+  return history ?? historyProfiles(config, userUUID).map((p) => p.key);
+}
+
 export function historyKeyOf(config: any, userUUID: string, profile: string | null): string | null {
   if (profile === null) return null;
   const found = listProfiles(config, userUUID).find((p) => (p.id ?? '') === profile);
@@ -1359,8 +1364,8 @@ export async function dashboardConfiguration(userUUID: string, profile: string |
     };
   });
   const [inProgress, recentlyPlayed] = await Promise.all([
-    foldedPlays(userUUID, names, 'progress', history, envInt('JELLYFIN_DASHBOARD_PROGRESS_MAX', 1000, 1)),
-    foldedPlays(userUUID, names, 'played', history, limit),
+    foldedPlays(userUUID, names, 'progress', historyScope(config, userUUID, history), envInt('JELLYFIN_DASHBOARD_PROGRESS_MAX', 1000, 1)),
+    foldedPlays(userUUID, names, 'played', historyScope(config, userUUID, history), limit),
   ]);
   const shown = profiles.filter((p) => history === null || p.key === history);
   const sessions = (await sessionRows(userUUID, config, names)).filter((s) => history === null || s.profileKey === history);
@@ -1385,7 +1390,7 @@ export async function dashboardConfiguration(userUUID: string, profile: string |
 
 export type PlayKind = 'progress' | 'played';
 
-async function foldedPlays(userUUID: string, names: Map<string, string>, kind: PlayKind, profile: string | null, want: number): Promise<{ rows: PlayRow[]; exhausted: boolean }> {
+async function foldedPlays(userUUID: string, names: Map<string, string>, kind: PlayKind, profile: string | string[], want: number): Promise<{ rows: PlayRow[]; exhausted: boolean }> {
   const read = (n: number) => kind === 'progress'
     ? database.listPlaystateInProgressFor(userUUID, n, profile)
     : database.listViewingHistory(userUUID, n, profile);
@@ -1405,7 +1410,7 @@ export async function dashboardPlays(userUUID: string, profile: string | null, k
   if (!config) return null;
   const from = Math.max(0, offset);
   const size = Math.min(100, Math.max(1, limit));
-  const { rows, exhausted } = await foldedPlays(userUUID, profileNames(config, userUUID), kind, historyKeyOf(config, userUUID, profile), from + size);
+  const { rows, exhausted } = await foldedPlays(userUUID, profileNames(config, userUUID), kind, historyScope(config, userUUID, historyKeyOf(config, userUUID, profile)), from + size);
   const page = rows.slice(from);
   return { kind, profile, offset: from, rows: page, done: exhausted || page.length < size };
 }
