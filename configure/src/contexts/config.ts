@@ -21,6 +21,8 @@ export interface TagDef {
   hideKeywords?: string[];
   hideWords?: string[];
   hideGenres?: string[];
+  /** Catalogs and search keep only titles with one of these genres. */
+  onlyGenres?: string[];
 }
 
 export type CardService = 'simkl' | 'mdblist' | 'publicmetadb' | 'anilist' | 'mal';

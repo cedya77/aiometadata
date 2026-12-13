@@ -2,7 +2,7 @@
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import type { TagDef } from '@/contexts/config';
 
-export type TagRules = Partial<Pick<TagDef, 'viewingHours' | 'allowDownloads' | 'hideKeywords' | 'hideWords' | 'hideGenres'>>;
+export type TagRules = Partial<Pick<TagDef, 'viewingHours' | 'allowDownloads' | 'hideKeywords' | 'hideWords' | 'hideGenres' | 'onlyGenres'>>;
 export type ViewingHours = NonNullable<TagDef['viewingHours']>;
 
 export const HOUR_PRESETS: Array<{ label: string; hours: ViewingHours | null }> = [
@@ -50,6 +50,14 @@ export function nowMinute(timeZone: string): number {
 export function samePreset(a: ViewingHours | null | undefined, b: ViewingHours | null): boolean {
   if (!a || !b) return !a && !b;
   return a.start === b.start && a.end === b.end;
+}
+
+export const QUICK_ONLY_GENRES = ['Family', 'Kids', 'Children', 'Animation'];
+
+export function onlySummary(tag: TagDef): string {
+  const genres = tag.onlyGenres ?? [];
+  if (!genres.length) return 'All genres';
+  return genres.length > 2 ? `${genres.slice(0, 2).join(', ')} +${genres.length - 2}` : genres.join(', ');
 }
 
 export const QUICK_HIDE_KEYWORDS = ['violence', 'graphic violence', 'gore', 'nudity', 'sexual content', 'drug use', 'suicide', 'self-harm', 'torture'];

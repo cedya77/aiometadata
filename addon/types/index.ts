@@ -122,6 +122,8 @@ export interface UserConfig {
   exclusionKeywords?: string;
   regexExclusionFilter?: string;
   exclusionGenres?: string;
+  /** Set from the tags an install or Jellyfin user names: only titles with one of these genres show. */
+  inclusionGenres?: string[];
   exclusionTmdbKeywords?: string[];
   tvdbSeasonType?: string;
   animeEpisodeDates?: 'provider' | 'earliest' | 'dub';

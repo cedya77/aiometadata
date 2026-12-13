@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { useEffect, useState, type ReactNode } from 'react';
-import { Ban, ChevronRight, Clock, Download, Minus, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { Ban, ChevronRight, Clock, Download, ListFilter, Minus, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,13 +10,13 @@ import { TmdbKeywordPicker } from '@/components/settings/TmdbKeywordPicker';
 import { cn } from '@/lib/utils';
 import { AGE_RATING_ORDER } from '@/lib/ageRatings';
 import { TAG_COLORS, TAG_COLOR_KEYS } from '@/lib/tagColors';
-import { HOUR_PRESETS, QUICK_HIDE_KEYWORDS, hiddenSummary, inWindow, nowMinute, samePreset, stepTime, type TagRules, type ViewingHours } from '@/lib/tagRules';
+import { HOUR_PRESETS, QUICK_HIDE_KEYWORDS, QUICK_ONLY_GENRES, hiddenSummary, onlySummary, inWindow, nowMinute, samePreset, stepTime, type TagRules, type ViewingHours } from '@/lib/tagRules';
 import { MAX_TAG_NAME_LENGTH, type TagColorKey, type TagDef } from '@/contexts/config';
 
 const RATINGS = ['None', ...AGE_RATING_ORDER];
 const SEGMENTS = Array.from({ length: 48 }, (_, i) => i);
 
-type Section = 'rating' | 'hide' | 'hours';
+type Section = 'rating' | 'only' | 'hide' | 'hours';
 
 interface TagRulesPanelProps {
   tag: TagDef;
@@ -242,6 +242,40 @@ function HideTitlesEditor({ tag, onRules }: { tag: TagDef; onRules: (patch: TagR
   );
 }
 
+function OnlyGenresEditor({ tag, onRules }: { tag: TagDef; onRules: (patch: TagRules) => void }) {
+  const genres = tag.onlyGenres ?? [];
+  const missing = QUICK_ONLY_GENRES.filter((genre) => !genres.some((held) => held.toLowerCase() === genre.toLowerCase()));
+  return (
+    <>
+      <ListField
+        id={`only-genres-${tag.name}`}
+        label="Genres"
+        placeholder="Family, Kids, Animation"
+        value={genres}
+        onChange={(next) => onRules({ onlyGenres: next.length ? next : undefined })}
+      />
+      {missing.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-muted-foreground">Common for kids:</span>
+          {missing.map((genre) => (
+            <button
+              key={genre}
+              type="button"
+              onClick={() => onRules({ onlyGenres: [...genres, genre] })}
+              className="h-6 rounded-full border border-dashed border-muted-foreground/40 px-2.5 text-[11px] text-muted-foreground transition-colors hover:border-muted-foreground hover:text-foreground"
+            >
+              + {genre}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Catalogs and search keep only titles with one of these genres, on installs naming this tag and on Jellyfin. Names match the genres titles show in your display language, and providers spell some differently (Kids, Children), so list each one. Titles with no genres are left out.
+      </p>
+    </>
+  );
+}
+
 export function TagRulesPanel({ tag, timezone, profiles, onRename, onRecolor, onFilters, onRules, onDelete }: TagRulesPanelProps) {
   const [draft, setDraft] = useState(tag.name);
   const [open, setOpen] = useState<Section | null>(null);
@@ -330,6 +364,16 @@ export function TagRulesPanel({ tag, timezone, profiles, onRename, onRecolor, on
         <p className="text-xs text-muted-foreground">
           {rating === 'None' ? 'Every title, whatever its rating.' : `Titles rated ${rating} and lower, in catalogs and search.`}
         </p>
+      </RuleRow>
+
+      <RuleRow
+        icon={<ListFilter className="h-3.5 w-3.5" />}
+        title="Only show genres"
+        summary={onlySummary(tag)}
+        open={open === 'only'}
+        onToggle={() => toggle('only')}
+      >
+        <OnlyGenresEditor tag={tag} onRules={onRules} />
       </RuleRow>
 
       <RuleRow

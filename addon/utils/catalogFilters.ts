@@ -90,7 +90,12 @@ function catalogFiltersActive({ config, catalogConfig, cleanId }: Omit<CatalogFi
     }
   }
 
-  return Boolean(config.exclusionKeywords || config.regexExclusionFilter || config.exclusionGenres || excludedTmdbKeywords(config).size);
+  return Boolean(config.exclusionKeywords || config.regexExclusionFilter || config.exclusionGenres || excludedTmdbKeywords(config).size || includedGenres(config).size);
+}
+
+function includedGenres(config: any): Set<string> {
+  const list = Array.isArray(config?.inclusionGenres) ? config.inclusionGenres : [];
+  return new Set(list.map((genre: unknown) => String(genre).trim().toLowerCase()).filter(Boolean));
 }
 
 function excludedTmdbKeywords(config: any): KeywordMatcher {
@@ -319,6 +324,17 @@ async function applyCatalogFilters(metas: any[], { type, config, catalogConfig, 
     metas = filterMetasByRegex(metas, config.exclusionKeywords || '', config.regexExclusionFilter || '', config.exclusionGenres || '');
     if (before !== metas.length) {
       logger.debug(`Content exclusion filter: removed ${before - metas.length} items`);
+    }
+  }
+
+  const keptGenres = includedGenres(config);
+  if (keptGenres.size) {
+    const before = metas.length;
+    metas = metas.filter((meta: any) =>
+      Array.isArray(meta?.genres) && meta.genres.some((genre: unknown) => keptGenres.has(String(genre).trim().toLowerCase()))
+    );
+    if (before !== metas.length) {
+      logger.debug(`Genre inclusion filter: removed ${before - metas.length} items`);
     }
   }
 
