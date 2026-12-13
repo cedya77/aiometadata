@@ -1945,7 +1945,8 @@ async function getExternalAddonCatalog(type: string, catalogId: string, genre: s
     const stremioSkip = skip ?? (page - 1) * batchSize;
 
     const owner = accountOwner(config);
-    const cursorKey = useCursor ? `catalog-cursor:${owner ? `${userUUID}@${owner}` : userUUID}:${catalogId}:${type}:${genre || 'all'}` : null;
+    const filterPrint = require('../utils/catalogFilters.js').contentFilterPrint(config);
+    const cursorKey = useCursor ? `catalog-cursor:${owner ? `${userUUID}@${owner}` : userUUID}:${catalogId}:${type}:${genre || 'all'}${filterPrint ? `:f=${filterPrint}` : ''}` : null;
     let upstreamSkip: number;
     const seenIds = new Set<string>();
 

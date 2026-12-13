@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import consola from 'consola';
+import { createHash } from 'crypto';
 import { allowsUnrated, hasAgeRatingCap, passesAgeRating } from './ageRating';
 import { trackerConfig } from '../lib/accounts';
 import { keywordMatcher, type KeywordMatcher } from './keywordPatterns';
@@ -91,6 +92,13 @@ function catalogFiltersActive({ config, catalogConfig, cleanId }: Omit<CatalogFi
   }
 
   return Boolean(config.exclusionKeywords || config.regexExclusionFilter || config.exclusionGenres || excludedTmdbKeywords(config).size || includedGenres(config).size);
+}
+
+/** Tells apart the filter sets one configuration's installs and people page through; empty when nothing filters by content. */
+function contentFilterPrint(config: any): string {
+  const parts = [config?.exclusionKeywords, config?.regexExclusionFilter, config?.exclusionGenres, config?.exclusionTmdbKeywords, config?.inclusionGenres, config?.ageRating, config?.allowUnratedContent];
+  if (!parts.some((part) => (Array.isArray(part) ? part.length : part !== undefined && part !== null && part !== ''))) return '';
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 12);
 }
 
 function includedGenres(config: any): Set<string> {
@@ -341,4 +349,4 @@ async function applyCatalogFilters(metas: any[], { type, config, catalogConfig, 
   return metas;
 }
 
-module.exports = { applyCatalogFilters, catalogFiltersActive, isUnreleasedShow };
+module.exports = { applyCatalogFilters, catalogFiltersActive, contentFilterPrint, isUnreleasedShow };
