@@ -11,7 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { type ManifestCatalog } from '@/lib/collectionBuilder/manifestSources';
 import { TERMS, type Target } from '@/lib/collectionBuilder/terms';
-import { findFolder, hasNuvioCollectionSettings, mapFolder, parentFolderOf, type CollectionDraft, type FolderDraft, type SourceDraft } from '@shared/types';
+import { findFolder, mapFolder, parentFolderOf, type CollectionDraft, type FolderDraft, type SourceDraft } from '@shared/types';
 import { isNativeSource } from '@shared/catalogReconstruction';
 
 import { FolderCard } from './FolderCard';
@@ -79,7 +79,6 @@ export function CollectionEditor({
 }) {
   const terms = TERMS[target];
   const [showNuvioBox, setShowNuvioBox] = useState(target === 'nuvio');
-  const nuvioBoxVisible = target === 'nuvio' || hasNuvioCollectionSettings(entry);
   const uid = useId();
   const titleRef = useRef<HTMLInputElement>(null);
 
@@ -133,7 +132,6 @@ export function CollectionEditor({
 
       <UserTagsField tags={userTags} value={entry.tags} onChange={next => update({ tags: next })} />
 
-      {nuvioBoxVisible && (
       <div className="space-y-3 rounded-xl border border-cyan-400/20 bg-cyan-500/10 p-3">
         <button
           type="button"
@@ -141,10 +139,7 @@ export function CollectionEditor({
           className="flex w-full items-center gap-2 text-left"
         >
           <Tv className="h-4 w-4 shrink-0 text-cyan-400" />
-          <Label className="cursor-pointer text-sm font-medium text-cyan-300">Nuvio presentation</Label>
-          <span className="text-xs text-muted-foreground">
-            {target === 'jellyfin' ? 'Set here, unused by Jellyfin' : 'Jellyfin ignores these'}
-          </span>
+          <Label className="cursor-pointer text-sm font-medium text-cyan-300">Presentation</Label>
           <span className="flex-1" />
           <span className="text-xs text-muted-foreground">{showNuvioBox ? 'Hide' : 'Show'}</span>
         </button>
@@ -178,6 +173,7 @@ export function CollectionEditor({
               onCheckedChange={value => update({ pinToTop: value })}
             />
             <Label htmlFor={`${uid}-pin`} className="text-sm font-medium">Pin to top</Label>
+            <ScopeChip scope="nuvio" />
           </div>
           <div className="flex items-center gap-2">
             <Switch
@@ -186,6 +182,7 @@ export function CollectionEditor({
               onCheckedChange={value => update({ focusGlowEnabled: value })}
             />
             <Label htmlFor={`${uid}-glow`} className="text-sm font-medium">Focus glow</Label>
+            <ScopeChip scope="nuvio" />
           </div>
           <div className="flex items-center gap-2">
             <Switch
@@ -196,10 +193,12 @@ export function CollectionEditor({
             <Label htmlFor={`${uid}-all-tab`} className="text-sm font-medium">Show &ldquo;All&rdquo; tab</Label>
           </div>
         </div>
+        <p className="text-xs text-muted-foreground">
+          On Jellyfin, apps that read AIOStreams&apos; extensions follow the view mode and the &ldquo;All&rdquo; tab. Other Jellyfin apps lay folders out their own way.
+        </p>
         </>
         )}
       </div>
-      )}
 
       {nativeCount > 0 && (
         <div className="flex flex-col gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 @2xl:flex-row @2xl:items-center @2xl:justify-between">
