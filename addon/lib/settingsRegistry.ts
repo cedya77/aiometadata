@@ -4952,6 +4952,28 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     default: '',
     requiresRestart: true,
   },
+  {
+    key: 'SOCKS_PROXY_CONNECT_TIMEOUT_MS',
+    envVar: 'SOCKS_PROXY_CONNECT_TIMEOUT_MS',
+    label: 'SOCKS Proxy Connect Timeout (ms)',
+    description: 'How long the TMDB, MAL and MDBList SOCKS proxies get to open a connection through to the service.',
+    category: 'Proxy',
+    type: 'number',
+    default: 10000,
+    min: 1000,
+    requiresRestart: true,
+  },
+  {
+    key: 'SOCKS_PROXY_MAX_CONNECTION_AGE_MS',
+    envVar: 'SOCKS_PROXY_MAX_CONNECTION_AGE_MS',
+    label: 'SOCKS Proxy Connection Age (ms)',
+    description: 'Opens fresh connections through the TMDB, MAL and MDBList SOCKS proxies once the current ones are this old; each finishes its request first. With a rotating proxy every fresh connection gets a new exit IP. 0 keeps connections for as long as they are in use.',
+    category: 'Proxy',
+    type: 'number',
+    default: 0,
+    min: 0,
+    requiresRestart: true,
+  },
 
   // --- Diagnostics ---
   {

@@ -13,7 +13,7 @@ import { envInt } from "./envNumber.js";
 import { noteTrackerCall } from "./trackerCalls";
 const consola = require('consola');
 const crypto = require('crypto');
-const { socksDispatcher } = require('fetch-socks');
+const { socksProxyDispatcher } = require('./socksProxy');
 const { Agent, ProxyAgent } = require('undici');
 
 const logger = consola.withTag('MDBList');
@@ -39,13 +39,7 @@ if (MDBLIST_SOCKS_PROXY_URL) {
   try {
     const proxyUrlObj = new URL(MDBLIST_SOCKS_PROXY_URL);
     if (proxyUrlObj.protocol === 'socks5:' || proxyUrlObj.protocol === 'socks4:') {
-      mdblistDispatcher = socksDispatcher({
-        type: proxyUrlObj.protocol === 'socks5:' ? 5 : 4,
-        host: proxyUrlObj.hostname,
-        port: parseInt(proxyUrlObj.port),
-        userId: proxyUrlObj.username,
-        password: proxyUrlObj.password,
-      });
+      mdblistDispatcher = socksProxyDispatcher(proxyUrlObj);
       logger.info(`[MDBList] SOCKS proxy is enabled for MDBList API via fetch-socks.`);
     } else {
       logger.error(`[MDBList] Unsupported proxy protocol: ${proxyUrlObj.protocol}. Falling back.`);

@@ -2,7 +2,7 @@
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { createHash } from 'crypto';
 import { fetch, Agent, ProxyAgent } from 'undici';
-import { socksDispatcher } from 'fetch-socks';
+import { socksProxyDispatcher } from '../utils/socksProxy';
 import { scrapeSingleImdbResultByTitle, getMetaFromImdbIo } from './imdb';
 import requestTracker from './requestTracker';
 import consola from 'consola';
@@ -96,13 +96,7 @@ if (SOCKS_PROXY_URL) {
   try {
     const proxyUrlObj = new URL(SOCKS_PROXY_URL);
     if (proxyUrlObj.protocol === 'socks5:' || proxyUrlObj.protocol === 'socks4:') {
-      dispatcher = socksDispatcher({
-        type: proxyUrlObj.protocol === 'socks5:' ? 5 : 4,
-        host: proxyUrlObj.hostname,
-        port: parseInt(proxyUrlObj.port),
-        userId: proxyUrlObj.username,
-        password: proxyUrlObj.password,
-      });
+      dispatcher = socksProxyDispatcher(proxyUrlObj);
       consola.info(`[TMDB] SOCKS proxy is enabled for undici via fetch-socks.`);
     } else {
       console.error(`[TMDB] Unsupported proxy protocol: ${proxyUrlObj.protocol}. Falling back.`);
