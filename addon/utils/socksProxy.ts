@@ -62,7 +62,7 @@ export function socksProxyDispatcher(proxyUrl: URL): Dispatcher {
     password: proxyUrl.password,
   } as const;
   const connectTimeout = envInt('SOCKS_PROXY_CONNECT_TIMEOUT_MS', 10_000, 1000);
-  const make = () => socksDispatcher(proxy, { connect: { timeout: connectTimeout } });
+  const make = () => socksDispatcher(proxy, { connect: { timeout: connectTimeout, allowH2: false } });
   const maxAgeMs = envInt('SOCKS_PROXY_MAX_CONNECTION_AGE_MS', 0, 0);
   return maxAgeMs > 0 ? new AgingDispatcher(make, maxAgeMs) : make();
 }
