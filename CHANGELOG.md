@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [4.3.2](https://github.com/cedya77/aiometadata/compare/v4.3.1...v4.3.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* **cache:** leave expiring keys to Redis instead of a scheduled cleanup ([0d133f8](https://github.com/cedya77/aiometadata/commit/0d133f8fabfd241274d5bfe6eb837dac222a8672))
+* **dashboard:** keep the settings menu below the header while scrolling ([e326f21](https://github.com/cedya77/aiometadata/commit/e326f213a499f1db46ccceea637bc48b6363d6f1))
+* **jellyfin:** ask IntroDB and PublicMetaDB for skip markers on anime played by Kitsu or MAL id ([32720a5](https://github.com/cedya77/aiometadata/commit/32720a5883059a4a2103b12e0874244d3b909839))
+
+
+### Performance Improvements
+
+* **cache:** decode cached values without a new Buffer per read ([4e62405](https://github.com/cedya77/aiometadata/commit/4e624056b61e290a311faa09a13e97be7790514d))
+* **compression:** compress brotli responses with a 256 KB window ([3a8f665](https://github.com/cedya77/aiometadata/commit/3a8f6656ff7e0b37469c8fef23fe58a9e8199e78))
+* **manifest:** read the config from the config cache ([fd496a7](https://github.com/cedya77/aiometadata/commit/fd496a764fd2e0916d2b68b8d1e5f1c8990346ee))
+* **responses:** send JSON from pooled buffers instead of a new Buffer per response ([0a9ae2c](https://github.com/cedya77/aiometadata/commit/0a9ae2c21c3dfdf530011313636162688669187c))
+
 ## [4.3.1](https://github.com/cedya77/aiometadata/compare/v4.3.0...v4.3.1) (2026-12-13)
 
 
