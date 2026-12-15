@@ -618,7 +618,7 @@ export function useClearCache() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (type: 'all' | 'expired' | 'metadata') => {
+    mutationFn: async (type: 'all' | 'metadata') => {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
       };

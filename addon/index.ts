@@ -8784,19 +8784,7 @@ addon.post("/api/dashboard/maintenance/execute", requireDashboardAdmin, async (r
     let result: any = { success: false, message: '' };
     
     // Handle maintenance tasks
-    if (taskId === 1) { // Clear expired cache entries
-      if (action === 'restart' || action === 'enable') {
-        try {
-          const dashboardApi = getDashboardAPI();
-          result = await dashboardApi.clearExpiredCacheEntries();
-        } catch (error) {
-          consola.error('[Maintenance Task] Error clearing expired cache:', error);
-          result = { success: false, message: `Failed to clear expired cache: ${error.message}` };
-        }
-      } else if (action === 'stop') {
-        result = { success: true, message: 'Cache cleanup task completed' };
-      }
-    } else if (taskId === 2) { // Update anime-list XML
+    if (taskId === 2) { // Update anime-list XML
       if (action === 'restart' || action === 'enable') {
         try {
           const { forceUpdateAnimeListXml } = require('./lib/anime-list-mapper');
@@ -8917,27 +8905,7 @@ addon.post("/api/dashboard/maintenance/execute", requireDashboardAdmin, async (r
         const { stopComprehensiveWarming } = require('./lib/comprehensiveCatalogWarmer');
         result = stopComprehensiveWarming();
       }
-    } else if (taskId === 10) { // Cache Cleanup Scheduler Control
-      const { getCacheCleanupScheduler } = require('./lib/cacheCleanupScheduler');
-      const scheduler = getCacheCleanupScheduler();
-      
-      if (action === 'restart' || action === 'enable') {
-        if (scheduler) {
-          scheduler.start();
-          result = { success: true, message: 'Cache cleanup scheduler started' };
-        } else {
-          result = { success: false, message: 'Cache cleanup scheduler not available' };
-        }
-      } else if (action === 'stop') {
-        if (scheduler) {
-          scheduler.stop();
-          result = { success: true, message: 'Cache cleanup scheduler stopped' };
-        } else {
-          result = { success: false, message: 'Cache cleanup scheduler not available' };
-        }
-      }
     } else {
-      // Handle other maintenance tasks (cache cleanup, etc.)
       result = { success: false, message: 'Task execution not implemented yet' };
     }
     

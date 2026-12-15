@@ -540,22 +540,6 @@ This feature warms **ALL** enabled catalogs (TMDB, MAL, MDBList, Custom Manifest
 
 ---
 
-## Cache Cleanup Scheduler
-
-### `CACHE_CLEANUP_AUTO_ENABLED`
-- **Default**: `true`
-- **Description**: Enable/disable automatic cache cleanup scheduling
-- **Example**: `CACHE_CLEANUP_AUTO_ENABLED=false`
-- **Note**: When disabled, cache cleanup can still be triggered manually via the dashboard
-
-### `CACHE_CLEANUP_WINDOW`
-- **Default**: *(any time)*
-- **Description**: The hours automatic cache cleanup may run, as `start-end` in the server's time zone (`TZ`). Cleanup runs every 6 hours; one that comes due outside the hours waits for them to open.
-- **Example**: `CACHE_CLEANUP_WINDOW=03:00-05:00`
-- **Replaces**: `CACHE_CLEANUP_QUIET_HOURS_ENABLED` and `CACHE_CLEANUP_QUIET_HOURS`. Those still work when this is unset; values saved in the dashboard are converted on the next start.
-
----
-
 ## In-Memory Cache Limits
 
 These caps bound the per-process heap used by module-level caches. The defaults are sized for a typical public instance; raise them on high-traffic deployments with many unique user API keys, lower them on memory-constrained hosts.
@@ -1358,10 +1342,6 @@ MAL_WARMUP_DECADES=true
 
 # Cache
 ENABLE_CACHE_WARMING=true
-
-# Cache Cleanup Scheduler
-CACHE_CLEANUP_AUTO_ENABLED=true
-CACHE_CLEANUP_WINDOW=
 ```
 
 ### Shared Hosting Setup (.env)

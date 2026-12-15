@@ -328,9 +328,7 @@ async function startServer(): Promise<void> {
   const { startRecommendationRefresh } = require('./utils/recommendations/refresh.js');
   startRecommendationRefresh();
 
-  const { startCacheCleanupScheduler } = require('./lib/cacheCleanupScheduler.js');
   const indexModule = require('./index.js');
-  startCacheCleanupScheduler(indexModule.getDashboardAPI());
 
   indexModule.startEssentialWarmingSchedules();
   indexModule.startMovieLensSyncSchedule();

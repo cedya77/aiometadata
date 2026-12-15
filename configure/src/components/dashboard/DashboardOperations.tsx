@@ -204,7 +204,7 @@ export function DashboardOperations({ data, loading, activeTab }: { data: any; l
     }
   }, [data]);
 
-  const handleClearCache = async (type: 'all' | 'expired' | 'metadata') => {
+  const handleClearCache = async (type: 'all' | 'metadata') => {
     clearCacheMutation.mutate(type, {
       onSuccess: (result) => {
         const message = result.keyCount !== undefined
@@ -460,21 +460,6 @@ export function DashboardOperations({ data, loading, activeTab }: { data: any; l
           </div>
           <div className="flex justify-center mt-3 pt-3 border-t">
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <Button
-                onClick={() => handleClearCache("expired")}
-                variant="outline"
-                size="sm"
-                disabled={cacheClearing}
-              >
-                {cacheClearing ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <>
-                    <Clock className="h-4 w-4 mr-1.5" />
-                    Clear Expired
-                  </>
-                )}
-              </Button>
               <Button
                 onClick={() => handleClearCache("metadata")}
                 variant="outline"

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-export type WindowJob = 'CATALOG_WARMUP' | 'MAL_WARMUP' | 'CACHE_CLEANUP';
+export type WindowJob = 'CATALOG_WARMUP' | 'MAL_WARMUP';
 
 export interface RunWindow {
   start: number;
@@ -12,7 +12,6 @@ export interface RunWindow {
 const QUIET_HOURS: Record<WindowJob, { enabled: string; range: string; fallback: string; pauses: boolean; utc: boolean }> = {
   CATALOG_WARMUP: { enabled: 'CATALOG_WARMUP_QUIET_HOURS_ENABLED', range: 'CATALOG_WARMUP_QUIET_HOURS', fallback: '02:00-06:00', pauses: true, utc: false },
   MAL_WARMUP: { enabled: 'MAL_WARMUP_QUIET_HOURS_ENABLED', range: 'MAL_WARMUP_QUIET_HOURS_RANGE', fallback: '2-8', pauses: false, utc: true },
-  CACHE_CLEANUP: { enabled: 'CACHE_CLEANUP_QUIET_HOURS_ENABLED', range: 'CACHE_CLEANUP_QUIET_HOURS', fallback: '02:00-06:00', pauses: true, utc: false },
 };
 
 export const WINDOW_JOBS = Object.keys(QUIET_HOURS) as WindowJob[];

@@ -5160,25 +5160,6 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
 
   // --- Cache ---
   {
-    key: 'CACHE_CLEANUP_AUTO_ENABLED',
-    envVar: 'CACHE_CLEANUP_AUTO_ENABLED',
-    label: 'Auto Cache Cleanup',
-    description: 'Run the scheduled cache cleanup job automatically',
-    category: 'Cache',
-    type: 'boolean',
-    default: true,
-  },
-  {
-    key: 'CACHE_CLEANUP_WINDOW',
-    envVar: 'CACHE_CLEANUP_WINDOW',
-    label: 'Cleanup Hours',
-    description: "When automatic cache cleanup may run, as start-end in the server's time zone (TZ), e.g. 04:00-06:00. A range past midnight wraps, like 22:00-02:00. Empty runs at any hour.",
-    category: 'Cache',
-    type: 'string',
-    default: '',
-    validate: isWindowValue,
-  },
-  {
     key: 'CACHE_RETRY_DELAY',
     envVar: 'CACHE_RETRY_DELAY',
     label: 'Cache Retry Delay (ms)',

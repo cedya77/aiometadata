@@ -77,7 +77,6 @@ const MEDIA_ID_PATTERNS = [
 ];
 
 const isCompleteMediaId = (token) => MEDIA_ID_PATTERNS.some((re) => re.test(token));
-const { getCacheCleanupScheduler } = require('./cacheCleanupScheduler');
 const { getAnimeListXmlStats } = require('./anime-list-mapper');
 const { getIdMapperStats, getKitsuImdbStats, getAnimeApiStats, getMemoryStats: getIdMapperMemoryStats } = require('./id-mapper');
 const { getIdMappingsStats } = require('./id-mappings');
@@ -1464,37 +1463,6 @@ class DashboardAPI {
     try {
       const tasks = [];
 
-      // 1. Cache cleanup scheduler status
-      try {
-        const scheduler = getCacheCleanupScheduler();
-        
-        if (scheduler) {
-          const schedulerStatus = scheduler.getStatus();
-          const schedulerEnabled = process.env.CACHE_CLEANUP_AUTO_ENABLED !== 'false';
-          
-          tasks.push({
-            id: 1,
-            name: "Cache Cleanup",
-            status: schedulerEnabled ? (schedulerStatus.isRunning ? "running" : "completed") : "disabled",
-            lastRun: schedulerStatus.lastRun ? this.getTimeAgo(new Date(schedulerStatus.lastRun)) : "Never",
-            description: "Removes expired keys from Redis cache (auto-scheduled every 6 hours)",
-            nextRun: schedulerEnabled ? (schedulerStatus.nextRun ? this.getTimeUntil(new Date(schedulerStatus.nextRun)) : "Scheduled") : "Disabled",
-            category: "cleanup"
-          });
-        }
-      } catch (error) {
-        logger.warn("Failed to get cache cleanup scheduler status:", error.message);
-        tasks.push({
-          id: 1,
-          name: "Cache Cleanup",
-          status: "error",
-          lastRun: "Unknown",
-          description: "Removes expired keys from Redis cache",
-          nextRun: "Unknown",
-          category: "cleanup"
-        });
-      }
-
       // 2. Anime-list XML update task - check actual update timestamps
       try {
         const animeListStats = getAnimeListXmlStats();
@@ -2087,172 +2055,6 @@ class DashboardAPI {
     }
   }
 
-  // Check how many keys are expiring soon (without actually deleting them)
-  async checkExpiredKeysCount() {
-    try {
-      if (!this.cache) {
-        return { count: 0, totalKeys: 0, noTtlCount: 0, error: "Cache not available" };
-      }
-
-      const scanResult = await this.scanExpiringKeys();
-
-      if (scanResult.noTtlCount > 1000) {
-        logger.warn(`[Cache Cleanup] Found ${scanResult.noTtlCount} keys with no TTL (potential leaks)`);
-      }
-
-      return {
-        count: scanResult.expiringCount,
-        totalKeys: scanResult.totalKeys,
-        noTtlCount: scanResult.noTtlCount
-      };
-    } catch (error) {
-      logger.error("[Cache Cleanup Scheduler] Error checking expired keys:", error);
-      return { count: 0, totalKeys: 0, noTtlCount: 0, error: error.message };
-    }
-  }
-
-  async scanExpiringKeys(options = {}) {
-    const {
-      deleteKeys = false,
-      scanCount = 1000,
-      deleteBatchSize = 100
-    } = options;
-
-    if (!this.cache) {
-      throw new Error("Cache not available");
-    }
-
-    let cursor = '0';
-    let expiringCount = 0;
-    let totalKeys = 0;
-    let noTtlCount = 0;
-    let deletedCount = 0;
-
-    do {
-      const reply = await this.cache.scan(cursor, 'COUNT', scanCount);
-      cursor = reply[0];
-      const keys = reply[1];
-
-      if (keys.length === 0) {
-        continue;
-      }
-
-      totalKeys += keys.length;
-
-      const pipeline = this.cache.pipeline();
-      keys.forEach(key => pipeline.ttl(key));
-      const ttls = await pipeline.exec();
-
-      const expiringKeysBatch = [];
-      ttls.forEach(([err, ttl], index) => {
-        if (err) {
-          return;
-        }
-
-        if (ttl > 0 && ttl < 3600) {
-          expiringCount++;
-
-          if (deleteKeys) {
-            const expiringKey = keys[index];
-            if (expiringKey) {
-              expiringKeysBatch.push(expiringKey);
-            }
-          }
-        } else if (ttl === -1) {
-          noTtlCount++;
-        }
-      });
-
-      if (deleteKeys && expiringKeysBatch.length > 0) {
-        for (let i = 0; i < expiringKeysBatch.length; i += deleteBatchSize) {
-          const batch = expiringKeysBatch.slice(i, i + deleteBatchSize);
-          await this.cache.del(...batch);
-          deletedCount += batch.length;
-          forgetAllHeld();
-        }
-      }
-    } while (cursor !== '0');
-
-    return {
-      expiringCount,
-      totalKeys,
-      noTtlCount,
-      deletedCount
-    };
-  }
-
-  // Smart cache cleanup scheduler
-  async runScheduledCacheCleanup() {
-    try {
-      const cleanupResult = await this.scanExpiringKeys({ deleteKeys: true });
-
-      if (cleanupResult.noTtlCount > 1000) {
-        logger.warn(`[Cache Cleanup] Found ${cleanupResult.noTtlCount} keys with no TTL (potential leaks)`);
-      }
-
-      if (cleanupResult.deletedCount === 0) {
-        return {
-          success: true,
-          skipped: true,
-          message: `No expiring keys found out of ${cleanupResult.totalKeys} total keys`,
-          clearedCount: 0,
-          remainingCount: cleanupResult.totalKeys,
-          noTtlCount: cleanupResult.noTtlCount
-        };
-      }
-
-      await this.cache.set("maintenance:last_cache_cleanup", Date.now().toString());
-
-      const finalKeyCount = await this.cache.dbsize();
-      return {
-        success: true,
-        skipped: false,
-        message: `Expired cache cleanup completed. Cleared ${cleanupResult.deletedCount} expiring keys. ${finalKeyCount} keys remain.`,
-        clearedCount: cleanupResult.deletedCount,
-        remainingCount: finalKeyCount,
-        scannedKeyCount: cleanupResult.totalKeys,
-        noTtlCount: cleanupResult.noTtlCount
-      };
-    } catch (error) {
-      logger.error("[Cache Cleanup Scheduler] Error in scheduled cleanup:", error);
-      return { success: false, skipped: false, message: error.message };
-    }
-  }
-
-  // Clear expired cache entries (for maintenance task)
-  async clearExpiredCacheEntries() {
-    try {
-      if (!this.cache) {
-        throw new Error("Cache not available");
-      }
-
-      const cleanupResult = await this.scanExpiringKeys({ deleteKeys: true });
-
-      if (cleanupResult.noTtlCount > 1000) {
-        logger.warn(`[Cache Cleanup] Found ${cleanupResult.noTtlCount} keys with no TTL (potential leaks)`);
-      }
-
-      // Update maintenance task status
-      await this.cache.set("maintenance:last_cache_cleanup", Date.now().toString());
-
-      const finalKeyCount = await this.cache.dbsize();
-      const message = `Expired cache cleanup completed. Cleared ${cleanupResult.deletedCount} expiring keys. ${finalKeyCount} keys remain.`;
-
-      //logger.debug(`[Maintenance Task] ${message}`);
-      return {
-        success: true,
-        message,
-        clearedCount: cleanupResult.deletedCount,
-        remainingCount: finalKeyCount,
-        scannedKeyCount: cleanupResult.totalKeys,
-        noTtlCount: cleanupResult.noTtlCount
-      };
-    } catch (error) {
-      logger.error("[Maintenance Task] Error clearing expired cache entries:", error);
-      return { success: false, message: error.message };
-    }
-  }
-
   async lookupTitleForMetaId(id) {
     if (!this.cache) return null;
     for (const type of ['series', 'movie']) {
@@ -2448,12 +2250,6 @@ class DashboardAPI {
           // Wait for cache warming to complete
           await new Promise((resolve) => setTimeout(resolve, 3000));
           break;
-          
-        case "expired": {
-          const cleanupResult = await this.scanExpiringKeys({ deleteKeys: true });
-          deletedCount = cleanupResult.deletedCount;
-          break;
-        }
           
         case "metadata":
           // Clear metadata-related keys using SCAN with MATCH

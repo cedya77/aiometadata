@@ -60,7 +60,7 @@ async function deleteRow(key: string): Promise<void> {
   }
 }
 
-const JOB_NAMES = { CATALOG_WARMUP: 'catalog warming', MAL_WARMUP: 'MAL warming', CACHE_CLEANUP: 'cache cleanup' } as const;
+const JOB_NAMES = { CATALOG_WARMUP: 'catalog warming', MAL_WARMUP: 'MAL warming' } as const;
 
 async function convertQuietHours(): Promise<void> {
   for (const job of WINDOW_JOBS) {
