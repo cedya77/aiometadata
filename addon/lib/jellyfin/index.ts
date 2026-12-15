@@ -6,6 +6,7 @@ import consola from 'consola';
 import { envInt } from '../../utils/envNumber';
 import { tmdbBackdropSize, tmdbLandscapeSize, tmdbLogoSize, tmdbPosterSize } from '../../utils/tmdbImageSize';
 import { mapWithConcurrency } from '../../utils/concurrency';
+import { sendJson } from '../../utils/sendJsonText';
 import { hasAgeRatingCap } from '../../utils/ageRating';
 import { createHash, randomUUID, timingSafeEqual } from 'crypto';
 import {
@@ -682,7 +683,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     const send = (body: any) => {
       if (res.headersSent) return res;
       if (!res.get('Content-Type')) res.set('Content-Type', 'application/json');
-      return res.send(JSON.stringify(body, jsonReplacer(appleTv)));
+      return sendJson(req, res, body, jsonReplacer(appleTv));
     };
     res.json = (body: any) => {
       const rating = res.statusCode < 300 ? withCriticRatings(body, oneIdAsked(req.query)) : null;

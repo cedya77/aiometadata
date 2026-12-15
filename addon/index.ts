@@ -35,6 +35,7 @@ const { getSetting } = require('./lib/settingsService');
 const consola = require('consola');
 const aiCatalogLogger = consola.withTag('AICatalog');
 const { stripReleaseAvailabilityForResponse } = require('./utils/releaseAvailability');
+const { sendJson } = require('./utils/sendJsonText');
 
 const configApi = require('./lib/configApi');
 const database = require('./lib/database');
@@ -621,6 +622,10 @@ const respond = function (req, res, data, opts?) {
 
   // Jellyfin's own reads stay in the process and date films by their home release.
   if (req.params?.forJellyfin !== '1') stripReleaseAvailabilityForResponse(data);
+  // Jellyfin's in-process reads take the object itself.
+  if (req.params?.forJellyfin !== '1' && data !== null && typeof data === 'object' && !ArrayBuffer.isView(data)) {
+    return sendJson(req, res, data);
+  }
   res.send(data);
 };
 

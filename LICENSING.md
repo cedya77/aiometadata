@@ -48,6 +48,8 @@ whole folder):
 - `addon/lib/stremioEventStatus.ts`
 - `addon/lib/stremioEvents.ts`
 - `addon/lib/trackerActivity.ts`
+- `addon/utils/bodyBuffers.ts`
+- `addon/utils/gzipResponse.ts`
 - `addon/utils/socksProxy.ts`
 - `addon/utils/titleMatch.ts`
 - `addon/utils/yieldEvery.ts`
