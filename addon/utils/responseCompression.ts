@@ -2,6 +2,8 @@
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 export {};
 
+const zlib: any = require('zlib');
+
 const compressionMiddleware: any = require('compression');
 const { getSetting }: any = require('../lib/settingsService');
 const { POSTER_CACHE_ROUTE }: any = require('../lib/posterCache/config');
@@ -41,7 +43,12 @@ function shouldCompressResponse(req: any, res: any): boolean {
 }
 
 function createResponseCompression(): any {
-  return compressionMiddleware({ filter: shouldCompressResponse });
+  // At brotli's default 4 MB window each response forces far more full garbage
+  // collections than gzip; a 256 KB window compresses JSON pages just as well.
+  return compressionMiddleware({
+    filter: shouldCompressResponse,
+    brotli: { params: { [zlib.constants.BROTLI_PARAM_LGWIN]: 18 } },
+  });
 }
 
 module.exports = {
