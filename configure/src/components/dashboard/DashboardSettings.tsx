@@ -636,7 +636,8 @@ export function DashboardSettings({ data }: DashboardSettingsProps) {
         </AlertDialogContent>
       </AlertDialog>
       <div className="flex gap-6">
-      <nav className="hidden lg:block w-52 shrink-0 sticky top-0 self-start space-y-1">
+      {/* Below the dashboard's 57px header, with room to scroll when the list is taller than the window. */}
+      <nav className="hidden lg:block w-52 shrink-0 sticky top-[73px] self-start max-h-[calc(100vh-89px)] overflow-y-auto space-y-1">
         {categories.map((cat) => (
           <button
             key={cat}
@@ -663,7 +664,7 @@ export function DashboardSettings({ data }: DashboardSettingsProps) {
           </div>
         )}
         {categories.map((cat) => (
-          <Card key={cat} id={`settings-cat-${cat}`}>
+          <Card key={cat} id={`settings-cat-${cat}`} className="scroll-mt-[73px]">
             <CardHeader className="pb-2">
               <div className="flex items-center gap-2">
                 {CATEGORY_ICONS[cat] || <Settings className="h-5 w-5" />}
