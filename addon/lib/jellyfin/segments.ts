@@ -17,12 +17,18 @@ export interface Segment {
   endMs: number;
 }
 
+interface EpisodeAt {
+  season: number;
+  episode: number;
+}
+
 interface Lookup {
   imdbId?: string | null;
   tmdbId?: string | number | null;
   kind: 'movie' | 'episode';
-  season?: number | null;
-  episode?: number | null;
+  // IMDb and TMDB can number a show's seasons differently, so each has its own.
+  imdbEpisode?: EpisodeAt | null;
+  tmdbEpisode?: EpisodeAt | null;
   malId?: number | null;
   malEpisode?: number | null;
   runtimeMs?: number | null;
@@ -40,13 +46,13 @@ function range(type: SegmentType, start: unknown, end: unknown): Segment | null 
 }
 
 async function fromPublicMetaDb(apiKey: string, lookup: Lookup): Promise<Segment[]> {
-  if (!lookup.tmdbId) return [];
+  if (!lookup.tmdbId || (lookup.kind === 'episode' && !lookup.tmdbEpisode)) return [];
   const { fetchSkips } = require('../../utils/publicmetadbUtils');
   const items = await fetchSkips(apiKey, {
     tmdbId: lookup.tmdbId,
     mediaType: lookup.kind === 'movie' ? 'movie' : 'tv',
-    season: lookup.season,
-    episode: lookup.episode,
+    season: lookup.tmdbEpisode?.season ?? null,
+    episode: lookup.tmdbEpisode?.episode ?? null,
   });
   // Streaming releases first: that is what a stream addon plays.
   const ordered = [...items].sort((a: any, b: any) => (a.source === 'streaming' ? 0 : 1) - (b.source === 'streaming' ? 0 : 1));
@@ -63,10 +69,11 @@ async function fromPublicMetaDb(apiKey: string, lookup: Lookup): Promise<Segment
 // Reads need no key; the id is IMDb's and the numbering the show's own.
 async function fromIntroDb(lookup: Lookup): Promise<Segment[]> {
   const movie = lookup.kind === 'movie';
-  if (!lookup.imdbId || (!movie && (lookup.season === null || lookup.season === undefined || !lookup.episode))) return [];
-  const params = new URLSearchParams(movie
+  const at = lookup.imdbEpisode;
+  if (!lookup.imdbId || (!movie && !at)) return [];
+  const params = new URLSearchParams(movie || !at
     ? { imdb_id: String(lookup.imdbId), is_movie: 'true' }
-    : { imdb_id: String(lookup.imdbId), season: String(lookup.season), episode: String(lookup.episode) });
+    : { imdb_id: String(lookup.imdbId), season: String(at.season), episode: String(at.episode) });
   const response = await httpGet(`${baseUrl('INTRODB_BASE_URL', 'https://api.introdb.app')}/segments?${params.toString()}`, {
     headers: { accept: 'application/json' },
     timeout: envInt('INTRODB_TIMEOUT_MS', 5000, 500),
@@ -164,21 +171,6 @@ async function fromAniSkip(lookup: Lookup): Promise<Segment[]> {
   return out;
 }
 
-/** The MAL entry and episode number an episode id is known under, if any. */
-export async function malEpisodeFor(videoId: string | null, config: any = {}): Promise<{ malId: number; malEpisode: number } | null> {
-  if (!videoId) return null;
-  const { parseStremioId } = require('./ids');
-  const { videoIdAliases } = require('./aliases');
-  const spellings = [videoId, ...(await videoIdAliases(videoId, config))];
-  for (const spelling of spellings) {
-    const parsed = parseStremioId(spelling);
-    if (parsed?.idType !== 'mal' || !parsed.episode) continue;
-    const malId = parseInt(parsed.base.split(':')[1], 10);
-    if (malId > 0) return { malId, malEpisode: Number(parsed.episode) };
-  }
-  return null;
-}
-
 // Timestamps are per title, not per file, so a release cut differently is off by that much.
 type Provider = 'publicmetadb' | 'aniskip' | 'introdb';
 export type SkipSource = 'auto' | 'off' | Provider | Provider[];
@@ -197,12 +189,19 @@ export function skipSources(config: any): Provider[] {
 
 const PROVIDER_NAMES: Record<Provider, string> = { publicmetadb: 'PublicMetaDB', aniskip: 'AniSkip', introdb: 'IntroDB' };
 
+function numberingKey(lookup: Lookup): string {
+  const at = (episode: EpisodeAt | null | undefined) => (episode ? `${episode.season}:${episode.episode}` : ':');
+  const imdb = at(lookup.imdbEpisode);
+  const tmdb = at(lookup.tmdbEpisode);
+  return imdb === tmdb ? imdb : `${imdb}/${tmdb}`;
+}
+
 export async function segmentsFor(config: any, lookup: Lookup): Promise<Segment[]> {
   const sources = skipSources(config);
   if (!sources.length) return [];
   const pmdbKey: string = config?.apiKeys?.publicmetadb || '';
   // Films are asked of IntroDB from v5, so the empty answers they were cached with before are passed over.
-  const key = `jf_segments:${lookup.kind === 'movie' ? 'v5' : 'v4'}:${sources.join('+')}:${lookup.kind}:${lookup.tmdbId || ''}:${lookup.imdbId || ''}:${lookup.season ?? ''}:${lookup.episode ?? ''}:${lookup.malId ?? ''}:${lookup.malEpisode ?? ''}:${Math.round((lookup.runtimeMs ?? 0) / 1000)}`;
+  const key = `jf_segments:${lookup.kind === 'movie' ? 'v5' : 'v4'}:${sources.join('+')}:${lookup.kind}:${lookup.tmdbId || ''}:${lookup.imdbId || ''}:${numberingKey(lookup)}:${lookup.malId ?? ''}:${lookup.malEpisode ?? ''}:${Math.round((lookup.runtimeMs ?? 0) / 1000)}`;
   const ttl = envInt('JELLYFIN_SEGMENTS_TTL', 7 * 24 * 60 * 60, 60);
 
   const data = await cacheWrapGlobal(key, async () => {
@@ -243,17 +242,39 @@ export async function itemSegments(userUUID: string, config: any, descriptor: an
   const { fetchMeta } = require('./items');
   const meta = await fetchMeta(userUUID, descriptor.k === 'movie' ? 'movie' : 'series', descriptor.i);
   if (!meta) return [];
-  const { stremioIdFor } = require('./ids');
   const { recallDuration } = require('./streams');
   return segmentsFor(config, {
     imdbId: meta._imdbId || meta.imdb_id || null,
     tmdbId: meta._tmdbId || null,
     kind: descriptor.k,
-    season: descriptor.k === 'episode' ? descriptor.s ?? null : null,
-    episode: descriptor.k === 'episode' ? descriptor.e ?? null : null,
-    ...(descriptor.k === 'episode' ? await malEpisodeFor(stremioIdFor(descriptor), config) : null),
+    ...(descriptor.k === 'episode' ? await episodeSpellings(descriptor, config) : null),
     runtimeMs: (await recallDuration(itemId)) ?? runtimeOf(meta, descriptor),
   });
+}
+
+/**
+ * An episode as each source numbers it. A show's own id carries its season; an
+ * anime id numbers episodes without one, so IMDb's and TMDB's come from its aliases.
+ */
+async function episodeSpellings(descriptor: any, config: any): Promise<Partial<Lookup>> {
+  const { stremioIdFor, parseStremioId } = require('./ids');
+  const { videoIdAliases } = require('./aliases');
+  const videoId = stremioIdFor(descriptor);
+  const spellings = videoId ? [videoId, ...(await videoIdAliases(videoId, config).catch(() => [] as string[]))] : [];
+  const parsed = spellings.map((spelling: string) => parseStremioId(spelling)).filter(Boolean);
+  const out: Partial<Lookup> = {};
+  const mal = parsed.find((p: any) => p.idType === 'mal' && p.episode);
+  if (mal?.numeric > 0) Object.assign(out, { malId: mal.numeric, malEpisode: Number(mal.episode) });
+
+  if (descriptor.s !== null && descriptor.s !== undefined && descriptor.e) {
+    const own = { season: Number(descriptor.s), episode: Number(descriptor.e) };
+    return { ...out, imdbEpisode: own, tmdbEpisode: own };
+  }
+  const imdb = parsed.find((p: any) => p.idType === 'imdb' && p.season !== null && p.episode);
+  const tmdb = parsed.find((p: any) => p.idType === 'tmdb' && p.season !== null && p.episode);
+  if (imdb) Object.assign(out, { imdbId: imdb.base, imdbEpisode: { season: imdb.season, episode: imdb.episode } });
+  if (tmdb) Object.assign(out, { tmdbId: tmdb.numeric, tmdbEpisode: { season: tmdb.season, episode: tmdb.episode } });
+  return out;
 }
 
 // Timings are a title's, not a file's: credits that end well short of this file's end were timed on another cut of it.
