@@ -1158,14 +1158,27 @@ export function stats(): Record<string, any> {
 /** Eviction trims the cache to this share of its budget. */
 export const EVICT_TO = 0.9;
 
+function hasEvictableEntries(): boolean {
+  for (const entry of index.values()) {
+    if (!isPinned(entry.imageClass, entry.hash)) return true;
+  }
+  return false;
+}
+
 function scheduleEviction(): void {
   if (evicting) return;
   if (totalBytes() <= getMaxBytes()) return;
+  if (!hasEvictableEntries()) return;
   evicting = true;
   setImmediate(() => {
     evict()
       .catch((error: any) => logger.warn(`Eviction failed: ${error?.message}`))
-      .finally(() => { evicting = false; });
+      .finally(() => {
+        evicting = false;
+        if (totalBytes() > getMaxBytes() && hasEvictableEntries()) {
+          scheduleEviction();
+        }
+      });
   });
 }
 
@@ -1222,16 +1235,26 @@ async function evict(): Promise<void> {
   if (totalBytes() <= maxBytes) return;
 
   const target = Math.floor(maxBytes * EVICT_TO);
-  const candidates = [...index.values()]
-    .filter((entry) => !isPinned(entry.imageClass, entry.hash))
-    .sort((a, b) => a.lastAccess - b.lastAccess);
-
   let removed = 0;
-  let current = totalBytes();
-  for (const candidate of candidates) {
-    if (current <= target) break;
-    current -= await remove(candidate.imageClass, candidate.hash);
-    removed += 1;
+
+  while (totalBytes() > target) {
+    const candidates = [...index.values()]
+      .filter((entry) => !isPinned(entry.imageClass, entry.hash))
+      .sort((a, b) => a.lastAccess - b.lastAccess);
+
+    if (candidates.length === 0) break;
+
+    let passRemoved = 0;
+    for (const candidate of candidates) {
+      if (totalBytes() <= target) break;
+      const key = indexKey(candidate.imageClass, candidate.hash);
+      if (!index.has(key)) continue;
+      await remove(candidate.imageClass, candidate.hash);
+      removed += 1;
+      passRemoved += 1;
+    }
+
+    if (passRemoved === 0) break;
   }
 
   if (removed > 0) {
