@@ -1842,6 +1842,15 @@ async function buildTmdbSeriesResponse(stremioId, seriesData, language, config, 
       ? await Promise.all(resolvedImdbResults.map(imdbId => idMapper.getCinemetaVideosForImdbSeries(imdbId)))
       : [];
     const nowMs = Date.now();
+    const imdbEpisodeMap = imdbId && cinemetaVideos.length > 0 && idProvider !== 'kitsu' && idProvider !== 'mal'
+      ? buildImdbEpisodeIdMap(
+          imdbId,
+          seasonDetails.flatMap(season => season.episodes || []),
+          cinemetaVideos,
+          ep => ep.season_number,
+          ep => ep.episode_number
+        )
+      : new Map();
     const videosPromises = seasonDetails.flatMap(season => 
       (season.episodes || []).map(async ep => {
         let episodeId = null; 
@@ -1880,7 +1889,10 @@ async function buildTmdbSeriesResponse(stremioId, seriesData, language, config, 
           else {
             // Use episode-level IMDB mapping with air dates
               if (imdbId && cinemetaVideos.length > 0) {
-                if (validImdbSeasons.has(ep.season_number)) {
+                const mappedEpisodeId = imdbEpisodeMap.get(`${ep.season_number}:${ep.episode_number}`);
+                if (mappedEpisodeId) {
+                  episodeId = mappedEpisodeId;
+                } else if (validImdbSeasons.has(ep.season_number)) {
                   episodeId = `${imdbId}:${ep.season_number}:${ep.episode_number}`;
                 } else {
                   if (allTmdbSeasonsMapToSameImdb) {
@@ -2322,6 +2334,55 @@ function normalizeTvdbSeasons(seasons, episodes) {
 
 
 
+/**
+ * Map provider episodes (TVDB or TMDB) to IMDb episode IDs by chronological
+ * position when both sources list the same total number of non-special
+ * episodes but group them into different per-season counts (e.g. Lupin).
+ */
+function buildImdbEpisodeIdMap(imdbId, providerEpisodes, imdbVideos, getSeason, getEpisode) {
+  const map = new Map();
+  if (!imdbId || !Array.isArray(providerEpisodes) || !Array.isArray(imdbVideos)) {
+    return map;
+  }
+
+  const providerEps = providerEpisodes
+    .filter(ep => getSeason(ep) > 0 && getEpisode(ep) > 0)
+    .sort((a, b) => getSeason(a) - getSeason(b) || getEpisode(a) - getEpisode(b));
+  const imdbEps = imdbVideos
+    .filter(v => v.season > 0 && v.episode > 0)
+    .sort((a, b) => a.season - b.season || a.episode - b.episode);
+
+  if (providerEps.length === 0 || providerEps.length !== imdbEps.length) {
+    return map;
+  }
+
+  const countBySeason = (items, seasonFn) => {
+    const counts = {};
+    for (const item of items) {
+      const season = seasonFn(item);
+      counts[season] = (counts[season] || 0) + 1;
+    }
+    return counts;
+  };
+
+  const providerCounts = countBySeason(providerEps, getSeason);
+  const imdbCounts = countBySeason(imdbEps, v => v.season);
+  const providerKeys = Object.keys(providerCounts).sort((a, b) => Number(a) - Number(b));
+  const imdbKeys = Object.keys(imdbCounts).sort((a, b) => Number(a) - Number(b));
+  const sameSplit =
+    providerKeys.length === imdbKeys.length &&
+    providerKeys.every((key, i) => key === imdbKeys[i] && providerCounts[key] === imdbCounts[key]);
+
+  if (sameSplit) {
+    return map;
+  }
+
+  providerEps.forEach((ep, i) => {
+    map.set(`${getSeason(ep)}:${getEpisode(ep)}`, `${imdbId}:${imdbEps[i].season}:${imdbEps[i].episode}`);
+  });
+  return map;
+}
+
 async function buildTvdbSeriesResponse(stremioId, tvdbShow, tvdbEpisodes, language, config, userUUID, enrichmentData = {}, isAnime = false, includeVideos = true) {
   const { year, image: tvdbPosterPath, remoteIds, characters, episodes } = tvdbShow;
   const { allIds } = enrichmentData;
@@ -2507,6 +2568,26 @@ async function buildTvdbSeriesResponse(stremioId, tvdbShow, tvdbEpisodes, langua
     const askedEpisodeIds = isAnime && !imdbId && idProvider !== 'kitsu' && idProvider !== 'mal'
       ? (stremioId.startsWith('mal:') ? 'mal' : stremioId.startsWith('kitsu:') ? 'kitsu' : null)
       : null;
+    const usesImdbEpisodeIds =
+      Boolean(imdbId) &&
+      config.tvdbSeasonType !== 'absolute' &&
+      !askedEpisodeIds &&
+      !(idProvider === 'kitsu' && isAnime) &&
+      !(idProvider === 'mal' && (!config.mal?.useImdbIdForCatalogAndSearch || (prefersImdb && !imdbId)));
+    let imdbEpisodeMap = new Map();
+    if (usesImdbEpisodeIds) {
+      const imdbMeta = await imdb.getMetaFromImdb(imdbId, 'series', stremioId).catch(error => {
+        logger.warn(`[TVDB] Failed to fetch Cinemeta videos for IMDB ${imdbId}: ${error?.message || error}`);
+        return null;
+      });
+      imdbEpisodeMap = buildImdbEpisodeIdMap(
+        imdbId,
+        episodeList,
+        imdbMeta?.videos,
+        ep => ep.seasonNumber,
+        ep => ep.number
+      );
+    }
     const nowMs = Date.now();
     videos = await Promise.all(
       episodeList.map(async (episode) => {
@@ -2607,7 +2688,9 @@ async function buildTvdbSeriesResponse(stremioId, tvdbShow, tvdbEpisodes, langua
               }
             }
             if (!episodeId){
-              episodeId = `${imdbId || `tvdb:${tvdbId}`}:${episode.seasonNumber}:${episode.number}`;
+              episodeId =
+                imdbEpisodeMap.get(`${episode.seasonNumber}:${episode.number}`) ||
+                `${imdbId || `tvdb:${tvdbId}`}:${episode.seasonNumber}:${episode.number}`;
             }
             
           }
