@@ -7007,8 +7007,14 @@ function setClientDistCacheHeaders(res, filePath) {
 
 addon.use(favicon(path.join(publicDir, 'favicon.png')));
 addon.use('/configure', express.static(clientDistDir, { setHeaders: setClientDistCacheHeaders }));
-addon.use(express.static(publicDir));
 addon.use(express.static(clientDistDir, { setHeaders: setClientDistCacheHeaders }));
+addon.use(express.static(publicDir, {
+  setHeaders(res, filePath) {
+    if (/\.(png|jpe?g|webp|svg)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+    }
+  }
+}));
 
 addon.get(require('./lib/dashboardApp').DASHBOARD_APP_MANIFEST, (req, res) => {
   const manifest = require('./lib/dashboardApp').dashboardAppManifest(req.query);
