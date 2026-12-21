@@ -56,6 +56,16 @@ import { UserConfig } from '../types/index.js';
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w500';
 const TVDB_IMAGE_BASE = 'https://artworks.thetvdb.com';
 
+/** MAL and AniList media status values, mapped to the labels Jikan uses in meta. */
+const ANIME_STATUS_LABELS: Record<string, string> = {
+  finished_airing: 'Finished Airing',
+  currently_airing: 'Currently Airing',
+  not_yet_aired: 'Not yet aired',
+  FINISHED: 'Finished Airing',
+  RELEASING: 'Currently Airing',
+  NOT_YET_RELEASED: 'Not yet aired',
+};
+
 const host = process.env.HOST_NAME?.startsWith('http')
     ? process.env.HOST_NAME
     : `https://${process.env.HOST_NAME}`;
@@ -2652,7 +2662,7 @@ async function resolveAniListItemsToMetas(
         from: airedFrom,
         to: airedTo
       },
-      status: airedTo ? 'Finished Airing' : 'Currently Airing'
+      status: ANIME_STATUS_LABELS[media.status] || (airedTo ? 'Finished Airing' : 'Currently Airing')
     };
   });
   const metas= await Utils.parseAnimeCatalogMetaBatch(newItems, config, language);
@@ -2725,7 +2735,7 @@ async function getMalUserListCatalog(
           from: node.start_date || null,
           to: node.end_date || null
         },
-        status: node.end_date ? 'Finished Airing' : 'Currently Airing'
+        status: ANIME_STATUS_LABELS[node.status] || (node.end_date ? 'Finished Airing' : 'Currently Airing')
       };
     });
 

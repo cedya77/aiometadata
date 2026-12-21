@@ -266,7 +266,7 @@ async function fetchMalUserList(
   nsfw: boolean = true
 ): Promise<{ items: any[]; hasMore: boolean }> {
   const effectiveSort = MAL_USERLIST_SORTS.includes(sort) ? sort : 'list_updated_at';
-  const fields = 'list_status,num_episodes,media_type,start_date,end_date,synopsis,alternative_titles,average_episode_duration,main_picture';
+  const fields = 'list_status,num_episodes,media_type,status,start_date,end_date,synopsis,alternative_titles,average_episode_duration,main_picture';
   const params = new URLSearchParams({
     status,
     sort: effectiveSort,
@@ -297,7 +297,7 @@ async function fetchMalSuggestions(
   limit: number = 20,
   nsfw: boolean = true
 ): Promise<{ items: any[]; hasMore: boolean }> {
-  const fields = 'num_episodes,media_type,start_date,end_date,synopsis,alternative_titles,average_episode_duration,main_picture';
+  const fields = 'num_episodes,media_type,status,start_date,end_date,synopsis,alternative_titles,average_episode_duration,main_picture';
   const params = new URLSearchParams({
     limit: String(limit),
     offset: String(offset),

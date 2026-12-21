@@ -291,6 +291,7 @@ class AniListAPI {
               media {
                 id
                 idMal
+                status
                 title {
                   english
                   romaji
@@ -368,6 +369,7 @@ class AniListAPI {
                 media {
                   id
                   idMal
+                  status
                   title {
                     english
                     romaji
