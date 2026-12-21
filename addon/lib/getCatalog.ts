@@ -3331,9 +3331,10 @@ async function getSimklCatalog(
             const watched = item.simkl_watched_episodes_count;
             const total = item.simkl_total_episodes_count;
             const notAired = item.simkl_not_aired_episodes_count || 0;
+            // Keep currently airing shows in Watching while upcoming episodes have not aired yet.
+            if (notAired > 0) return true;
             if (typeof watched === 'number' && typeof total === 'number') {
-              const availableEpisodes = total - notAired;
-              return watched < availableEpisodes;
+              return watched < total;
             }
 
             // If we can't determine, keep the item
