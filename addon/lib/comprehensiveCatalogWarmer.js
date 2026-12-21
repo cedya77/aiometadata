@@ -1111,7 +1111,7 @@ class ComprehensiveCatalogWarmer {
     }
     
     const untilWindow = msUntilWindow(runWindow('CATALOG_WARMUP'));
-    if (!didRun && untilWindow > delayMs) {
+    if (!didRun && untilWindow > 0 && (!this.stats.nextRun || untilWindow > delayMs)) {
       delayMs = untilWindow;
       this.log('info', `Next check when warming hours open, in ${Math.round(delayMs / 60000)} minutes`);
     } else if (!didRun && delayMs < MIN_RETRY_DELAY_MS) {
