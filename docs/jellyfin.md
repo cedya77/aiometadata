@@ -340,7 +340,7 @@ All of these are in the dashboard under **Server**, or as environment variables,
 | `JELLYFIN_THEME_SONGS_TTL` | `604800` | How long an anime's theme song is kept, found or not. |
 | `JELLYFIN_THEME_SONGS_THROUGH_SERVER` | `false` | Whether theme songs are passed on through this server instead of apps loading them from AnimeThemes. |
 | `ANIMETHEMES_TIMEOUT_MS` | `5000` | How long a theme song lookup may take. |
-| `ANIMETHEMES_BASE_URL` | | A mirror or self-hosted instance in place of the public API. |
+| `ANIMETHEMES_BASE_URL` | | The full GraphQL address of a mirror or self-hosted instance in place of the public API. |
 | `INTRODB_TIMEOUT_MS`, `ANISKIP_TIMEOUT_MS` | `5000` | How long a skip marker lookup on IntroDB or AniSkip may take. |
 | `INTRODB_BASE_URL`, `ANISKIP_BASE_URL` | | A mirror or self-hosted instance in place of the public API. |
 

@@ -1960,7 +1960,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     key: 'ANIMETHEMES_BASE_URL',
     envVar: 'ANIMETHEMES_BASE_URL',
     label: 'AnimeThemes URL',
-    description: 'Where theme song lookups go; a mirror or your own instance of the AnimeThemes GraphQL API. Empty means the public API.',
+    description: 'Where theme song lookups go; the full GraphQL address of a mirror or your own instance of AnimeThemes. Empty means the public API.',
     category: 'Features',
     type: 'string',
     default: '',

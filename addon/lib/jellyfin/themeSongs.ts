@@ -28,13 +28,13 @@ interface ThemeSource {
 }
 
 const THEME_QUERY = `query ($site: ResourceSite!, $id: [Int!]) {
-  findAnimeByExternalSite(site: $site, id: $id) {
-    animethemes {
+  filterAnimeByExternalSite(site: $site, id: $id) {
+    themes {
       type
       sequence
       group { slug }
       song { title { romaji } }
-      animethemeentries {
+      entries {
         version
         nsfw
         spoiler
@@ -46,13 +46,13 @@ const THEME_QUERY = `query ($site: ResourceSite!, $id: [Int!]) {
 
 const SITES: Record<ThemeRef['site'], string> = { mal: 'MAL', anilist: 'ANILIST' };
 
-const animeThemesUrl = () => (process.env.ANIMETHEMES_BASE_URL?.trim() || 'https://graphql.animethemes.moe').replace(/\/+$/, '');
+const animeThemesUrl = () => (process.env.ANIMETHEMES_BASE_URL?.trim() || 'https://rs.animethemes.moe/graphql').replace(/\/+$/, '');
 
 /** The first opening, or the first ending of a title without one, from the cleanest cut there is of it. */
 function pickTheme(themes: any[]): ThemeSong | null {
   const cuts = themes
     .filter((theme) => theme?.type === 'OP' || theme?.type === 'ED')
-    .flatMap((theme) => (theme.animethemeentries ?? [])
+    .flatMap((theme) => (theme.entries ?? [])
       .filter((entry: any) => !entry?.nsfw && !entry?.spoiler)
       .flatMap((entry: any) => (entry.videos?.nodes ?? [])
         .filter((video: any) => /^https:\/\//.test(String(video?.audio?.link ?? '')))
@@ -95,9 +95,11 @@ const animeThemes: ThemeSource = {
         headers: { accept: 'application/json', 'content-type': 'application/json' },
         timeout: envInt('ANIMETHEMES_TIMEOUT_MS', 5000, 500),
       });
-      const found = response.data?.data?.findAnimeByExternalSite;
-      if (!Array.isArray(found)) throw new Error(response.data?.errors?.[0]?.message || 'AnimeThemes gave no answer');
-      return { song: pickTheme(found.flatMap((anime: any) => anime?.animethemes ?? [])) };
+      // Its answers are typed application/graphql-response+json, which httpPost hands over unparsed.
+      const answer = typeof response.data === 'string' ? JSON.parse(response.data) : response.data;
+      const found = answer?.data?.filterAnimeByExternalSite;
+      if (!Array.isArray(found)) throw new Error(answer?.errors?.[0]?.message || 'AnimeThemes gave no answer');
+      return { song: pickTheme(found.flatMap((anime: any) => anime?.themes ?? [])) };
     }, envInt('JELLYFIN_THEME_SONGS_TTL', 7 * 24 * 60 * 60, 60), { resultClassifier: classifyResultAllowEmpty });
     return held?.song ?? null;
   },
