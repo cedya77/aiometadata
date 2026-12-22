@@ -909,10 +909,16 @@ function animeOverrideKeyParts(config: any): any {
   };
 }
 
+const ANIME_ID_PREFIXES = ['mal', 'kitsu', 'anilist', 'anidb'];
+
+/** The only thing a meta's cache profile takes from its id: whether the id names an anime. */
+function isAnimeMetaId(metaId: string, type: string | null): boolean {
+  return type === 'anime' || ANIME_ID_PREFIXES.includes(metaId.split(':')[0]);
+}
+
 function getMetaCacheContext(config: any, metaId: string, type: string | null, useShowPoster: boolean = false): any {
   const [prefix] = metaId.split(':');
-  const animePrefixes = ['mal', 'kitsu', 'anilist', 'anidb'];
-  const isAnime = type === 'anime' || animePrefixes.includes(prefix);
+  const isAnime = isAnimeMetaId(metaId, type);
   const contentType = isAnime ? 'anime' : type;
 
   const base = {
@@ -1060,7 +1066,48 @@ function buildMetaAliasCacheKey({ config, metaId, type, useShowPoster = false }:
   return `meta-alias:${hashProfile(profile)}:${metaId}`;
 }
 
+type MetaProfileHashes = { common: string; poster: string; background: string; logo: string; videos: string };
+
+// The hashes depend only on the config and the kind of title, so each config
+// object works them out once. Configs are replaced, never edited in place.
+const metaProfileHashMemo = new WeakMap<object, Map<string, MetaProfileHashes>>();
+
+function metaProfileHashes(config: any, metaId: string, type: string | null, useShowPoster: boolean): MetaProfileHashes {
+  const variant = `${JSON.stringify(type)}\u0000${isAnimeMetaId(metaId, type) ? 1 : 0}\u0000${useShowPoster ? 1 : 0}`;
+  let byVariant = metaProfileHashMemo.get(config);
+  const held = byVariant?.get(variant);
+  if (held) return held;
+  const hashes = computeMetaProfileHashes(config, metaId, type, useShowPoster);
+  if (!byVariant) {
+    byVariant = new Map();
+    metaProfileHashMemo.set(config, byVariant);
+  }
+  byVariant.set(variant, hashes);
+  return hashes;
+}
+
 function buildMetaComponentCacheKeys({ config, metaId, type, useShowPoster = false }: { config: any; metaId: string; type: string | null; useShowPoster?: boolean }): Record<string, string> {
+  const hashes = config && typeof config === 'object'
+    ? metaProfileHashes(config, metaId, type, useShowPoster)
+    : computeMetaProfileHashes(config, metaId, type, useShowPoster);
+  return {
+    basic: `meta-basic:${hashes.common}:${metaId}`,
+    poster: `meta-poster:${hashes.poster}:${metaId}`,
+    rawPoster: `meta-raw-poster:${hashes.poster}:${metaId}`,
+    background: `meta-background:${hashes.background}:${metaId}`,
+    landscapePoster: `meta-landscape-poster:${hashes.background}:${metaId}`,
+    logo: `meta-logo:${hashes.logo}:${metaId}`,
+    videos: `meta-videos:${hashes.videos}:${metaId}`,
+    cast: `meta-cast:${hashes.common}:${metaId}`,
+    director: `meta-director:${hashes.common}:${metaId}`,
+    writer: `meta-writer:${hashes.common}:${metaId}`,
+    links: `meta-links:${hashes.common}:${metaId}`,
+    trailers: `meta-trailers:${hashes.common}:${metaId}`,
+    extras: `meta-extras:${hashes.common}:${metaId}`,
+  };
+}
+
+function computeMetaProfileHashes(config: any, metaId: string, type: string | null, useShowPoster: boolean): MetaProfileHashes {
   const ctx = getMetaCacheContext(config, metaId, type, useShowPoster);
   const commonProvider = {
     ...metaIdentityProfile(ctx, config),
@@ -1093,21 +1140,7 @@ function buildMetaComponentCacheKeys({ config, metaId, type, useShowPoster = fal
     videoOptions: ctx.videoOptions,
   });
 
-  return {
-    basic: `meta-basic:${commonHash}:${metaId}`,
-    poster: `meta-poster:${posterHash}:${metaId}`,
-    rawPoster: `meta-raw-poster:${posterHash}:${metaId}`,
-    background: `meta-background:${backgroundHash}:${metaId}`,
-    landscapePoster: `meta-landscape-poster:${backgroundHash}:${metaId}`,
-    logo: `meta-logo:${logoHash}:${metaId}`,
-    videos: `meta-videos:${videosHash}:${metaId}`,
-    cast: `meta-cast:${commonHash}:${metaId}`,
-    director: `meta-director:${commonHash}:${metaId}`,
-    writer: `meta-writer:${commonHash}:${metaId}`,
-    links: `meta-links:${commonHash}:${metaId}`,
-    trailers: `meta-trailers:${commonHash}:${metaId}`,
-    extras: `meta-extras:${commonHash}:${metaId}`,
-  };
+  return { common: commonHash, poster: posterHash, background: backgroundHash, logo: logoHash, videos: videosHash };
 }
 
 // Components whose value depends on more than the identity profile carry their
