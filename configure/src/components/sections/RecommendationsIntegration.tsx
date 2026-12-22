@@ -626,11 +626,13 @@ export function RecommendationsIntegration({ isOpen, onClose }: { isOpen: boolea
                       </Callout>
                     )}
 
-                    {usingOpenRouter && !customEndpoint && (
+                    {!customEndpoint && (
                       <SettingRow
                         htmlFor="recommendation-thinking"
                         label="Thinking"
-                        description="How long the model works before it writes the list. Thinking is billed like the answer and shares the same reply budget, so more of it costs more and leaves less room for the list itself."
+                        description={usingOpenRouter
+                          ? 'How long the model works before it writes the list. Thinking is billed like the answer and shares the same reply budget, so more of it costs more and leaves less room for the list itself.'
+                          : 'How long the model works before it writes the list. Thinking is billed like the answer, so more of it costs more and takes longer.'}
                         control={
                           <Select value={thinkingValue}
                             onValueChange={value => patch({ reasoning_effort: value === 'preset' ? undefined : value })}>
@@ -649,13 +651,15 @@ export function RecommendationsIntegration({ isOpen, onClose }: { isOpen: boolea
                         }
                         note={thinkingValue === 'preset' ? undefined : thinking === 'medium' || thinking === 'high' ? (
                           <Callout variant="warn" className="text-xs">
-                            A long list can come back unfinished at this setting, because the thinking
-                            uses up the reply before the recommendations are written.
+                            {usingOpenRouter
+                              ? 'A long list can come back unfinished at this setting, because the thinking uses up the reply before the recommendations are written.'
+                              : 'A long list can take longer than the picks timeout at this setting, and a row that times out keeps its last picks.'}
                           </Callout>
                         ) : thinking === 'none' ? (
                           <Callout variant="info" className="text-xs">
-                            A few models cannot turn thinking off and will refuse the request. If that
-                            happens, pick the lowest level instead.
+                            {usingOpenRouter
+                              ? 'A few models cannot turn thinking off and will refuse the request. If that happens, pick the lowest level instead.'
+                              : 'Gemini models cannot turn thinking off, so this uses the lowest level the model takes.'}
                           </Callout>
                         ) : undefined}
                       />

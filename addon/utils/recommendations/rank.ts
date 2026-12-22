@@ -75,6 +75,7 @@ async function fetchRecent(profile: TasteProfile, kind: RecommendKind, chosen: a
         `Recent ${kind} search via ${chosen.model}: `
         + (queries?.length ? `${queries.length} queries, ` : '')
         + (usage?.promptTokens ? `${usage.promptTokens} prompt tokens, ` : '')
+        + (usage?.thinkingTokens ? `${usage.thinkingTokens} thinking tokens, ` : '')
         + (usage?.cost ? `$${Number(usage.cost).toFixed(4)}, ` : '')
         + `${(result?.text || '').length} chars back`
         + (!result?.text && result?.finishReason ? `, finish_reason=${result.finishReason}` : '')
@@ -500,6 +501,7 @@ export async function recommend(
       + `${picks.length - wantedShape.length} wrong kind, ${resolved.length} resolved (${viaLumiere} via LumiereDB), `
       + `${resolved.length - rightKind.length} anime-mismatched, ${alreadyWatched} already watched, `
       + `${repeated} repeated, ${kept.length} kept`
+      + (result?.usage?.thinkingTokens ? `, ${result.usage.thinkingTokens} thinking tokens` : '')
     );
     return kept;
   };

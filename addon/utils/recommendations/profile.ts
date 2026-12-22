@@ -204,7 +204,7 @@ export async function getTasteProfile(
       return null;
     }
 
-    logger.info(`Built taste profile for ${userUUID} from ${used} of ${rows.length} titles via ${provider}/${model}`);
+    logger.info(`Built taste profile for ${userUUID} from ${used} of ${rows.length} titles via ${provider}/${model}${result?.usage?.thinkingTokens ? `, ${result.usage.thinkingTokens} thinking tokens` : ''}`);
 
     return {
       summary: String(parsed.summary).trim(),

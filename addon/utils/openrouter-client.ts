@@ -67,7 +67,7 @@ interface GenerateContentResult {
    * only way to see whether an `:online` model pasted search results in, since
    * nothing else in the reply says that it searched.
    */
-  usage: { promptTokens?: number; completionTokens?: number; cost?: number } | null;
+  usage: { promptTokens?: number; completionTokens?: number; thinkingTokens?: number; cost?: number } | null;
 }
 
 async function generateContent({ apiKey, model, prompt, systemPrompt, timeout = 30000, maxTokens = 8192, reasoningEffort }: GenerateContentOptions): Promise<GenerateContentResult> {
@@ -145,6 +145,7 @@ async function generateContent({ apiKey, model, prompt, systemPrompt, timeout = 
         ? {
           promptTokens: data.usage.prompt_tokens,
           completionTokens: data.usage.completion_tokens,
+          thinkingTokens: data.usage.completion_tokens_details?.reasoning_tokens,
           cost: data.usage.cost,
         }
         : null,
