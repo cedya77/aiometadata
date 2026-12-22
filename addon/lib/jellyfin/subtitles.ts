@@ -65,9 +65,11 @@ export function subtitleDetails(s: any, id: string, url: string): Pick<SubtitleT
   const langCode = text(s?.lang_code);
   const named = text(s?.label) ?? text(s?.title) ?? withoutSubtitleExtension(s?.subtitleFileName)
     ?? text(s?.movieReleaseName) ?? releaseInId(id) ?? releaseInUrl(url);
-  const title = text(named?.replace(VIDEO_FILE_EXTENSION, ''));
-  const machineTranslated = s?.ai_translated === true || s?.machine_translated === true;
   const lang = text(s?.lang) ?? '';
+  // A language read from one word of `lang` drops the rest of it, so that text names the track.
+  const title = text(named?.replace(VIDEO_FILE_EXTENSION, ''))
+    ?? (languageInWords(lang, require('./streams').languageCode, langCode) ? text(lang.replace(/^[\s.\-_:|]+|[\s.\-_:|]+$/g, '')) : undefined);
+  const machineTranslated = s?.ai_translated === true || s?.machine_translated === true;
   const forced = typeof s?.forced === 'boolean' ? s.forced : /\bforced\b/i.test(lang) || FORCED_TAG.test(title ?? '');
   const cues = `${title ?? ''} ${lang}`;
   const hindi = HINDI.test(lang) || HINDI.test(langCode ?? '');
@@ -93,10 +95,35 @@ const VTT_TYPE = 'text/vtt; charset=utf-8';
 const SRT_TYPE = 'application/x-subrip; charset=utf-8';
 const ASS_TYPE = 'text/x-ssa; charset=utf-8';
 
+type ByName = (name: unknown) => string | undefined;
+
+const withoutMarks = (value: string): string => value.normalize('NFD').replace(/\p{M}+/gu, '');
+
+function namedLanguage(value: string, byName: ByName, langCode?: string): string | undefined {
+  for (const form of new Set([value, withoutMarks(value)])) {
+    const code = resolveLanguage(form, langCode)?.code ?? byName(form);
+    if (code) return code;
+  }
+  return undefined;
+}
+
+/** A language named by one word of a longer `lang`, such as `Make German`. */
+function wordLanguage(raw: string, byName: ByName): string | undefined {
+  for (const word of raw.split(/[^\p{L}\p{M}]+/u)) {
+    const code = word.length >= 4 ? namedLanguage(word, byName) : undefined;
+    if (code) return code;
+  }
+  return undefined;
+}
+
+function languageInWords(raw: string, byName: ByName, langCode?: string): string | undefined {
+  return namedLanguage(raw, byName, langCode) ? undefined : wordLanguage(raw, byName);
+}
+
 /** ISO 639-2/B, which is what a client matches its preferred language against. */
-export function subtitleLanguage(lang: string, byName: (name: unknown) => string | undefined, langCode?: string): string {
+export function subtitleLanguage(lang: string, byName: ByName, langCode?: string): string {
   const raw = String(lang || '').trim();
-  return resolveLanguage(raw, langCode)?.code ?? byName(raw) ?? raw.toLowerCase().replace(/[-_].*$/, '');
+  return namedLanguage(raw, byName, langCode) ?? wordLanguage(raw, byName) ?? raw.toLowerCase().replace(/[-_].*$/, '');
 }
 
 /** The language as a menu shows it, keeping a variant the addon named. */
@@ -556,7 +583,8 @@ async function fetchSubtitle(url: string): Promise<{ response: Response; done: (
   }
 }
 
-export async function subtitleBody(url: string, to: SubtitleFormat): Promise<{ body: string; contentType: string } | null> {
+/** `cacheable` is false when the source asked for its file not to be kept, as one still being written does. */
+export async function subtitleBody(url: string, to: SubtitleFormat): Promise<{ body: string; contentType: string; cacheable?: false } | null> {
   const key = `${to}|${url}`;
   const held = bodies.get(key);
   if (held) return held;
@@ -572,6 +600,7 @@ export async function subtitleBody(url: string, to: SubtitleFormat): Promise<{ b
     }
     const text = await readCappedResponse(response, MAX_SUBTITLE_BYTES);
     const converted = convertSubtitle(text, subtitleExtensionOf(url), to);
+    if (/\bno-(store|cache)\b/i.test(response.headers.get('cache-control') ?? '')) return { ...converted, cacheable: false };
     bodies.set(key, converted);
     return converted;
   } catch (error: any) {

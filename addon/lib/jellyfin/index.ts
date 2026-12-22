@@ -2396,7 +2396,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       return;
     }
     res.set('Content-Type', converted.contentType);
-    res.set('Cache-Control', 'private, max-age=3600');
+    res.set('Cache-Control', converted.cacheable === false ? 'no-store' : 'private, max-age=3600');
     res.send(converted.body);
   };
 
