@@ -679,6 +679,10 @@ function buildMediaStreams(playable: PlayableStream): any[] {
     IsDefault: true,
     ...STREAM_FLAGS,
     ...range,
+    ...(Number.isInteger(parsed.dvProfile) && parsed.dvProfile > 0 ? { DvProfile: parsed.dvProfile } : {}),
+    ...(Number.isInteger(parsed.dvCompatibilityId) && parsed.dvCompatibilityId >= 0
+      ? { DvBlSignalCompatibilityId: parsed.dvCompatibilityId }
+      : {}),
     DisplayTitle: [resolution ? `${resolution[2]}p` : null, codec ? codec[1] : null, range.VideoRangeType !== 'SDR' ? range.VideoRangeType : null]
       .filter(Boolean).join(' ') || 'Video',
     AspectRatio: resolution ? '16:9' : undefined,
