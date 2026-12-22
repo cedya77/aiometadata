@@ -6,7 +6,7 @@ import { envInt } from '../../utils/envNumber';
 import { mapWithConcurrency } from '../../utils/concurrency';
 import { encodeJellyfinId, decodeJellyfinId, flushPendingJellyfinIds } from './ids';
 import { normaliseJellyfinId, type Descriptor } from './idsCodec';
-import { buildEpisodes, fetchMeta, metaToBaseItem, recallImages, rememberImages, type ItemImages } from './items';
+import { buildEpisodes, fetchMeta, metaToBaseItem, recallImages, rememberImages, hasArt, type ItemImages } from './items';
 import { boxSetMembers, collectionById, folderById } from './collections';
 import { collectionFolder, itemList, EMPTY_USER_DATA } from './dto';
 import { imageTag } from './imageTags';
@@ -245,7 +245,8 @@ export async function playlistCover(req: any, buildItems: PlaylistRouteDeps['bui
   const [first] = await buildItems(req, [firstId]).catch(() => []);
   if (!first) return null;
   const pictured = first.Type === 'Episode' && first.SeriesId ? String(first.SeriesId) : String(first.Id);
-  const images = (await recallImages(serverId, pictured)) ?? (await recallImages(serverId, String(first.Id)));
+  const own = await recallImages(serverId, pictured);
+  const images = hasArt(own) ? own : await recallImages(serverId, String(first.Id));
   const cover = { pictured, images };
   covers.set(key, cover, { ttl: images ? coverTtlMs() : 60_000 });
   return cover;

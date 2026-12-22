@@ -29,6 +29,28 @@ export interface ItemImages {
   backdrop?: string;
   logo?: string;
   thumb?: string;
+  /** Tags this item has been listed with under this configuration's art. */
+  served?: string[];
+}
+
+const SERVED_TAGS_MAX = 12;
+
+/** Both lists as one, the latest last, which is the end kept when there are too many. */
+function joinTags(older: string[], newer: string[]): string[] {
+  const latest = new Set(newer);
+  return [...new Set(older.filter((tag) => !latest.has(tag))), ...latest].slice(-SERVED_TAGS_MAX);
+}
+
+function servedTags(held: ItemImages | undefined, urls: Array<string | undefined>): string[] {
+  return joinTags(held?.served ?? [], urls.filter((url): url is string => Boolean(url)).map(imageTag));
+}
+
+/**
+ * Whether a tag may be followed for this item. Art stored before tags were
+ * recorded cannot tell, so it follows any tag as it always did.
+ */
+export function followsTag(images: ItemImages | undefined, tag: string): boolean {
+  return !images?.served || images.served.includes(tag);
 }
 
 const imageCache = new LRUCache<string, ItemImages>({
@@ -106,7 +128,8 @@ export function noteArtScope(serverId: string, config: any): void {
 }
 
 const artScope = (serverId: string): string => artScopes.get(serverId) ?? serverId;
-const imageHash = (scope: string): string => `jf:img:${artScope(scope)}`;
+const IMAGE_HASH_PREFIX = 'jf:img:';
+const imageHash = (scope: string): string => `${IMAGE_HASH_PREFIX}${artScope(scope)}`;
 const artHash = (tag: string): string => `jf:img:tag:all:${tag.slice(0, 2)}`;
 
 const artByTag = new LRUCache<string, string>({
@@ -122,6 +145,9 @@ function imageTtl(): number {
 // A listing remembers art item by item, so the writes are held back and sent
 // as one command per scope rather than five per item.
 const pendingImages = new Map<string, Map<string, string>>();
+// Art remembered while memory held none for its item: the tags already stored for it are added before it is written.
+const unjoined = new WeakSet<ItemImages>();
+const pendingJoins = new Map<string, Map<string, ItemImages>>();
 let imageFlushTimer: NodeJS.Timeout | null = null;
 const IMAGE_FIELDS_PER_COMMAND = 500;
 
@@ -134,6 +160,30 @@ function scheduleImageFlush(): void {
   imageFlushTimer.unref?.();
 }
 
+async function joinStoredTags(joins: Map<string, Map<string, ItemImages>>, batches: Map<string, Map<string, string>>): Promise<void> {
+  for (const [hash, records] of joins) {
+    const entries = [...records];
+    for (let at = 0; at < entries.length; at += IMAGE_FIELDS_PER_COMMAND) {
+      const slice = entries.slice(at, at + IMAGE_FIELDS_PER_COMMAND);
+      const stored: Array<string | null> = await redis.hmget(hash, ...slice.map(([field]) => field));
+      slice.forEach(([field, images], index) => {
+        let older: string[] = [];
+        try {
+          const served = stored[index] ? JSON.parse(stored[index] as string).served : null;
+          if (Array.isArray(served)) older = served.map(String);
+        } catch {
+          older = [];
+        }
+        const joined: ItemImages = { ...images, served: joinTags(older, images.served ?? []) };
+        batches.get(hash)?.set(field, JSON.stringify(joined));
+        const key = `${hash.slice(IMAGE_HASH_PREFIX.length)}|${field}`;
+        const cache = imagesOf(field);
+        if (cache.peek(key) === images) cache.set(key, joined);
+      });
+    }
+  }
+}
+
 export async function flushRememberedImages(): Promise<void> {
   if (imageFlushTimer) {
     clearTimeout(imageFlushTimer);
@@ -141,8 +191,11 @@ export async function flushRememberedImages(): Promise<void> {
   }
   if (!redis || pendingImages.size === 0) return;
 
-  const batches = [...pendingImages.entries()];
+  const batches = new Map(pendingImages);
   pendingImages.clear();
+  const joins = new Map(pendingJoins);
+  pendingJoins.clear();
+  await joinStoredTags(joins, batches).catch(() => undefined);
 
   const ttl = imageTtl();
   // One hash per scope rather than a key per item: a key each grew to six
@@ -188,16 +241,51 @@ export function rememberImages(scope: string, itemId: string, images: ItemImages
   const key = imageKey(scope, itemId);
   const cache = imagesOf(itemId);
   const held = cache.get(key);
-  if (held && held.primary === images.primary && held.backdrop === images.backdrop && held.logo === images.logo && held.thumb === images.thumb) return;
+  if (held?.served && held.primary === images.primary && held.backdrop === images.backdrop && held.logo === images.logo && held.thumb === images.thumb) return;
 
   rememberArt(images.primary);
   rememberArt(images.backdrop);
   rememberArt(images.logo);
   rememberArt(images.thumb);
 
-  cache.set(key, images);
+  const stored: ItemImages = {
+    primary: images.primary,
+    backdrop: images.backdrop,
+    logo: images.logo,
+    thumb: images.thumb,
+    served: servedTags(held, [images.primary, images.backdrop, images.logo, images.thumb]),
+  };
+  if (!held || unjoined.has(held)) unjoined.add(stored);
+  storeImages(scope, itemId, key, stored);
+}
 
-  if (redis) queueImageWrite(imageHash(scope), imageField(itemId), JSON.stringify(images));
+function storeImages(scope: string, itemId: string, key: string, images: ItemImages): void {
+  imagesOf(itemId).set(key, images);
+  if (!redis) return;
+  const hash = imageHash(scope);
+  const field = imageField(itemId);
+  if (unjoined.has(images)) {
+    const joins = pendingJoins.get(hash) ?? new Map<string, ItemImages>();
+    joins.set(field, images);
+    pendingJoins.set(hash, joins);
+  } else {
+    pendingJoins.get(hash)?.delete(field);
+  }
+  queueImageWrite(hash, field, JSON.stringify(images));
+}
+
+/** Art an item is listed with that is not its own, such as a search source's poster. */
+export async function rememberListedArt(scope: string, itemId: string, url: string): Promise<void> {
+  rememberArt(url);
+  const held = await recallImages(scope, itemId);
+  if (held?.served?.includes(imageTag(url))) return;
+  const listed: ItemImages = { ...held, served: servedTags(held, [url]) };
+  if (held && unjoined.has(held)) unjoined.add(listed);
+  storeImages(scope, itemId, imageKey(scope, itemId), listed);
+}
+
+export function hasArt(images: ItemImages | undefined): images is ItemImages {
+  return Boolean(images && (images.primary || images.backdrop || images.logo || images.thumb));
 }
 
 export async function recallArt(tag: string): Promise<string | undefined> {
