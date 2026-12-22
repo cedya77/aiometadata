@@ -95,6 +95,7 @@ import { audioLanguagesFor, clientPlayedAt, forgetUserSettings, liveSessionsFor,
 const database: any = require('../database');
 
 const logger = consola.withTag('Jellyfin');
+const TOKEN_PARAM = /([?&](?:api_?key|token|x-emby-token|x-mediabrowser-token)=)[^&#]*/gi;
 
 const NUMERIC_ORDER = new Intl.Collator(undefined, { numeric: true });
 const NEXT_UP_LOOKAHEAD = 3;
@@ -626,7 +627,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
   });
 
   router.use((req: any, res: any, next: any) => {
-    const query = req.originalUrl.includes('?') ? `?${req.originalUrl.split('?')[1]}` : '';
+    const query = req.originalUrl.includes('?') ? `?${req.originalUrl.split('?')[1]}`.replace(TOKEN_PARAM, '$1***') : '';
     const line = `${req.method} ${req.path}${query}`;
     const started = process.hrtime.bigint();
     res.once('finish', () => {
