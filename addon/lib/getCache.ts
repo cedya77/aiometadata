@@ -21,6 +21,8 @@ const { readHeldHash, readHeldAlias, readHeldPage, markUnsettled, forgetHeld, fo
 const {
   canonicalizeLinksForCache,
   applyLinksUserScopeProjection,
+  discoverManifestFor,
+  scopeLinksToManifest,
 }: any = require('./linkProjection');
 const {
   applyImdbRatingProjection,
@@ -1231,11 +1233,15 @@ function applyDisplayAgeRatingProjection(meta: any, config: any): any {
 // country is per user, so each caller projects its own copy of the rows.
 function projectRatingsInPayload(result: any, config: any, includeRatingLink: boolean): any {
   if (!Array.isArray(result?.metas) || result.metas.length === 0) return result;
+  const manifest = discoverManifestFor(config.addonIdentifier || config.userUUID);
   const metas = result.metas.map((meta: any) => {
     if (!meta || typeof meta !== 'object') return meta;
     const own = meta.app_extras && typeof meta.app_extras === 'object'
       ? { ...meta, app_extras: { ...meta.app_extras } }
       : { ...meta };
+    applyCastCountProjection(own, config);
+    if (Array.isArray(own.links)) own.links = scopeLinksToManifest(own.links, manifest);
+    if (Array.isArray(own.videos)) applyBlurThumbProjection(own, config);
     applyContentRatingProjection(own, config);
     return includeRatingLink || hasRatingLink(own) ? applyDisplayAgeRatingProjection(own, config) : own;
   });

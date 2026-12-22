@@ -57,7 +57,47 @@ function applyLinksUserScopeProjection(
   return meta;
 }
 
+const DISCOVER_PREFIX = 'stremio:///discover/';
+
+interface ReaderManifest {
+  /** Discover links into this instance's addon start with this. */
+  own: string;
+  /** The reader's manifest address as those links carry it. */
+  reader: string;
+}
+
+/** Worked out once per page rather than once per link. */
+function discoverManifestFor(userUUID?: string | null): ReaderManifest | null {
+  const host = getConfiguredHost();
+  const built = buildStremioManifestUrl(userUUID);
+  return host && built ? { own: `${DISCOVER_PREFIX}${encodeURIComponent(`${host}/`)}`, reader: encodeURIComponent(built) } : null;
+}
+
+/**
+ * Points a stored row's links into this instance's addon at one reader's
+ * manifest. Links to other addons are kept, and a row with nothing to change is
+ * not copied.
+ */
+function scopeLinksToManifest(links: Link[], manifest: ReaderManifest | null): Link[] {
+  if (!manifest || !Array.isArray(links) || links.length === 0) return links;
+  let scoped: Link[] | null = null;
+  for (let index = 0; index < links.length; index++) {
+    const link = links[index];
+    const url = link?.url;
+    if (typeof url !== 'string' || !url.startsWith(manifest.own)) continue;
+    const separator = url.indexOf('/', DISCOVER_PREFIX.length);
+    if (separator === -1) continue;
+    const next = `${DISCOVER_PREFIX}${manifest.reader}${url.slice(separator)}`;
+    if (next === url) continue;
+    scoped ??= links.slice();
+    scoped[index] = { ...link, url: next };
+  }
+  return scoped ?? links;
+}
+
 module.exports = {
+  discoverManifestFor,
+  scopeLinksToManifest,
   buildStremioManifestUrl,
   rewriteDiscoverManifestUrl,
   canonicalizeLinksForCache,
