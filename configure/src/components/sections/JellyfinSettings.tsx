@@ -16,6 +16,7 @@ import { PeopleList } from '@/components/jellyfin/PeopleList';
 import { QuickConnectCard } from '@/components/jellyfin/QuickConnectCard';
 import { StreamAddonField } from '@/components/jellyfin/StreamAddonField';
 import { SkipMarkersCard } from '@/components/jellyfin/SkipMarkersCard';
+import { IntrosCard } from '@/components/jellyfin/IntrosCard';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useSave } from '@/contexts/SaveContext';
 import { jellyfinServerAddress, useJellyfinServer } from '@/hooks/useJellyfinServer';
@@ -212,6 +213,7 @@ export function JellyfinSettings() {
               onChange={(next) => setConfig((prev) => ({ ...prev, jellyfinMatchReleases: next ? undefined : false }))}
             />
             <SkipMarkersCard />
+            <IntrosCard />
           </div>
         </Step>
 

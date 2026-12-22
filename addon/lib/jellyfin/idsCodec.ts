@@ -348,6 +348,21 @@ export function unpackProgramId(raw: string): { channel: string; at: number } | 
   return { channel: `${HASHED_PREFIX}${id.slice(2, CHANNEL_DIGITS)}${CHANNEL_TAIL}`, at: parseInt(id.slice(CHANNEL_DIGITS), 16) };
 }
 
+// An intro clip's id carries the clip's own id, so it needs no lookup.
+const INTRO = 0xc5;
+const INTRO_PREFIX = INTRO.toString(16);
+
+export function introIdOf(clipId: string): string | null {
+  return /^[0-9a-f]{30}$/.test(clipId) ? `${INTRO_PREFIX}${clipId}` : null;
+}
+
+/** The clip id an intro item's id carries, or null for any other id. */
+export function introClipOf(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const id = normaliseJellyfinId(raw);
+  return /^[0-9a-f]{32}$/.test(id) && id.startsWith(INTRO_PREFIX) ? id.slice(2) : null;
+}
+
 /** Whether an id is of a channel or a programme. */
 export function isLiveJellyfinId(raw: unknown): boolean {
   if (typeof raw !== 'string') return false;

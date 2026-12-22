@@ -510,6 +510,8 @@ export interface AppConfig {
   jellyfinUpcomingMode?: 'airing';
   /** Films in Upcoming and the calendar are dated by their first home release. Release date when unset. */
   jellyfinFilmDates?: 'home';
+  /** Clips apps play before a film, picked for the version about to play. */
+  jellyfinIntros?: import('@shared/introFormats').IntroClip[];
   /** Where a title's similar titles come from. TMDB when unset. */
   jellyfinSimilarSource?: 'simkl';
   jellyfinLatestRows?: boolean;

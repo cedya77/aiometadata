@@ -51,7 +51,7 @@ import { deviceBack, deviceGone, leaveOnLogout, memberFor, registerSyncPlay, reg
 import { artTag, imageTag, isWideTag } from './imageTags';
 import { ANIME_TAG, buildEpisodes, buildEpisodesOf, episodeIdOf, episodeVideos, buildSeasons, withSeasonAnimeIds, fetchCatalogPage, fetchMeta, fetchWindow, servedOrder, filterByIncludeTypes, typesNarrowNothing, hasWantedTag, isAnimeCatalogType, sortItems, wantedTags, includeTypesFilter, listFilterKey, officialRatingOf, buildEpisode, findEpisodeVideo, knownCatalogLength, metaToBaseItem, pageChildren, pageEpisodes, ratingFields, recallArt, recallImages, rememberImages, rememberListedArt, followsTag, hasArt, sortNameFor, warmCatalogLengths, isLandscapeCatalog, showLandscape, productionYear, originalLanguage, studioDescriptorsOf, wantedYears, extraFiltersOf, type Window } from './items';
 import { dashedGuid, encodeJellyfinId, normaliseJellyfinId, parseStremioId, stremioIdFor } from './ids';
-import { canPlay, coalesce, defaultToOriginalAudio, fetchStreams, FULL_SUPPORT, isOriginalLanguage, playSupportOf, type PlaySupport, fileFor, languageCode, languageName, mediaSourceFor, normaliseStreamBase, forgetDuration, placeholderMediaSource, recallDuration, recallFailure, recallIssued, recallStreams, rememberDuration, rememberIssued, rememberFailure, rememberStreams, runtimeTicksFrom, streamClient, streamsState, streamUserAgent, toNotice, toPlayable, type StreamClient } from './streams';
+import { canPlay, coalesce, defaultToOriginalAudio, fetchStreams, FULL_SUPPORT, isOriginalLanguage, playSupportOf, type PlaySupport, fileFor, languageCode, languageName, mediaSourceFor, normaliseStreamBase, forgetDuration, placeholderMediaSource, recallDuration, recallFailure, recallIssued, recallStreams, rememberDuration, rememberIssued, rememberFailure, rememberStreams, runtimeTicksFrom, streamClient, streamsState, streamUserAgent, toNotice, toPlayable, visualTagsOf, type StreamClient } from './streams';
 import { fetchAddonSubtitles, formatOf, pickStreamFirst, type PreferredLanguages, recallOffered, rememberOffered, subtitleBody, subtitleCodecFor, subtitleExtensionOf, subtitleFormatFor, subtitleLanguage, type SubtitleTrack } from './subtitles';
 import { subtitleLanguageName, subtitleMenuTitles } from './subtitles';
 import { heldNextUp, memoNextUp, resumeSnapshot, resumeUserData } from './resume';
@@ -80,6 +80,7 @@ import { registerStubs } from './stubs';
 import { createAddonReader, hash as addonHash } from './addonReader';
 import { liveTvEnabled, liveTvFor, liveTvReady, liveTvRecall, type GateDeps } from './livetv/gate';
 import { registerLiveTv } from './livetv/routes';
+import { noteFilmVersion, registerIntros } from './intros';
 import { liveAllowed, liveFavourite, liveGroups, liveItem, livePlayback, liveSearch, liveTvViewFor, type HandlerDeps } from './livetv/handlers';
 import { livePrimaryKind, liveTvViewId } from './livetv/items';
 import { liveReportGuard } from './livetv/reports';
@@ -2338,6 +2339,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       const picked = withIds.filter((s: any) => normaliseJellyfinId(s.Id) === normaliseJellyfinId(requested));
       if (picked.length) sources = picked;
     }
+    if (descriptor.k === 'movie') noteFilmVersion(req, itemId, sources !== withIds ? sources[0].Id : null);
 
     if (!sources.length) {
       res.json({ MediaSources: [], PlaySessionId: randomUUID(), ErrorCode: 'NoCompatibleStream' });
@@ -2500,6 +2502,22 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     logger.debug(`Redirecting ${itemId} to its source`);
     res.redirect(302, chosen.Path);
   };
+
+  registerIntros(router, {
+    loadConfig,
+    isPlayableFilm: async (req, rawId) => {
+      const { descriptor } = await unwrapMarker(rawId);
+      return descriptor?.k === 'movie' && !(await aboveCap(req, descriptor)) && !(await outsideViewingHours(req));
+    },
+    filmVersions: async (req, rawId) => {
+      const { itemId, descriptor } = await unwrapMarker(rawId);
+      const sources = await groupOrdered(req, itemId, await resolveMediaSources(req, descriptor, null));
+      // Tags are held by release id, which the default version trades for the film's.
+      const tags = sources.map((source) => visualTagsOf(String(source.Id ?? '')));
+      return (await withDefaultSourceId(sources, itemId, req)).map((source, index) => ({ source, visualTags: tags[index] }));
+    },
+    serverIdFor,
+  });
 
   router.get(
     [

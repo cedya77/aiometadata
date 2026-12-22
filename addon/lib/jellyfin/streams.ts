@@ -242,6 +242,16 @@ const issuedDuration = new LRUCache<string, number>({
   ttl: envInt('JELLYFIN_ISSUED_SOURCE_TTL', 12 * 60 * 60, 60) * 1000,
 });
 
+// A version's release tags, which carry what its streams do not, such as 3D and IMAX.
+const releaseTags = new LRUCache<string, string[]>({
+  max: envInt('JELLYFIN_ISSUED_SOURCE_MAX', 5000, 1),
+  ttl: envInt('JELLYFIN_ISSUED_SOURCE_TTL', 12 * 60 * 60, 60) * 1000,
+});
+
+export function visualTagsOf(sourceId: string): string[] {
+  return releaseTags.get(sourceId) ?? [];
+}
+
 function issuedTtlSeconds(): number {
   return envInt('JELLYFIN_ISSUED_SOURCE_TTL', 12 * 60 * 60, 60);
 }
@@ -758,6 +768,8 @@ export function mediaSourceFor(
       { ttl: subtitleTtlMs() }
     );
     rememberRelease(playable.id, playable.release);
+    const tags = Array.isArray(playable.parsed?.visualTags) ? playable.parsed.visualTags.map(String) : [];
+    if (tags.length) releaseTags.set(playable.id, tags);
   }
   const source = {
     Protocol: protocolOf(playable.url),
