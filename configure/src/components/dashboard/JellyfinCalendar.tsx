@@ -72,7 +72,8 @@ const AMBIENT_WIDTH = 200;
 const AMBIENT_DWELL_MS = 250;
 
 function artFor(row: JellyfinCalendarRow, aired: boolean, width: number): string[] {
-  const order = aired ? [row.still, row.thumb, row.backdrop] : [row.thumb, row.backdrop, row.still];
+  // A film's thumb often carries the title, which the logo over it repeats.
+  const order = row.movie ? [row.backdrop, row.thumb, row.still] : aired ? [row.still, row.thumb, row.backdrop] : [row.thumb, row.backdrop, row.still];
   return order.map((src) => sized(src, width)).filter((src): src is string => !!src);
 }
 
@@ -113,17 +114,18 @@ const EpisodeCard = ({ airing: { row, at, aired }, large = false, onFocus }: { a
   const src = sources[sourceIndex];
   const logo = logoFailed ? null : sized(row.logo, 360);
   const premiere = premiereLabel(row, !large);
+  const target = row.movie ? row.id : row.seriesId;
   const time = at ? new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(at) : null;
   const ambient = sized(row.backdrop, AMBIENT_WIDTH) ?? artFor(row, aired, AMBIENT_WIDTH).pop();
 
   return (
     <div
       onMouseEnter={() => onFocus(ambient)}
-      role={open && row.seriesId ? "button" : undefined}
-      tabIndex={open && row.seriesId ? 0 : undefined}
-      onClick={open && row.seriesId ? () => open({ item: row.seriesId! }) : undefined}
-      className={cx("group block", open && row.seriesId && "cursor-pointer")}
-      title={`${row.seriesName}${row.name ? ` · ${row.name}` : ""}`}
+      role={open && target ? "button" : undefined}
+      tabIndex={open && target ? 0 : undefined}
+      onClick={open && target ? () => open({ item: target }) : undefined}
+      className={cx("group block", open && target && "cursor-pointer")}
+      title={`${row.seriesName}${row.name && !row.movie ? ` · ${row.name}` : ""}`}
     >
       <div
         className={cx(
@@ -167,8 +169,8 @@ const EpisodeCard = ({ airing: { row, at, aired }, large = false, onFocus }: { a
         </div>
         <div className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-inset ring-white/[0.08] transition group-hover:ring-white/20" />
       </div>
-      <p className={cx("mt-2 truncate font-semibold text-foreground/90", large ? "text-sm" : "text-xs")}>{episodeLine(row, !large)}</p>
-      {row.name && <p className={cx("truncate text-muted-foreground", large ? "text-sm" : "text-xs")}>{row.name}</p>}
+      <p className={cx("mt-2 truncate font-semibold text-foreground/90", large ? "text-sm" : "text-xs")}>{row.movie ? row.seriesName : episodeLine(row, !large)}</p>
+      {row.name && <p className={cx("truncate text-muted-foreground", large ? "text-sm" : "text-xs")}>{row.movie ? "Movie" : row.name}</p>}
     </div>
   );
 };
@@ -275,11 +277,13 @@ function buildDays(start: Date, count: number, rows: JellyfinCalendarRow[] | und
   for (const row of rows ?? []) {
     const when = airing(row.premiereDate);
     if (!when) continue;
-    const aired = when.at ? when.at.getTime() <= now : when.key <= today;
-    byKey.get(when.key)?.airings.push({ row, at: when.at, aired });
+    // A film comes out on a day; the hour its date carries means nothing.
+    const at = row.movie ? null : when.at;
+    const aired = at ? at.getTime() <= now : when.key <= today;
+    byKey.get(when.key)?.airings.push({ row, at, aired });
   }
   for (const day of out) {
-    day.airings.sort((a, b) => (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0) || a.row.seriesName.localeCompare(b.row.seriesName));
+    day.airings.sort((a, b) => Number(a.row.movie) - Number(b.row.movie) || (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0) || a.row.seriesName.localeCompare(b.row.seriesName));
   }
   return out;
 }
@@ -401,8 +405,8 @@ function CalendarSubscribe({ userUUID, profile, profileName, activeTab }: { user
       <DropdownMenuContent sheet align="end" className="w-72">
         <DropdownMenuLabel className="text-xs font-normal leading-relaxed text-muted-foreground">
           {secret
-            ? `Calendar apps holding this link follow ${profileName}'s episodes and watchlisted films as they are scheduled.`
-            : `A private link that puts ${profileName}'s episodes and watchlisted films in Google, Apple or Outlook Calendar.`}
+            ? `Calendar apps holding this link follow ${profileName}'s episodes and movies as they are scheduled.`
+            : `A private link that puts ${profileName}'s episodes and movies in Google, Apple or Outlook Calendar.`}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         {secret ? (
@@ -461,6 +465,11 @@ export default function JellyfinCalendar({ userUUID, profile, profileName, activ
   }, [data?.rows]);
   const counted = view === "month" ? days.filter((day) => day.date.getMonth() === month.getMonth()) : days;
   const total = counted.reduce((sum, day) => sum + day.airings.length, 0);
+  const movies = counted.reduce((sum, day) => sum + day.airings.filter((a) => a.row.movie).length, 0);
+  const totals = [
+    total > movies || !movies ? `${total - movies} ${total - movies === 1 ? "episode" : "episodes"}` : null,
+    movies ? `${movies} ${movies === 1 ? "movie" : "movies"}` : null,
+  ].filter(Boolean).join(" · ");
 
   const selectable = view === "month" ? counted : days;
   const selected = picked && days.some((day) => day.key === picked)
@@ -516,7 +525,7 @@ export default function JellyfinCalendar({ userUUID, profile, profileName, activ
               <CalendarDays className="size-3.5" /> {profileName}'s calendar
             </span>
             <h2 className="text-3xl font-bold tracking-tight md:text-4xl">{heading}</h2>
-            <p className="h-5 text-sm text-muted-foreground">{isLoading ? "" : `${total} ${total === 1 ? "episode" : "episodes"}`}</p>
+            <p className="h-5 text-sm text-muted-foreground">{isLoading ? "" : totals}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="glass flex h-9 items-center rounded-full p-0.5">

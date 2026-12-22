@@ -1950,6 +1950,8 @@ export function useJellyfinYear(userUUID: string | null, profile: string | null,
 
 export interface JellyfinCalendarRow {
   id: string;
+  /** A film: `seriesName` is its own name and the art is its own. */
+  movie: boolean;
   seriesId: string | null;
   seriesName: string;
   name: string | null;
