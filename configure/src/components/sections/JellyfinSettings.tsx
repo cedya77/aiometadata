@@ -214,6 +214,14 @@ export function JellyfinSettings() {
               onChange={(next) => setConfig((prev) => ({ ...prev, jellyfinMatchReleases: next ? undefined : false }))}
             />
             <SkipMarkersCard />
+            <SwitchRow
+              id="theme-songs"
+              label="Anime theme songs"
+              hint="Plays an anime's opening on its page, in apps with theme music turned on."
+              more="Off by default. Openings come from AnimeThemes, asked by the anime's MyAnimeList or AniList id, and each season gets its own. Apps load the song from AnimeThemes, or through this server if its owner has set that. Other shows and films have none. Turn on theme music in the app as well."
+              checked={config.jellyfinThemeSongs === 'animethemes'}
+              onChange={(next) => setConfig((prev) => ({ ...prev, jellyfinThemeSongs: next ? 'animethemes' : undefined }))}
+            />
             <IntrosCard />
           </div>
         </Step>

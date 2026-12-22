@@ -20,7 +20,6 @@ const LIST_ROUTES = [
   '/Items/Suggestions',
   '/Users/:userId/Suggestions',
   '/Users/:userId/Items/Intros',
-  '/Items/:itemId/ThemeSongs',
   '/Items/:itemId/ThemeVideos',
   '/Items/:itemId/Chapters',
   '/Videos/:itemId/AdditionalParts',
@@ -67,15 +66,6 @@ export function registerStubs(router: any): void {
 
   router.post('/Sessions/Viewing', (_req: any, res: any) => res.status(204).end());
   router.post('/ClientLog/Document', (_req: any, res: any) => res.json({ FileName: `client-${Date.now()}.log` }));
-
-  router.get('/Items/:itemId/ThemeMedia', (req: any, res: any) => {
-    const empty = { ...EMPTY_LIST, OwnerId: req.params.itemId };
-    res.json({
-      ThemeVideosResult: empty,
-      ThemeSongsResult: empty,
-      SoundtrackSongsResult: empty,
-    });
-  });
 
   router.get('/LiveTv/Info', (_req: any, res: any) => {
     res.json({ Services: [], IsEnabled: false, EnabledUsers: [] });

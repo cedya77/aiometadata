@@ -79,6 +79,7 @@ import { oneIdAsked, withCriticRatings } from './criticRatings';
 import { ImageQueueFull, SIZED_WIDTH, imageQueueFull, inImageSlot, shrinkToWidth, widthStep } from '../posterCache/resize';
 import { IMAGE_CSP } from '../posterCache/proxyResponse';
 import { registerStubs } from './stubs';
+import { registerThemeSongs } from './themeSongs';
 import { createAddonReader, hash as addonHash } from './addonReader';
 import { liveTvEnabled, liveTvFor, liveTvReady, liveTvRecall, type GateDeps } from './livetv/gate';
 import { registerLiveTv } from './livetv/routes';
@@ -2517,6 +2518,16 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       // Tags are held by release id, which the default version trades for the film's.
       const tags = sources.map((source) => visualTagsOf(String(source.Id ?? '')));
       return (await withDefaultSourceId(sources, itemId, req)).map((source, index) => ({ source, visualTags: tags[index] }));
+    },
+    serverIdFor,
+  });
+
+  registerThemeSongs(router, {
+    loadConfig,
+    titleOf: async (req, rawId) => {
+      const { descriptor } = await unwrapMarker(rawId);
+      const titled = descriptor && ['movie', 'series', 'season', 'episode'].includes(descriptor.k);
+      return titled && !(await aboveCap(req, descriptor)) ? descriptor : null;
     },
     serverIdFor,
   });

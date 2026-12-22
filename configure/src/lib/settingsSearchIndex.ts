@@ -668,6 +668,12 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: ['jellyfin', 'skip', 'intro', 'credits', 'recap', 'markers', 'aniskip', 'introdb'],
   },
   {
+    id: 'jellyfin.themeSongs', section: 'jellyfin', anchor: 'theme-songs',
+    label: 'Anime Theme Songs',
+    description: "Plays an anime's opening on its page in Jellyfin apps.",
+    keywords: ['jellyfin', 'theme', 'music', 'song', 'opening', 'soundtrack', 'anime', 'animethemes'],
+  },
+  {
     id: 'jellyfin.resolveOnOpen', section: 'jellyfin', anchor: 'resolve-on-open',
     label: 'Wait for Streams on Open',
     description: "Load a title's versions as soon as it opens.",

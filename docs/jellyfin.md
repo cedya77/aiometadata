@@ -120,6 +120,10 @@ Intro, recap and outro markers are served as media segments, so a client with a 
 
 Each lookup sends the title, season and episode to the service asked. AniSkip is asked under the episode's MyAnimeList entry and number, so an anime browsed by TVDB seasons is translated first; its openings and endings become the intro and outro markers, and its recaps the recap marker. Its submissions are made against one release each, so the file's own length is sent when the stream addon reported it (the metadata's otherwise) and the release nearest to it answers; a length more than a tenth off every known release is a different cut and gets no markers from it. Other users inherit your choice unless their card says otherwise.
 
+### Theme songs
+
+With **Anime theme songs** on, an app that asks for a title's theme music gets the anime's first opening, or its first ending when it has no opening. A season gets its own, and a show gets its first season's. Songs come from [AnimeThemes](https://animethemes.moe), found by the MyAnimeList or AniList entry the title's first episode maps to, and the app is sent to the file there. AnimeThemes does not answer every app; with `JELLYFIN_THEME_SONGS_THROUGH_SERVER` on, this server passes the file on instead, keeping no copy, at up to 4 MB in and out for each play. Titles that are not anime get none, as does an anime AnimeThemes does not have. The files are Opus audio in an Ogg container, so an app has to be able to play those.
+
 ## Watch history
 
 ### What the server records
@@ -333,6 +337,10 @@ All of these are in the dashboard under **Server**, or as environment variables,
 | `JELLYFIN_MAX_TRAILERS` (env) | `8` | The most trailers offered for a title. |
 | `TRAILER_ADDON_TIMEOUT_MS`, `TRAILER_ADDON_TTL`, `TRAILER_ADDON_EMPTY_TTL` | | How long a trailer addon may take, how long its answer is kept, how long a miss is left alone. |
 | `JELLYFIN_SEGMENTS_TTL` | `604800` | How long an episode's skip markers are kept, found or not. |
+| `JELLYFIN_THEME_SONGS_TTL` | `604800` | How long an anime's theme song is kept, found or not. |
+| `JELLYFIN_THEME_SONGS_THROUGH_SERVER` | `false` | Whether theme songs are passed on through this server instead of apps loading them from AnimeThemes. |
+| `ANIMETHEMES_TIMEOUT_MS` | `5000` | How long a theme song lookup may take. |
+| `ANIMETHEMES_BASE_URL` | | A mirror or self-hosted instance in place of the public API. |
 | `INTRODB_TIMEOUT_MS`, `ANISKIP_TIMEOUT_MS` | `5000` | How long a skip marker lookup on IntroDB or AniSkip may take. |
 | `INTRODB_BASE_URL`, `ANISKIP_BASE_URL` | | A mirror or self-hosted instance in place of the public API. |
 

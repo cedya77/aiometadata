@@ -19,6 +19,8 @@ export interface UserConfig {
   jellyfinPopularReleases?: 'digital' | 'cinema' | 'both';
   /** Art Continue Watching and Next Up show for every item. Each app's own choice when unset. */
   jellyfinContinueWatchingArt?: 'app' | 'thumbnail' | 'landscape' | 'background' | 'poster';
+  /** Where theme songs apps play on a title's page come from. None when unset. */
+  jellyfinThemeSongs?: 'animethemes';
   /** Clips apps play before a film, picked for the version about to play. */
   jellyfinIntros?: import('../lib/collectionBuilder/introFormats').IntroClip[];
   /** Where a title's similar titles come from. TMDB when unset. */

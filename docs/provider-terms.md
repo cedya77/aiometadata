@@ -25,6 +25,7 @@ that date.
 | MyAnimeList (official API) | anime lists, tracking | Earning money needs MyAnimeList's written authorization | Credit MyAnimeList as the source | Your own Client ID, never shared; scraping prohibited; delete removed content within 24 h |
 | AniList | anime catalogs, lists | Free under $150/month revenue; a commercial license above it (contact@anilist.co) | — | 90 requests/min (temporarily 30/min) |
 | TVmaze | schedules, episodes | Allowed: data is CC BY-SA 4.0 | Credit TVmaze with a link (shown in the About dialog); share-alike applies to the data | 20 calls per 10 s per IP |
+| AnimeThemes | anime theme songs | **Not allowed** unless AnimeThemes approves it | — | 90 requests/min |
 | Gemini (Google) | AI search, recommendations | Allowed under Google's API terms | — | Users must be 18+; only paid tier for EEA, UK and Swiss users; unpaid-tier prompts may train Google's models |
 | OpenRouter | AI search, recommendations | Allowed, but **no reselling of model access** | — | Users must be 18+; key holder responsible for all use |
 | MDBList | lists, ratings | Not verified | — | Quotas are per account and shared by all its keys: 1,000 requests/day free, more on paid tiers |
@@ -164,6 +165,14 @@ that date.
   key spends the operator's quota for every user.
 - No terms on commercial use were found.
 - Source: [MDBList API docs](https://docs.mdblist.com/docs/api).
+
+### AnimeThemes
+- The site "may not be used in connection with any commercial endeavors except
+  those that are specifically endorsed or approved" by AnimeThemes, and its API
+  follows the same terms.
+- 90 requests a minute.
+- Source: [AnimeThemes terms](https://animethemes.moe/about/terms-of-service),
+  [API rate limits](https://api-docs.beta.animethemes.moe/intro/ratelimiting/).
 
 ### Not verified
 Fanart.tv, Kitsu, RatingPosterDB, Top Posters, MovieLens, PublicMetaDB,

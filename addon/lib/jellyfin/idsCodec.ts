@@ -363,6 +363,31 @@ export function introClipOf(raw: unknown): string | null {
   return /^[0-9a-f]{32}$/.test(id) && id.startsWith(INTRO_PREFIX) ? id.slice(2) : null;
 }
 
+/** The anime entry a theme song was found under. */
+export interface ThemeRef {
+  site: 'mal' | 'anilist';
+  id: number;
+}
+
+// A theme song's id carries the entry it was found under, so it needs no lookup.
+const THEME = 0xc6;
+const THEME_PREFIX = THEME.toString(16);
+const THEME_SITES: Array<ThemeRef['site']> = ['mal', 'anilist'];
+
+export function themeIdOf(ref: ThemeRef): string {
+  return `${THEME_PREFIX}${THEME_SITES.indexOf(ref.site).toString(16).padStart(2, '0')}${ref.id.toString(16).padStart(28, '0')}`;
+}
+
+/** The entry a theme song's id carries, or null for any other id. */
+export function themeOf(raw: unknown): ThemeRef | null {
+  if (typeof raw !== 'string') return null;
+  const id = normaliseJellyfinId(raw);
+  if (!/^[0-9a-f]{32}$/.test(id) || !id.startsWith(THEME_PREFIX)) return null;
+  const site = THEME_SITES[parseInt(id.slice(2, 4), 16)];
+  const entry = parseInt(id.slice(4), 16);
+  return site && Number.isSafeInteger(entry) && entry > 0 ? { site, id: entry } : null;
+}
+
 /** Whether an id is of a channel or a programme. */
 export function isLiveJellyfinId(raw: unknown): boolean {
   if (typeof raw !== 'string') return false;
