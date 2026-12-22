@@ -11,6 +11,8 @@ export const cx = (...parts: Array<string | false | null | undefined>) => parts.
 export const PLAY_PILL = "inline-flex h-12 items-center gap-2 rounded-full bg-white px-7 text-[15px] font-semibold text-black shadow-lg shadow-black/30 transition hover:bg-white/90 active:scale-[0.98] disabled:opacity-60 [&_svg]:size-[18px]";
 
 export const GLASS_PILL = "inline-flex h-12 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/10 px-5 text-[15px] font-semibold text-white backdrop-blur-md transition-[background-color,transform] hover:bg-white/[0.18] active:scale-[0.97] disabled:opacity-60 [&_svg]:size-5";
+export const SHARE_SOLID_BUTTON = "inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#f1f2f4] px-5 text-sm font-semibold text-[#0c0d0f] transition-opacity hover:opacity-90 disabled:opacity-60";
+export const SHARE_GLASS_BUTTON = "inline-flex h-11 items-center justify-center gap-2 rounded-full bg-white/[0.08] px-5 text-sm font-semibold text-foreground shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] backdrop-blur-xl transition-colors hover:bg-white/[0.12] disabled:opacity-60";
 
 export type Anchor = { x: number; y: number };
 

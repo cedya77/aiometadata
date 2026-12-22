@@ -1974,6 +1974,11 @@ async function titleWatches(userUUID: string, config: any, meta: any, item: any,
   return out;
 }
 
+/** A network's logo, read on its own because the first lookup of a name can take a while. */
+export async function dashboardNetworkLogo(userUUID: string, profile: string | null, name: string): Promise<{ logo: string | null } | null> {
+  return asProfile(userUUID, profile, async (config) => ({ logo: await require('./yearReview/people').networkLogo(config, name) }));
+}
+
 export async function dashboardTitle(userUUID: string, profile: string | null, ref: { item?: string; id?: string; type?: string }): Promise<any | null> {
   return asProfile(userUUID, profile, async (config) => {
     const itemId = titleItemId(ref);
@@ -2019,6 +2024,8 @@ export async function dashboardTitle(userUUID: string, profile: string | null, r
       genres: Array.isArray(meta.genres) ? meta.genres.map(String) : [],
       certification: item.OfficialRating ? String(item.OfficialRating) : null,
       studios: (Array.isArray(item.Studios) ? item.Studios : []).map((studio: any) => String(studio?.Name ?? '')).filter(Boolean),
+      network: require('./yearReview/facts').names(meta.networks)[0] ?? null,
+      instanceLogo: process.env.ADDON_LOGO_URL?.trim() || null,
       tags: (Array.isArray(item.Tags) ? item.Tags : []).map(String),
       ratings: Array.isArray(rated.aiostreams?.ratings) ? rated.aiostreams.ratings : [],
       score: Number.isFinite(Number.parseFloat(meta.imdbRating)) ? String(meta.imdbRating) : null,

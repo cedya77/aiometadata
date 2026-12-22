@@ -58,7 +58,7 @@ export function runtimeMsOf(runtime: unknown): number {
 
 export const episodeKey = (season: number | null, episode: number): string => `${season ?? ''}:${episode}`;
 
-function names(value: unknown): string[] {
+export function names(value: unknown): string[] {
   const list = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
   const out = list.map((entry: any) => String(typeof entry === 'string' ? entry : entry?.name ?? '').trim()).filter(Boolean);
   return [...new Set(out)];

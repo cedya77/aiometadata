@@ -1,127 +1,13 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { tmdbSized } from "./art";
+import { artImages, CARD_HEIGHT, CARD_WIDTH, cover, filtersWork, font, GOLD, GROUND, INK, MUTED, QUIET, rounded, setTrack, SOFT, text, tile, toPng, whitened, type ArtLoader } from "./shareCanvas";
 import { byWatchTime, displayName, finishedShows, formatDay, formatHour, genreShares, hoursOf, topShowOf, yearTime, type YearModel } from "./yearModel";
-
-export const CARD_WIDTH = 1080;
-export const CARD_HEIGHT = 1350;
 
 const PAD = 64;
 const GAP = 22;
-const FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
-const INK = "#f4f5f7";
-const SOFT = "#c4c8ce";
-const MUTED = "#a3a8b0";
-const QUIET = "#9ca1a9";
-const GROUND = "#0c0d0f";
-const GOLD = "#fbbf24";
-const TILE = "rgba(255,255,255,0.055)";
-const TILE_EDGE = "rgba(255,255,255,0.08)";
 const POSTERS = 8;
 const NETWORKS = 5;
-
-type Ctx = CanvasRenderingContext2D;
-export type ArtLoader = (url: string) => Promise<Blob | null>;
-
-interface TextStyle {
-  size: number;
-  weight: number;
-  color: string;
-  track?: number;
-  align?: CanvasTextAlign;
-  maxWidth?: number;
-}
-
-const font = (size: number, weight: number): string => `${weight} ${size}px ${FONT}`;
-
-function setTrack(ctx: Ctx, px: number): boolean {
-  if (!("letterSpacing" in ctx)) return false;
-  (ctx as Ctx & { letterSpacing: string }).letterSpacing = `${px}px`;
-  return true;
-}
-
-function fitted(ctx: Ctx, text: string, maxWidth: number | undefined): string {
-  if (!maxWidth || ctx.measureText(text).width <= maxWidth) return text;
-  let cut = text;
-  while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) cut = cut.slice(0, -1);
-  return `${cut.trimEnd()}…`;
-}
-
-function text(ctx: Ctx, value: string, x: number, y: number, style: TextStyle): number {
-  ctx.save();
-  ctx.font = font(style.size, style.weight);
-  ctx.fillStyle = style.color;
-  ctx.textAlign = style.align ?? "left";
-  ctx.textBaseline = "alphabetic";
-  const track = style.track ?? 0;
-  const native = setTrack(ctx, track);
-  const shown = fitted(ctx, value, style.maxWidth);
-  if (native || !track) {
-    ctx.fillText(shown, x, y);
-  } else {
-    const width = [...shown].reduce((sum, char) => sum + ctx.measureText(char).width + track, -track);
-    let at = ctx.textAlign === "right" ? x - width : ctx.textAlign === "center" ? x - width / 2 : x;
-    ctx.textAlign = "left";
-    for (const char of shown) {
-      ctx.fillText(char, at, y);
-      at += ctx.measureText(char).width + track;
-    }
-  }
-  const width = ctx.measureText(shown).width;
-  ctx.restore();
-  return width;
-}
-
-function rounded(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
-  ctx.beginPath();
-  if (typeof ctx.roundRect === "function") {
-    ctx.roundRect(x, y, w, h, r);
-    return;
-  }
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
-function tile(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
-  rounded(ctx, x, y, w, h, r);
-  ctx.fillStyle = TILE;
-  ctx.fill();
-  rounded(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
-  ctx.strokeStyle = TILE_EDGE;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-}
-
-function cover(ctx: Ctx, image: CanvasImageSource & { width: number; height: number }, x: number, y: number, w: number, h: number, fx = 0.5, fy = 0.5): void {
-  const scale = Math.max(w / image.width, h / image.height);
-  const sw = w / scale;
-  const sh = h / scale;
-  ctx.drawImage(image, (image.width - sw) * fx, (image.height - sh) * fy, sw, sh, x, y, w, h);
-}
-
-function filtersWork(ctx: Ctx): boolean {
-  if (!("filter" in ctx)) return false;
-  ctx.filter = "blur(2px)";
-  const works = ctx.filter === "blur(2px)";
-  ctx.filter = "none";
-  return works;
-}
-
-function whitened(image: HTMLImageElement): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.width = image.width;
-  canvas.height = image.height;
-  const ctx = canvas.getContext("2d")!;
-  ctx.drawImage(image, 0, 0);
-  ctx.globalCompositeOperation = "source-in";
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  return canvas;
-}
 
 function paintedYear(year: string, art: HTMLImageElement | null): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
@@ -170,17 +56,8 @@ export async function drawShareCard(model: YearModel, owner: string, load: ArtLo
   const time = yearTime(model);
   const scores = titles.map((title) => model.ratings[title.key]).filter((score): score is number => typeof score === "number");
 
-  const urls: string[] = [];
-  const image = async (url: string | null | undefined, size: string): Promise<HTMLImageElement | null> => {
-    if (!url) return null;
-    const blob = await load(tmdbSized(url, size)).catch(() => null);
-    if (!blob) return null;
-    const src = URL.createObjectURL(blob);
-    urls.push(src);
-    const element = new Image();
-    element.src = src;
-    return element.decode().then(() => element, () => null);
-  };
+  const art = artImages(load);
+  const image = (url: string | null | undefined, size: string) => art.image(url ? tmdbSized(url, size) : null);
   const [backdrop, logo, photo, posterArt, networkArt] = await Promise.all([
     image(lead?.facts?.background ?? lead?.facts?.poster, "w1280"),
     image(lead?.facts?.logo, "w500"),
@@ -386,8 +263,8 @@ export async function drawShareCard(model: YearModel, owner: string, load: ArtLo
     const through = model.partial ? formatDay(model.year, model.through) : formatDay(model.year, model.days - 1);
     text(ctx, `${formatDay(model.year, 0)} to ${through}, ${model.year}`, CARD_WIDTH - PAD, y + 36, { size: 14, weight: 400, color: "#8f949c", align: "right" });
 
-    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The card could not be drawn"))), "image/png"));
+    return await toPng(canvas);
   } finally {
-    for (const src of urls) URL.revokeObjectURL(src);
+    art.release();
   }
 }

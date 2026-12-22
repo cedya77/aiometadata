@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient, type Query } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Bookmark, BookmarkCheck, CalendarPlus, Check, CheckCheck, CheckSquare, ChevronLeft, ChevronRight, Clapperboard, Clock, Film, ImageOff, LayoutGrid, ListPlus, ListRestart, Loader2, MoreHorizontal, PencilLine, Play, Plus, Repeat, Rows3, Square, Star, ThumbsDown, Undo2, X } from "lucide-react";
+import { ArrowLeft, Bookmark, BookmarkCheck, CalendarPlus, Check, CheckCheck, CheckSquare, ChevronLeft, ChevronRight, Clapperboard, Clock, Film, ImageOff, LayoutGrid, ListPlus, ListRestart, Loader2, MoreHorizontal, PencilLine, Play, Plus, Repeat, Rows3, Share2, Square, Star, ThumbsDown, Undo2, X } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useJellyfinTitle, useJellyfinTitleAction, useJellyfinWatchDate, useJellyfinWatchRemove, type DashboardTab, type JellyfinTitle, type JellyfinTitleAction, type JellyfinTitleEpisode, type JellyfinTitlePerson, type JellyfinTitleRef, type RedateScope } from "@/hooks/useDashboardQueries";
 import { sizedArt } from "./art";
@@ -21,6 +21,8 @@ import { TrailerPlayer } from "./JellyfinTrailer";
 import { playableTrailer, remoteTrailers } from "./trailers";
 import { Credits, DesktopTitleActions, EpisodeListRow, FactsBlock, MenuPanel, MoodLine, PhoneTitleActions, SeasonPills, StarPicker, TitleSkeleton, type TitleActionSpec } from "./JellyfinTitleParts";
 import { AddToPlaylistPanel, type PlaylistChoice } from "./JellyfinPlaylists";
+
+const TitleShare = lazy(() => import("./JellyfinTitleShare"));
 
 const SECTION_TITLE = "text-xl font-bold sm:text-3xl";
 
@@ -426,6 +428,7 @@ function TitleView({ userUUID, profile, profileName, sentTo, redates, titleRef, 
   const [remote, setRemote] = useState<{ target: RemoteTarget; at: Anchor } | null>(null);
   const closeRemote = useCallback(() => setRemote(null), []);
   const [watchingTrailer, setWatchingTrailer] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const closeTrailer = useCallback(() => setWatchingTrailer(false), []);
 
   const title = useMemo(() => {
@@ -612,6 +615,14 @@ function TitleView({ userUUID, profile, profileName, sentTo, redates, titleRef, 
       icon: <Clapperboard strokeWidth={phone ? 1.75 : 2} className={cx(!phone && "size-5")} />,
       run: () => setWatchingTrailer(true),
     }] : []),
+    {
+      key: "share",
+      label: "Share",
+      detail: "Share a card of this title",
+      placement: "row",
+      icon: <Share2 strokeWidth={phone ? 1.75 : 2} className={cx(!phone && "size-5")} />,
+      run: () => setSharing(true),
+    },
     {
       key: "rate",
       label: title.rating !== null ? `Rated ${title.rating}/10` : "Rate",
@@ -822,6 +833,7 @@ function TitleView({ userUUID, profile, profileName, sentTo, redates, titleRef, 
             {title && title.people.length > 0 && <CastRow people={title.people} onPerson={onPerson} />}
             {dateSheet && <WatchDateSheet target={dateSheet.target} anchor={dateSheet.anchor} sentTo={sentTo} redates={redates} onClose={closeDateSheet} onSave={async (to) => { const saved = await redate(dateSheet.target.itemId, dateSheet.target.from, to); if (saved) setDateSheet(null); return saved; }} onRemove={dateSheet.target.from !== null && dateSheet.target.others.length > 1 ? async () => { const gone = await dropViewing(dateSheet.target.itemId, dateSheet.target.from!); if (gone) setDateSheet(null); return gone; } : undefined} />}
             {watchingTrailer && title && trailer && <TrailerPlayer title={title.title} trailer={trailer} onClose={closeTrailer} />}
+            {sharing && title && <Suspense fallback={null}><TitleShare userUUID={userUUID} profile={profile} title={title} owner={profileName} phone={phone} onClose={() => setSharing(false)} /></Suspense>}
             {remote && <RemoteSheet userUUID={userUUID} profile={profile} profileName={profileName} target={remote.target} at={remote.at} activeTab={activeTab} onClose={closeRemote} />}
 
             {title && (

@@ -1674,6 +1674,44 @@ export function useDashboardArt(): (url: string) => Promise<Blob | null> {
   }, [getHeaders]);
 }
 
+/** Reads a card's art: local and same-origin URLs directly, anything else through the art route. */
+export async function loadCardArt(url: string, viaServer: (url: string) => Promise<Blob | null>): Promise<Blob | null> {
+  const target = new URL(url, window.location.href);
+  // Bundled icons arrive as data: URLs, drawn cards as blob: URLs.
+  if (target.protocol === 'data:' || target.protocol === 'blob:' || target.origin === window.location.origin) {
+    const res = await fetch(target).catch(() => null);
+    if (res?.ok && (res.headers.get('content-type') ?? '').startsWith('image/')) return res.blob();
+  }
+  return /^https?:$/.test(target.protocol) ? viaServer(target.href) : null;
+}
+
+export function useCardArt(): (url: string) => Promise<Blob | null> {
+  const viaServer = useDashboardArt();
+  return useCallback((url: string) => loadCardArt(url, viaServer), [viaServer]);
+}
+
+const NETWORK_LOGO_WAIT_MS = 5000;
+
+/** Reads a network's logo address, or null when there is none or it takes too long. */
+export function useNetworkLogo(userUUID: string, profile: string | null): (name: string) => Promise<string | null> {
+  const getHeaders = useApiHeaders();
+  return useCallback(async (name: string) => {
+    const params = new URLSearchParams({ name });
+    if (profile !== null) params.set('profile', profile);
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), NETWORK_LOGO_WAIT_MS);
+    try {
+      const res = await fetch(`/api/dashboard/jellyfin/${encodeURIComponent(userUUID)}/network-logo?${params}`, { headers: getHeaders(), signal: stop.signal });
+      const body = res.ok ? await res.json() : null;
+      return typeof body?.logo === 'string' ? body.logo : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }, [getHeaders, userUUID, profile]);
+}
+
 export function useJellyfinConfiguration(userUUID: string | null, profile: string | null, rows: number | null, options: DashboardQueryOptions = {}) {
   const params = new URLSearchParams();
   if (profile !== null) params.set('profile', profile);
@@ -2169,6 +2207,10 @@ export interface JellyfinTitle {
   genres: string[];
   certification?: string | null;
   studios?: string[];
+  /** The original network's name. */
+  network?: string | null;
+  /** The instance's own logo when it sets one; otherwise its /logo.png. */
+  instanceLogo?: string | null;
   tags?: string[];
   ratings?: JellyfinTitleRating[];
   score: string | null;

@@ -468,6 +468,22 @@ export function registerJellyfinDashboardRoutes(addon: any, deps: any): void {
     }
   });
 
+  addon.get("/api/dashboard/jellyfin/:userUUID/network-logo", jellyfinRoute({ reach: "profile" }), async (req, res) => {
+    try {
+      const profile = typeof req.query.profile === 'string' ? req.query.profile : null;
+      const name = typeof req.query.name === 'string' ? req.query.name.trim().slice(0, 120) : '';
+      const payload = name ? await require('./dashboard').dashboardNetworkLogo(String(req.params.userUUID), profile, name) : null;
+      if (!payload) {
+        res.status(404).json({ error: 'No such network' });
+        return;
+      }
+      res.json(payload);
+    } catch (error) {
+      consola.error('[Dashboard API] Error:', error);
+      res.status(500).json({ error: 'Failed to read the network logo' });
+    }
+  });
+
   addon.get("/api/dashboard/jellyfin/:userUUID/person", jellyfinRoute({ reach: "profile" }), async (req, res) => {
     try {
       const profile = typeof req.query.profile === 'string' ? req.query.profile : null;
