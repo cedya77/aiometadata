@@ -152,7 +152,7 @@ export async function getTasteProfile(
   options: { force?: boolean; limit?: number } = {}
 ): Promise<TasteProfile | null> {
   const { cacheWrapGlobal }: any = require('../../lib/getCache');
-  const { resolveProvider, reasoningEffort, budgetFor }: any = require('./provider');
+  const { resolveProvider, reasoningEffort, budgetFor, stepTimeoutMs }: any = require('./provider');
   const chosen = resolveProvider(config);
   const key = profileCacheKey(config, userUUID);
 
@@ -189,7 +189,7 @@ export async function getTasteProfile(
       model,
       prompt,
       systemPrompt: SYSTEM_PROMPT,
-      timeout: envInt('RECOMMENDATION_PROFILE_TIMEOUT', 60, 5) * 1000,
+      timeout: stepTimeoutMs('RECOMMENDATION_PROFILE_TIMEOUT', 60),
       maxTokens: budgetFor(profileReplyTokens(), reasoningEffort(config)),
       reasoningEffort: reasoningEffort(config),
     });

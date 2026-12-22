@@ -75,6 +75,11 @@ const REASONING_SHARE: Record<string, number> = { high: 0.8, medium: 0.5, low: 0
 /** OpenRouter holds the cost of this many tokens against the balance while a call runs. */
 const maxReplyTokens = (): number => envInt('RECOMMENDATION_MAX_TOKENS', 16384, 2048);
 
+/** A step's own limit in ms, or the picks limit when that is longer, so raising the picks timeout covers every step of a row. */
+export function stepTimeoutMs(setting: string, fallbackSeconds: number): number {
+  return Math.max(envInt(setting, fallbackSeconds, 5), envInt('RECOMMENDATION_PICKS_TIMEOUT', 90, 5)) * 1000;
+}
+
 export function budgetFor(replyTokens: number, effort: string, floor = 2048): number {
   const share = REASONING_SHARE[effort] ?? 0.2;
   return Math.min(maxReplyTokens(), Math.max(floor, Math.ceil(replyTokens / (1 - share))));
@@ -136,6 +141,6 @@ export function resolveProvider(config: any): ResolvedProvider | null {
 }
 
 module.exports = {
-  resolveProvider, instanceGeminiKey, reasoningEffort, budgetFor, REASONING_EFFORTS, RECOMMENDATION_EPOCH,
+  resolveProvider, instanceGeminiKey, reasoningEffort, budgetFor, stepTimeoutMs, REASONING_EFFORTS, RECOMMENDATION_EPOCH,
   refreshTtl, REFRESH_HOURS, pickOrder, PICK_ORDERS, voteFloor, reasonLanguage,
 };

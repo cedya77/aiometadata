@@ -44,7 +44,7 @@ async function fetchRecent(profile: TasteProfile, kind: RecommendKind, chosen: a
   return cacheWrapGlobal(key, async () => {
     const { generateContent } = require(chosen.clientPath);
     try {
-      const { reasoningEffort, budgetFor }: any = require('./provider');
+      const { reasoningEffort, budgetFor, stepTimeoutMs }: any = require('./provider');
       // Through an engine here the results are searched here and handed to the model, which then only reads. Short
       // searches find release lists where a sentence finds news pages, and being the same for everyone they are
       // shared through the search cache; films and shows are asked apart, since one search for both finds neither.
@@ -67,7 +67,7 @@ async function fetchRecent(profile: TasteProfile, kind: RecommendKind, chosen: a
         reasoningEffort: reasoningEffort(config),
         // Floored at the client's own default, which this call used to get.
         maxTokens: budgetFor(2048, reasoningEffort(config), 8192),
-        timeout: envInt('RECOMMENDATION_RECENT_TIMEOUT', 60, 5) * 1000,
+        timeout: stepTimeoutMs('RECOMMENDATION_RECENT_TIMEOUT', 60),
       });
       const queries = result?.groundingMetadata?.webSearchQueries;
       const usage = result?.usage;
