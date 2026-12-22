@@ -273,10 +273,10 @@ async function startServer(): Promise<void> {
   // the boot line because these are the server's own settings, not ours, and
   // changing them quietly is not something an operator should have to discover.
   const tuning = await require('./lib/redisAutotune').applyRedisTuning();
+  // Before requests are let in, so a sign-in still in Redis is found by its first request.
+  await require('./lib/signIns').moveRedisSignIns();
   readiness.markReady('redis');
   ok('redis', describeTuning(tuning));
-
-  require('./lib/authSession').backfillSessionIndex().catch(() => undefined);
 
   // Cache path migration
   await runCachePathMigration();

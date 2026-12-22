@@ -696,6 +696,18 @@ export class DatabaseCore {
       )`,
       `CREATE INDEX IF NOT EXISTS idx_jellyfin_tokens_user ON jellyfin_tokens(user_uuid)`,
       `CREATE INDEX IF NOT EXISTS idx_jellyfin_tokens_used ON jellyfin_tokens(last_used_at)`,
+      `CREATE TABLE IF NOT EXISTS sign_ins (
+        token_hash TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        remembered INTEGER NOT NULL DEFAULT 0,
+        data TEXT,
+        created_at INTEGER NOT NULL,
+        renewed_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_sign_ins_subject ON sign_ins(kind, subject)`,
+      `CREATE INDEX IF NOT EXISTS idx_sign_ins_expires ON sign_ins(expires_at)`,
       `CREATE TABLE IF NOT EXISTS trusted_uuids (
         user_uuid TEXT UNIQUE NOT NULL,
         trusted_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -940,6 +952,18 @@ export class DatabaseCore {
       )`,
       `CREATE INDEX IF NOT EXISTS idx_jellyfin_tokens_user ON jellyfin_tokens(user_uuid)`,
       `CREATE INDEX IF NOT EXISTS idx_jellyfin_tokens_used ON jellyfin_tokens(last_used_at)`,
+      `CREATE TABLE IF NOT EXISTS sign_ins (
+        token_hash VARCHAR(64) PRIMARY KEY,
+        kind VARCHAR(16) NOT NULL,
+        subject TEXT NOT NULL,
+        remembered SMALLINT NOT NULL DEFAULT 0,
+        data TEXT,
+        created_at BIGINT NOT NULL,
+        renewed_at BIGINT NOT NULL,
+        expires_at BIGINT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_sign_ins_subject ON sign_ins(kind, subject)`,
+      `CREATE INDEX IF NOT EXISTS idx_sign_ins_expires ON sign_ins(expires_at)`,
       `CREATE TABLE IF NOT EXISTS trusted_uuids (
         user_uuid VARCHAR(255) UNIQUE NOT NULL,
         trusted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -1406,6 +1430,7 @@ export class DatabaseCore {
         : 'DELETE FROM trusted_uuids WHERE user_uuid = $1';
       await this.runQuery(deleteTrustedQuery, [userUUID]);
       await require('./jellyfin/tokens').revokeUserTokens(userUUID).catch(() => undefined);
+      await require('./signIns').endSignIns('config', userUUID).catch(() => undefined);
       await require('./jellyfin/context').forgetSeen([userUUID]).catch(() => undefined);
       await this.deleteFeatureData(userUUID);
 
@@ -2596,6 +2621,72 @@ export class DatabaseCore {
       ? 'DELETE FROM jellyfin_tokens WHERE last_used_at < ?'
       : 'DELETE FROM jellyfin_tokens WHERE last_used_at < $1';
     const result = await this.runQuery(query, [usedBefore]);
+    return Number(this.type === 'sqlite' ? result?.changes : result?.rowCount) || 0;
+  }
+
+  async insertSignIn(row: { tokenHash: string; kind: string; subject: string; remembered: boolean; data: string | null; createdAt: number; renewedAt: number; expiresAt: number }): Promise<void> {
+    const query = this.type === 'sqlite'
+      ? 'INSERT INTO sign_ins (token_hash, kind, subject, remembered, data, created_at, renewed_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (token_hash) DO NOTHING'
+      : 'INSERT INTO sign_ins (token_hash, kind, subject, remembered, data, created_at, renewed_at, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (token_hash) DO NOTHING';
+    await this.runQuery(query, [row.tokenHash, row.kind, row.subject, row.remembered ? 1 : 0, row.data, row.createdAt, row.renewedAt, row.expiresAt]);
+  }
+
+  // Read from the primary: a replica behind it would refuse a sign-in made a moment ago.
+  async findSignIn(tokenHash: string): Promise<{ kind: string; subject: string; remembered: boolean; data: string | null; created_at: number; renewed_at: number; expires_at: number } | null> {
+    const [row] = await this.allPrimaryQuery(
+      this.type === 'sqlite'
+        ? 'SELECT kind, subject, remembered, data, created_at, renewed_at, expires_at FROM sign_ins WHERE token_hash = ?'
+        : 'SELECT kind, subject, remembered, data, created_at, renewed_at, expires_at FROM sign_ins WHERE token_hash = $1',
+      [tokenHash]
+    );
+    if (!row) return null;
+    return {
+      ...row,
+      remembered: Number(row.remembered) === 1,
+      created_at: Number(row.created_at),
+      renewed_at: Number(row.renewed_at),
+      expires_at: Number(row.expires_at),
+    };
+  }
+
+  async renewSignIn(tokenHash: string, renewedAt: number, expiresAt: number): Promise<void> {
+    const query = this.type === 'sqlite'
+      ? 'UPDATE sign_ins SET renewed_at = ?, expires_at = ? WHERE token_hash = ?'
+      : 'UPDATE sign_ins SET renewed_at = $1, expires_at = $2 WHERE token_hash = $3';
+    await this.runQuery(query, [renewedAt, expiresAt, tokenHash]);
+  }
+
+  async deleteSignIn(tokenHash: string): Promise<void> {
+    const query = this.type === 'sqlite'
+      ? 'DELETE FROM sign_ins WHERE token_hash = ?'
+      : 'DELETE FROM sign_ins WHERE token_hash = $1';
+    await this.runQuery(query, [tokenHash]);
+  }
+
+  /** Every sign-in of a kind, or of one subject of it. */
+  async deleteSignIns(kind: string, subject?: string): Promise<number> {
+    const sqlite = this.type === 'sqlite';
+    const result = subject === undefined
+      ? await this.runQuery(sqlite ? 'DELETE FROM sign_ins WHERE kind = ?' : 'DELETE FROM sign_ins WHERE kind = $1', [kind])
+      : await this.runQuery(sqlite ? 'DELETE FROM sign_ins WHERE kind = ? AND subject = ?' : 'DELETE FROM sign_ins WHERE kind = $1 AND subject = $2', [kind, subject]);
+    return Number(sqlite ? result?.changes : result?.rowCount) || 0;
+  }
+
+  async countSignIns(kind: string, subject: string, now: number): Promise<number> {
+    const [row] = await this.allPrimaryQuery(
+      this.type === 'sqlite'
+        ? 'SELECT COUNT(*) AS n FROM sign_ins WHERE kind = ? AND subject = ? AND expires_at > ?'
+        : 'SELECT COUNT(*) AS n FROM sign_ins WHERE kind = $1 AND subject = $2 AND expires_at > $3',
+      [kind, subject, now]
+    );
+    return Number(row?.n) || 0;
+  }
+
+  async deleteExpiredSignIns(now: number): Promise<number> {
+    const query = this.type === 'sqlite'
+      ? 'DELETE FROM sign_ins WHERE expires_at <= ?'
+      : 'DELETE FROM sign_ins WHERE expires_at <= $1';
+    const result = await this.runQuery(query, [now]);
     return Number(this.type === 'sqlite' ? result?.changes : result?.rowCount) || 0;
   }
 

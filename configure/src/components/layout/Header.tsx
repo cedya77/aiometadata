@@ -4,16 +4,19 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { useConfig } from '../../contexts/ConfigContext';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
-import { Bell, LogIn, LogOut, Eye, EyeOff, BarChart3, Pencil, Check, X } from 'lucide-react';
+import { Bell, LogIn, LogOut, Eye, EyeOff, BarChart3, Pencil, Check, X, FilePlus2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { AboutLicensesDialog } from '@/components/AboutLicensesDialog';
+import { NEW_CONFIG_URL } from '@/lib/signinRedirect';
 
 const LazyChangelogModal = lazy(() =>
   import('../ChangelogBox').then((module) => ({ default: module.ChangelogModal }))
 );
+
+const asksForNew = () => new URLSearchParams(window.location.search).has('new');
 
 export function Header() {
   const { addonVersion, config, setConfig, resetConfig, auth, setAuth } = useConfig();
@@ -35,6 +38,8 @@ export function Header() {
   const [autoLoadTried, setAutoLoadTried] = useState(false);
   const [saveToAccount, setSaveToAccount] = useState(true);
   const [rememberDevice, setRememberDevice] = useState(true);
+  /** Configurations this browser stays signed in to, offered when the address names none. */
+  const [deviceConfigs, setDeviceConfigs] = useState<Array<{ userUUID: string; label: string }>>([]);
   /** The URL may name an alias, so ownership is settled by the auto-load, not a string match. */
   const [ownsUrlConfig, setOwnsUrlConfig] = useState(false);
   const [uuidInput, setUuidInput] = useState('');
@@ -205,6 +210,45 @@ export function Header() {
     })();
   }, [uuidFromUrl, auth.authenticated, autoLoadTried]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /**
+   * An address that names no configuration opens the one this browser stays signed in to, or offers them when
+   * there are several. Replacing the address keeps Back from landing here and opening it again. An address
+   * that asks for a new configuration stays blank, and the sign-in dialog lists them.
+   */
+  useEffect(() => {
+    const path = window.location.pathname;
+    if (/^\/dashboard(\/|$)/.test(path) || /\/stremio\/[A-Za-z0-9_-]{3,}(\/|$)/.test(path)) return;
+    if (auth.authenticated) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const held = await fetch('/api/config/sessions').then(r => (r.ok ? r.json() : null));
+        const configs: Array<{ userUUID: string; label: string }> = Array.isArray(held?.configs) ? held.configs : [];
+        if (cancelled || !configs.length) return;
+        if (asksForNew()) {
+          setDeviceConfigs(configs);
+          return;
+        }
+        if (configs.length === 1) {
+          window.location.replace(`/stremio/${encodeURIComponent(configs[0].userUUID)}/configure${window.location.hash}`);
+          return;
+        }
+        setDeviceConfigs(configs);
+        setIsLoginOpen(true);
+      } catch {
+        // Nothing held is the same as signed out.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** A new configuration takes its own address once saved, so a refresh opens it rather than another blank page. */
+  useEffect(() => {
+    if (!auth.authenticated || !auth.userUUID || !asksForNew()) return;
+    window.history.replaceState(window.history.state, '', `/stremio/${encodeURIComponent(auth.userUUID)}/configure${window.location.hash}`);
+    setUuidFromUrl(auth.userUUID);
+  }, [auth.authenticated, auth.userUUID]);
+
   /** No password: the session already proved this configuration is theirs. */
   const handleLoadProfile = async (userUUID: string, options: { quiet?: boolean } = {}): Promise<boolean> => {
     // A configuration is only restored on refresh if the address bar names it.
@@ -357,6 +401,12 @@ export function Header() {
       // Prefer the canonical UUID the server resolved, so an alias typed at
       // login does not propagate into later update calls and OAuth redirects.
       applyLoadedConfig(result, passwordInput, uuidInput);
+      // A refresh opens only the configuration the address names.
+      if (!uuidFromUrl) {
+        const opened = result.userUUID || uuidInput;
+        window.history.replaceState(window.history.state, '', `/stremio/${encodeURIComponent(opened)}/configure${window.location.hash}`);
+        setUuidFromUrl(opened);
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Failed to load configuration';
       setLoginError(msg);
@@ -365,6 +415,8 @@ export function Header() {
       setIsLoading(false);
     }
   };
+  const deviceOnly = deviceConfigs.filter(held => !profiles.some(p => p.userUUID === held.userUUID));
+
   return (
     <header className="w-full py-6 sm:py-8">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -487,6 +539,18 @@ export function Header() {
         >
           <BarChart3 className="h-4 w-4 sm:h-5 sm:w-5" />
         </Button>
+        {isLoggedIn && (
+          <Button
+            onClick={() => window.open(NEW_CONFIG_URL, '_blank', 'noopener')}
+            variant="outline"
+            size="icon"
+            aria-label="New configuration"
+            title="New configuration"
+            className="h-8 w-8 sm:h-10 sm:w-10"
+          >
+            <FilePlus2 className="h-4 w-4 sm:h-5 sm:w-5" />
+          </Button>
+        )}
         {isLoggedIn ? (
           <Button
             onClick={async () => {
@@ -501,7 +565,7 @@ export function Header() {
               toast.success('Signed out and reset configuration');
               setTimeout(() => {
                 setAuthTransitioning(false);
-                window.location.href = '/configure';
+                window.location.href = NEW_CONFIG_URL;
               }, 300);
             }}
             variant="outline"
@@ -546,6 +610,26 @@ export function Header() {
               This configuration is not saved to your account yet. Enter its password once with the box below
               ticked and it will open on its own from now on.
             </p>
+          )}
+
+          {deviceOnly.length > 0 && (
+            <div className="space-y-2 border-b pb-4">
+              <Label className="text-xs text-muted-foreground">Signed in on this device</Label>
+              <div className="space-y-1">
+                {deviceOnly.map(held => (
+                  <Button
+                    key={held.userUUID}
+                    type="button"
+                    variant="outline"
+                    className="w-full justify-start"
+                    disabled={isLoading}
+                    onClick={() => handleLoadProfile(held.userUUID)}
+                  >
+                    <span className="truncate">{held.label}</span>
+                  </Button>
+                ))}
+              </div>
+            </div>
           )}
 
           {profiles.length > 0 && (

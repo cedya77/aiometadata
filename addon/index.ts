@@ -7377,6 +7377,21 @@ addon.delete('/api/config/delete-user/:userUUID', async (req, res) => {
 // --- Change the configuration password ---
 const CONFIG_PASSWORD_MIN = 6;
 const CONFIG_PASSWORD_MAX = 200;
+// The configurations this browser is signed in to, for a configure page whose address names none.
+addon.get('/api/config/sessions', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const configs: Array<{ userUUID: string; label: string }> = [];
+    for (const userUUID of await require('./lib/configSession').heldConfigs(req, res)) {
+      const config = await database.getUserConfig(userUUID).catch(() => null);
+      if (config) configs.push({ userUUID, label: String(config.addonName || '').trim() || userUUID.slice(0, 8) });
+    }
+    res.json({ configs });
+  } catch (error) {
+    res.status(500).json({ error: 'Could not read the sign-ins on this device' });
+  }
+});
+
 // Forgets this device for the configuration; the configuration and its password are untouched.
 addon.delete('/api/config/session/:userUUID', async (req, res) => {
   await require('./lib/configSession').closeConfigSession(req, res, String(req.params.userUUID || ''));

@@ -43,6 +43,7 @@ whole folder):
 - `addon/lib/configSession.ts`
 - `addon/lib/dashboardApp.ts`
 - `addon/lib/dashboardKeySession.ts`
+- `addon/lib/signIns.ts`
 - `addon/lib/featureDatabase.ts`
 - `addon/lib/playSources.ts`
 - `addon/lib/tmdbSeriesRuntime.ts`

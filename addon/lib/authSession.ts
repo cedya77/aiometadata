@@ -1,41 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-import crypto from 'crypto';
 import consola from 'consola';
-import redis from './redisClient';
 import { getSetting } from './settingsService';
 import { isPermission, type Permission } from './permissions';
 import { isOidcConfigured, readOidcConfig, resolvePermissions } from './oidc';
+import { closeSignIn, countSignIns, endSignIns, openSignIn, readSignIn } from './signIns';
 
 const logger = consola.withTag('AuthSession');
 
 export const SESSION_COOKIE = 'aiom_session';
-const SESSION_PREFIX = 'auth:session:';
-const ACCOUNT_SESSIONS_PREFIX = 'auth:account-sessions:';
-const INDEX_COMPLETE_KEY = 'auth:account-sessions-complete';
-
-async function indexComplete(): Promise<boolean> {
-  try {
-    return (await redis.exists(INDEX_COMPLETE_KEY)) === 1;
-  } catch {
-    return false;
-  }
-}
-
-function accountSessionsKey(accountId: string): string {
-  return `${ACCOUNT_SESSIONS_PREFIX}${accountId}`;
-}
-
-/**
- * The set has to outlive its longest-lived member, so its expiry follows the
- * highest score rather than whichever session was added last. Setting it from
- * the newest member would cut the set short whenever a shorter TTL is issued
- * after a longer one, stranding live sessions outside the index.
- */
-async function refreshIndexExpiry(key: string): Promise<void> {
-  const top: string[] = await redis.zrange(key, -1, '-1', 'WITHSCORES');
-  if (top.length === 2) await redis.pexpireat(key, Number(top[1]) + 60000);
-}
 const DEFAULT_TTL_SECONDS = 24 * 60 * 60;
 
 export { ALL_PERMISSIONS, isPermission, type Permission } from './permissions';
@@ -55,27 +28,17 @@ export function sessionTtlSeconds(): number {
 }
 
 export async function createSession(data: Omit<SessionData, 'createdAt'>): Promise<string> {
-  const id = crypto.randomBytes(32).toString('base64url');
   const payload: SessionData = { ...data, createdAt: Date.now() };
-  const ttl = sessionTtlSeconds();
-  await redis.set(`${SESSION_PREFIX}${id}`, JSON.stringify(payload), 'EX', ttl);
-  try {
-    const key = accountSessionsKey(data.accountId);
-    await redis.zadd(key, Date.now() + ttl * 1000, id);
-    await refreshIndexExpiry(key);
-  } catch (error: any) {
-    logger.warn(`Could not index session for ${data.accountId}: ${error.message}`);
-    await redis.del(INDEX_COMPLETE_KEY).catch(() => undefined);
-  }
+  const { id } = await openSignIn('account', data.accountId, { remembered: false, ttlMs: sessionTtlSeconds() * 1000, data: payload });
   return id;
 }
 
 export async function readSession(id: string | undefined): Promise<SessionData | null> {
   if (!id) return null;
   try {
-    const raw = await redis.get(`${SESSION_PREFIX}${id}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
+    const found = await readSignIn('account', id);
+    if (found.status !== 'live' || !found.signIn.data) return null;
+    const parsed = found.signIn.data;
     const stored: Permission[] = Array.isArray(parsed.permissions)
       ? parsed.permissions.filter(isPermission)
       : [];
@@ -105,14 +68,8 @@ export async function readSession(id: string | undefined): Promise<SessionData |
 }
 
 export async function destroySession(id: string | undefined): Promise<void> {
-  if (!id) return;
   try {
-    const raw = await redis.get(`${SESSION_PREFIX}${id}`);
-    await redis.del(`${SESSION_PREFIX}${id}`);
-    if (raw) {
-      const accountId = JSON.parse(raw)?.accountId;
-      if (accountId) await redis.zrem(accountSessionsKey(accountId), id);
-    }
+    await closeSignIn(id);
   } catch (error: any) {
     logger.warn(`Could not destroy session: ${error.message}`);
   }
@@ -120,117 +77,46 @@ export async function destroySession(id: string | undefined): Promise<void> {
 
 export async function countAccountSessions(accountId: string): Promise<number> {
   try {
-    const key = accountSessionsKey(accountId);
-    await redis.zremrangebyscore(key, 0, Date.now());
-    return await redis.zcard(key);
+    return await countSignIns('account', accountId);
   } catch (error: any) {
     logger.warn(`Could not count sessions for ${accountId}: ${error.message}`);
     return 0;
   }
 }
 
-async function scanSessions(
-  visit: (id: string, record: any) => Promise<void>
-): Promise<void> {
-  let cursor = '0';
-  do {
-    const [next, keys] = await redis.scan(cursor, 'MATCH', `${SESSION_PREFIX}*`, 'COUNT', 1000);
-    cursor = next;
-    for (const key of keys) {
-      const raw = await redis.get(key);
-      if (!raw) continue;
-      let record: any;
-      try {
-        record = JSON.parse(raw);
-      } catch {
-        // Unreadable value, leave it to expire on its own.
-        continue;
-      }
-      await visit(key.slice(SESSION_PREFIX.length), record);
-    }
-  } while (cursor !== '0');
-}
-
-/**
- * Sessions minted before the per-account index existed carry no member, so the
- * index alone would undercount them. One sweep at startup adopts them; once a
- * sweep finishes without an error, later startups skip it.
- */
-export async function backfillSessionIndex(): Promise<number> {
-  let adopted = 0;
-  if (await indexComplete()) return 0;
-  try {
-    await scanSessions(async (id, record) => {
-      const accountId = record?.accountId;
-      if (!accountId) return;
-      const key = accountSessionsKey(accountId);
-      if (await redis.zscore(key, id) !== null) return;
-      const ttl = await redis.ttl(`${SESSION_PREFIX}${id}`);
-      if (ttl <= 0) return;
-      await redis.zadd(key, Date.now() + ttl * 1000, id);
-      await refreshIndexExpiry(key);
-      adopted += 1;
-    });
-    if (adopted > 0) logger.info(`Adopted ${adopted} session(s) into the account index`);
-    await redis.set(INDEX_COMPLETE_KEY, String(Date.now()));
-  } catch (error: any) {
-    logger.warn(`Could not backfill the session index: ${error.message}`);
-  }
-  return adopted;
-}
-
-/**
- * Every session for one account, used when its access is revoked. The index
- * answers first, then a sweep catches anything missing from it: revoking is
- * rare and interactive, so it is worth the scan to never report a success that
- * left a session alive.
- */
+/** Every session for one account, used when its access is revoked. */
 export async function destroyAccountSessions(accountId: string): Promise<number> {
-  const key = accountSessionsKey(accountId);
-  const removed = new Set<string>();
-
   try {
-    const ids: string[] = await redis.zrange(key, 0, '-1');
-    for (const id of ids) {
-      await redis.del(`${SESSION_PREFIX}${id}`);
-      removed.add(id);
-    }
-    await redis.del(key);
+    return await endSignIns('account', accountId);
   } catch (error: any) {
-    logger.warn(`Could not read the session index for ${accountId}: ${error.message}`);
-  }
-
-  try {
-    await scanSessions(async (id, record) => {
-      if (record?.accountId !== accountId || removed.has(id)) return;
-      await redis.del(`${SESSION_PREFIX}${id}`);
-      await redis.zrem(key, id);
-      removed.add(id);
-    });
-  } catch (error: any) {
-    logger.error(`Could not sweep sessions for ${accountId}: ${error.message}`);
-    error.revoked = removed.size;
+    logger.error(`Could not sign out ${accountId}: ${error.message}`);
+    error.revoked = 0;
     throw error;
   }
-
-  return removed.size;
 }
 
-/** Express has res.cookie but no reader, and one header parse beats a dependency. */
-export function readCookie(req: any, name: string): string | undefined {
+/** Express has res.cookie but no reader, and one header parse beats a dependency. The first of a repeated name wins. */
+export function readCookies(req: any): Map<string, string> {
+  const out = new Map<string, string>();
   const header = req?.headers?.cookie;
-  if (typeof header !== 'string') return undefined;
+  if (typeof header !== 'string') return out;
   for (const part of header.split(';')) {
     const index = part.indexOf('=');
     if (index < 0) continue;
-    if (part.slice(0, index).trim() !== name) continue;
+    const name = part.slice(0, index).trim();
+    if (out.has(name)) continue;
+    const raw = part.slice(index + 1).trim();
     try {
-      return decodeURIComponent(part.slice(index + 1).trim());
+      out.set(name, decodeURIComponent(raw));
     } catch {
-      return part.slice(index + 1).trim();
+      out.set(name, raw);
     }
   }
-  return undefined;
+  return out;
+}
+
+export function readCookie(req: any, name: string): string | undefined {
+  return readCookies(req).get(name);
 }
 
 export function isSecureRequest(req: any): boolean {

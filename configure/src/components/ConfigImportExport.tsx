@@ -16,6 +16,7 @@ import { exportConfigFile } from "@/lib/exportConfigFile";
 import { mergeImportedAccounts } from "@/lib/managerAccounts";
 import { CollapsibleSettingCard } from "@/components/settings/CollapsibleSettingCard";
 import { SettingRow } from "@/components/settings/SettingRow";
+import { NEW_CONFIG_URL } from '@/lib/signinRedirect';
 
 export function ConfigImportExport() {
   const { config, setConfig, resetConfig: resetConfigFromContext, auth, setAuth } = useConfig();
@@ -325,7 +326,7 @@ export function ConfigImportExport() {
         
         // Clear auth state and redirect to home
         setAuth({ authenticated: false, userUUID: null, password: null });
-        window.location.href = '/configure';
+        window.location.href = NEW_CONFIG_URL;
       } else {
         const error = await response.json();
         throw new Error(error.error || 'Failed to delete user records');

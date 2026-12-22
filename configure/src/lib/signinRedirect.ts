@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+
+/** The address of a blank configuration page, which opens nothing this browser is signed in to. */
+export const NEW_CONFIG_URL = '/configure?new';
 const REDIRECT_STAMP_KEY = 'aiom:signin-redirect-at';
 const REDIRECT_GUARD_WINDOW_MS = 60_000;
 const SIGNIN_REQUIRED = 'Sign-in required';
