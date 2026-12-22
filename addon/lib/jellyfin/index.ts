@@ -55,6 +55,7 @@ import { canPlay, coalesce, defaultToOriginalAudio, fetchStreams, FULL_SUPPORT, 
 import { fetchAddonSubtitles, formatOf, pickStreamFirst, type PreferredLanguages, recallOffered, rememberOffered, subtitleBody, subtitleCodecFor, subtitleExtensionOf, subtitleFormatFor, subtitleLanguage, type SubtitleTrack } from './subtitles';
 import { subtitleLanguageName, subtitleMenuTitles } from './subtitles';
 import { heldNextUp, memoNextUp, resumeSnapshot, resumeUserData } from './resume';
+import { withRowArt } from './rowArt';
 import { animeSequels } from './sequels';
 import { listSeasonFingerprints, saveSeasonFingerprint } from './fingerprints';
 import { isAnimeTitle, showIdentity } from './canonicalIds';
@@ -3551,7 +3552,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     const shown = new Set<string>();
     const distinct = items.filter((item) => !shown.has(item.Id) && shown.add(item.Id));
     const shelf = distinct.filter(keepsUnderProfileCap(config));
-    res.json(itemList(shelf, rows.length, startIndex));
+    res.json(itemList(await withRowArt(shelf, config, serverId), rows.length, startIndex));
     warmSeriesMetas(req, userUUID, shelf);
   }
   router.get(['/UserItems/Resume', '/Users/:userId/Items/Resume'], resumeHandler);
@@ -3677,7 +3678,8 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       shelfKey,
     });
     const page = found.slice(startIndex, startIndex + limit);
-    res.json(itemList(page, found.length, startIndex));
+    // A show's own page keeps its episode's picture.
+    res.json(itemList(series ? page : await withRowArt(page, config, serverIdFor(userUUID)), found.length, startIndex));
     warmSeriesMetas(req, userUUID, page);
   });
 

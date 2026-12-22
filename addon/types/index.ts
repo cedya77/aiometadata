@@ -15,6 +15,8 @@ export interface UserConfig {
   jellyfinUpcomingMode?: 'airing';
   /** Films in Upcoming and the calendar are dated by their first home release. Release date when unset. */
   jellyfinFilmDates?: 'home';
+  /** Art Continue Watching and Next Up show for every item. Each app's own choice when unset. */
+  jellyfinContinueWatchingArt?: 'app' | 'thumbnail' | 'landscape' | 'background' | 'poster';
   /** Clips apps play before a film, picked for the version about to play. */
   jellyfinIntros?: import('../lib/collectionBuilder/introFormats').IntroClip[];
   /** Where a title's similar titles come from. TMDB when unset. */
@@ -50,7 +52,7 @@ export interface UserConfig {
   /** A play stopped in the end credits counts as watched. */
   jellyfinCreditsWatched?: boolean;
   jellyfinWatchlistServices?: string[];
-  jellyfinUsers?: Array<{ id: string; name: string; avatar?: string; tags: string[]; hiddenTags?: string[]; trackers?: boolean; trackerSource?: string; skipSource?: string | string[]; creditsWatched?: boolean; watchlistServices?: string[]; handoffNames?: string[]; accounts?: any; streamUrl?: string; pin?: string; liveTv?: LiveTvPick }>;
+  jellyfinUsers?: Array<{ id: string; name: string; avatar?: string; tags: string[]; hiddenTags?: string[]; trackers?: boolean; trackerSource?: string; skipSource?: string | string[]; creditsWatched?: boolean; watchlistServices?: string[]; handoffNames?: string[]; accounts?: any; streamUrl?: string; continueWatchingArt?: string; pin?: string; liveTv?: LiveTvPick }>;
   /** Serve the collection layout's images through this instance's image cache. */
   collectionImagesViaCache?: boolean;
   providers?: {

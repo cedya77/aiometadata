@@ -90,6 +90,7 @@ const ART_SCOPE_SKIPPED = new Set([
   'jellyfinUserPin',
   'jellyfinUserLiveTv',
   'jellyfinAppPassword',
+  'jellyfinContinueWatchingArt',
   'playbackReporting',
   'jellyfinScrobbling',
   'stremioScrobbling',
@@ -277,9 +278,14 @@ function storeImages(scope: string, itemId: string, key: string, images: ItemIma
 /** Art an item is listed with that is not its own, such as a search source's poster. */
 export async function rememberListedArt(scope: string, itemId: string, url: string): Promise<void> {
   rememberArt(url);
+  await rememberListedTag(scope, itemId, imageTag(url));
+}
+
+/** The same for art another item already remembers, such as a show's landscape on its episode. */
+export async function rememberListedTag(scope: string, itemId: string, tag: string): Promise<void> {
   const held = await recallImages(scope, itemId);
-  if (held?.served?.includes(imageTag(url))) return;
-  const listed: ItemImages = { ...held, served: servedTags(held, [url]) };
+  if (held?.served?.includes(tag)) return;
+  const listed: ItemImages = { ...held, served: joinTags(held?.served ?? [], [tag]) };
   if (held && unjoined.has(held)) unjoined.add(listed);
   storeImages(scope, itemId, imageKey(scope, itemId), listed);
 }

@@ -44,6 +44,9 @@ export type SkipProvider = 'publicmetadb' | 'aniskip' | 'introdb';
 /** Providers in the order they are asked; a list leaves out the ones switched off. */
 export type SkipSource = 'auto' | 'off' | SkipProvider | SkipProvider[];
 
+/** `app` leaves the picture to each app. */
+export type ContinueWatchingArt = 'app' | 'thumbnail' | 'landscape' | 'background' | 'poster';
+
 /** The Live TV groups picked for a user, from one playback addon. */
 export interface LiveTvPick {
   addon: string;
@@ -72,6 +75,8 @@ export interface JellyfinUser {
   watchlistServices?: string[];
   /** Overrides the configuration's stream addon for this user. */
   streamUrl?: string;
+  /** Art this user's Continue Watching and Next Up show. Absent follows the one set for everyone. */
+  continueWatchingArt?: ContinueWatchingArt;
   liveTv?: LiveTvPick;
   /** Accounts this card holds for itself, when it isn't `trackers`. */
   accounts?: JellyfinUserAccounts;
@@ -510,6 +515,8 @@ export interface AppConfig {
   jellyfinUpcomingMode?: 'airing';
   /** Films in Upcoming and the calendar are dated by their first home release. Release date when unset. */
   jellyfinFilmDates?: 'home';
+  /** Art Continue Watching and Next Up show for every item. Each app's own choice when unset. */
+  jellyfinContinueWatchingArt?: ContinueWatchingArt;
   /** Clips apps play before a film, picked for the version about to play. */
   jellyfinIntros?: import('@shared/introFormats').IntroClip[];
   /** Where a title's similar titles come from. TMDB when unset. */

@@ -10,6 +10,7 @@ import { SettingRow } from '@/components/settings/SettingRow';
 import { Segmented } from '@/components/settings/Segmented';
 import { Step } from '@/components/settings/StepTimeline';
 import { Face } from '@/components/users/Face';
+import { ContinueWatchingArtSelect } from '@/components/jellyfin/ContinueWatchingArtSelect';
 import { ClientPasswordCard } from '@/components/jellyfin/ClientPasswordCard';
 import { OwnPageCard } from '@/components/jellyfin/OwnPageCard';
 import { PeopleList } from '@/components/jellyfin/PeopleList';
@@ -234,6 +235,21 @@ export function JellyfinSettings() {
               more="On by default. Episodes that have not aired yet are sent as missing, so apps that support it show them as upcoming and do not offer to play them. Turn off to keep them playable, for when a stream addon has an episode early."
               checked={config.jellyfinMarkUnaired !== false}
               onChange={(next) => setConfig((prev) => ({ ...prev, jellyfinMarkUnaired: next ? undefined : false }))}
+            />
+            <DetailRow
+              id="continue-watching-image"
+              className="px-4 py-4"
+              controlClassName="w-full sm:w-auto"
+              label="Continue Watching image"
+              description="The art shown in Continue Watching and Next Up. A person can have their own in People."
+              more="App's choice leaves each app to pick between the episode's thumbnail and the show's art, as they do now. Any other choice uses that art from Art Providers, including your URL pattern for it if you set one. A title without that art keeps the app's choice, and so do films when Episode thumbnail is picked. Most apps draw these rows as wide cards, so a poster may be cropped. Other pages keep their usual images."
+              control={
+                <ContinueWatchingArtSelect
+                  id="continue-watching-image-select"
+                  value={config.jellyfinContinueWatchingArt}
+                  onChange={(art) => setConfig((prev) => ({ ...prev, jellyfinContinueWatchingArt: art === 'app' ? undefined : art }))}
+                />
+              }
             />
             <DetailRow
               id="upcoming-row"

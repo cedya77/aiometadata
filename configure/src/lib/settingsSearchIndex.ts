@@ -101,6 +101,12 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: ['stream', 'addon', 'aiostreams', 'override', 'per person'],
   },
   {
+    id: 'people.ownContinueWatchingImage', section: 'people', anchor: null, requires: 'jellyfin',
+    label: "A Person's Own Continue Watching Image",
+    description: 'The art one person sees in Continue Watching and Next Up instead of the one set for everyone.',
+    keywords: ['next up', 'art', 'thumbnail', 'landscape', 'background', 'poster', 'override', 'per person'],
+  },
+  {
     id: 'people.continueWatching', section: 'people', anchor: 'main.tracking',
     label: 'Continue Watching From',
     description: 'Which tracker Continue Watching and Next Up read from.',
@@ -684,6 +690,12 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     label: 'Mark Unaired Episodes',
     description: "Show episodes that haven't aired as upcoming.",
     keywords: ['jellyfin', 'upcoming', 'missing', 'episodes'],
+  },
+  {
+    id: 'jellyfin.continueWatchingImage', section: 'jellyfin', anchor: 'continue-watching-image',
+    label: 'Continue Watching Image',
+    description: 'The art shown in Continue Watching and Next Up on Jellyfin apps.',
+    keywords: ['jellyfin', 'next up', 'resume', 'art', 'thumbnail', 'landscape', 'background', 'poster', 'url pattern'],
   },
   {
     id: 'jellyfin.upcomingRow', section: 'jellyfin', anchor: 'upcoming-row',

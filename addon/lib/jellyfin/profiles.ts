@@ -31,6 +31,8 @@ export interface Profile {
   watchlistServices?: string[];
   /** Overrides the configuration's stream addon for this user. */
   streamUrl?: string;
+  /** Overrides the art Continue Watching and Next Up show for this user. */
+  continueWatchingArt?: string;
   /** Hash of the PIN asked before anyone becomes this user. */
   pin?: string;
   viewingHours?: ViewingWindow[];
@@ -131,6 +133,7 @@ export function listProfiles(config: any, userUUID: string): Profile[] {
       creditsWatched: user.creditsWatched === true,
       watchlistServices: Array.isArray(user.watchlistServices) ? user.watchlistServices.map(String) : undefined,
       streamUrl: typeof user.streamUrl === 'string' && user.streamUrl.trim() ? user.streamUrl.trim() : undefined,
+      continueWatchingArt: typeof user.continueWatchingArt === 'string' ? user.continueWatchingArt : undefined,
       pin: isPinHash(user.pin) ? user.pin : undefined,
       liveTv: user.liveTv,
     });
@@ -211,6 +214,7 @@ export function scopeConfigToProfile(config: any, userUUID: string, id: string |
           ? { jellyfinWatchlistServices: owns ? heldWatchlistServices(held, profile.watchlistServices) : profile.watchlistServices }
           : owns ? { jellyfinWatchlistServices: undefined } : {}),
         ...(profile.streamUrl ? { jellyfinStreamUrl: profile.streamUrl } : {}),
+        ...(profile.continueWatchingArt ? { jellyfinContinueWatchingArt: profile.continueWatchingArt } : {}),
       }
     : { ...config, jellyfinProfileTags: profile.tags, jellyfinProfileHiddenTags: profile.hiddenTags };
   scoped.jellyfinLiveTv = liveTv;

@@ -21,8 +21,9 @@ import {
 } from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 import { TagChip } from '@/components/TagChip';
-import { MAX_TAG_NAME_LENGTH, type CardService, type CatalogConfig, type JellyfinUser, type SkipSource, type TagDef } from '@/contexts/config';
+import { MAX_TAG_NAME_LENGTH, type CardService, type CatalogConfig, type ContinueWatchingArt, type JellyfinUser, type SkipSource, type TagDef } from '@/contexts/config';
 import { UserAccounts } from '@/components/jellyfin/UserAccounts';
+import { ContinueWatchingArtSelect } from '@/components/jellyfin/ContinueWatchingArtSelect';
 import { SkipSourcePicker } from '@/components/jellyfin/SkipSourcePicker';
 import { StreamAddonField } from '@/components/jellyfin/StreamAddonField';
 import { LiveTvGroups } from '@/components/jellyfin/LiveTvGroups';
@@ -193,6 +194,8 @@ interface PersonDetailProps {
   hasPmdb: boolean;
   /** The main user's choice, which a user left on "Same as you" follows. */
   mainSkipSource: SkipSource;
+  /** The image set for everyone in Continue Watching, which a user without their own follows. */
+  mainContinueWatchingArt: ContinueWatchingArt;
   showHandoff?: boolean;
   /** Shows the Jellyfin-only settings, on an instance that runs the Jellyfin server. */
   jellyfin?: boolean;
@@ -371,7 +374,7 @@ function tagSummary(mode: TagMode, shown: string[], hidden: string[]): string {
   return `Sees everything except what's tagged ${orList(hidden)}`;
 }
 
-function PersonDetail({ person, allTags, hasPmdb, mainSkipSource, showHandoff, jellyfin, liveTv, configRated, stremioOn }: PersonDetailProps) {
+function PersonDetail({ person, allTags, hasPmdb, mainSkipSource, mainContinueWatchingArt, showHandoff, jellyfin, liveTv, configRated, stremioOn }: PersonDetailProps) {
   const { name, avatar, main, user, addonUrl, catalogCount, trackerOptions, watchlistOptions, watchedPoint, watchedNote, onChange, onRemove, onForget, accountsEditor } = person;
   const chosen = user.tags ?? [];
   const hidden = user.hiddenTags ?? [];
@@ -633,7 +636,7 @@ function PersonDetail({ person, allTags, hasPmdb, mainSkipSource, showHandoff, j
             />
             {main ? (
               <SettingRow
-                label="Stream addon and skip markers"
+                label="Stream addon, skip markers and Continue Watching image"
                 description="Yours are the ones set for everyone."
                 control={<Button variant="outline" size="sm" onClick={() => navigateToSettingsSection('jellyfin', 'stream-addon')}>Open Jellyfin</Button>}
               />
@@ -655,6 +658,18 @@ function PersonDetail({ person, allTags, hasPmdb, mainSkipSource, showHandoff, j
                     onChange={(skipSource) => onChange({ skipSource })}
                   />
                 </SettingRow>
+                <SettingRow
+                  label="Continue Watching image"
+                  description="The art shown in their Continue Watching and Next Up."
+                  control={(
+                    <ContinueWatchingArtSelect
+                      id={`continue-watching-image-${user.id}`}
+                      value={user.continueWatchingArt}
+                      inherited={mainContinueWatchingArt}
+                      onChange={(continueWatchingArt) => onChange({ continueWatchingArt })}
+                    />
+                  )}
+                />
               </>
             )}
             {liveTv ? (
@@ -1117,6 +1132,7 @@ export function HouseholdUsers() {
           allTags={tags}
           hasPmdb={Boolean(config.apiKeys?.publicmetadb)}
           mainSkipSource={config.jellyfinSkipSource ?? 'auto'}
+          mainContinueWatchingArt={config.jellyfinContinueWatchingArt ?? 'app'}
           showHandoff={showHandoff}
           jellyfin={jellyfin.enabled}
           liveTv={jellyfin.liveTv}

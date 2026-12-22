@@ -22,7 +22,9 @@ import { Callout } from '@/components/settings/Callout';
 import { ProviderSelect } from '@/components/settings/ProviderSelect';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { NoticeDisclosure } from '@/components/settings/NoticeDisclosure';
+import { useJellyfinServer } from '@/hooks/useJellyfinServer';
 import { animeNotices } from '@/lib/animeNotices';
+import { navigateToSettingsSection } from '@/lib/settingsRoute';
 
 const CONTENT_LABELS: Record<ContentType, string> = {
   movie: 'Movies',
@@ -39,6 +41,7 @@ const ART_LABELS: Record<ArtType, string> = {
 export function ArtProviderSettings() {
   const { config, setConfig, hasBuiltInTvdb } = useConfig();
   const hasTvdbKey = !!config.apiKeys?.tvdb?.trim() || hasBuiltInTvdb;
+  const jellyfin = useJellyfinServer();
 
   const handleEnglishArtOnlyChange = (value: boolean) => {
     setConfig(prev => ({
@@ -415,6 +418,19 @@ export function ArtProviderSettings() {
                 <p>RPDB/TOP patterns automatically fall back to alternative IDs when the primary one is unavailable.</p>
               </div>
             </details>
+
+            {jellyfin.enabled && (
+              <p className="text-xs text-muted-foreground">
+                Jellyfin apps can show one of these in Continue Watching and Next Up.{' '}
+                <button
+                  type="button"
+                  className="font-medium text-foreground/70 underline underline-offset-2 hover:text-foreground"
+                  onClick={() => navigateToSettingsSection('jellyfin', 'continue-watching-image')}
+                >
+                  Choose it in Jellyfin
+                </button>
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>
