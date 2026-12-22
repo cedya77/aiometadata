@@ -71,6 +71,7 @@ import { allBoxSets, boxSetGenres, boxSetMembers, boxSetsDeep, boxSetsFor, boxSe
 import { applyWatchlistState, entryItemType, orderWatchlist, setWatchlisted, watchlistEntries, watchlistItems } from './watchlist';
 import { asksForFavourites, asksForResumable, carriesProviderId, chainPicks, excludedKey, excludedTitles, facetsOf, imdbKindsOf, listTotal, oneTitlePerNumber, providerIdsAsked, studioFilterOf, titleIdsFor, withoutTitles, yearItems } from './libraryFilters';
 import { studioListing, yearListing } from './discoverPages';
+import { filmKeys, oneDatePerFilm, popularReleases, popularReleasesKey } from './popularReleases';
 import { hasTmdbKey } from '../getTmdb';
 import { applyRatings, applyWatchedState, finishedSeries, ownNextUpRows, seriesCountsAmong, upcomingFollowed, watchedAmong, watchedHistory, watchedSnapshot, type NextUpRow, type UpcomingRow } from './watched';
 import { cachedArtwork, heldArtwork, type Artwork } from './artwork';
@@ -4131,15 +4132,17 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     return home ?? NaN;
   };
 
-  /** Watchlisted films, from every watchlist, whose release date passes `keep`. */
-  const watchlistFilms = async (userUUID: string, config: any, keep: (at: number) => boolean, seen: Set<string> = new Set()): Promise<any[]> => {
+  /** Watchlisted films, from every watchlist, whose release date passes `keep`. `listed` gathers every film read, kept or not. */
+  const watchlistFilms = async (userUUID: string, config: any, keep: (at: number) => boolean, seen: Set<string> = new Set(), listed: Set<string> = new Set()): Promise<any[]> => {
     const serverId = serverIdFor(userUUID);
     const filmLimit = envInt('JELLYFIN_UPCOMING_WATCHLIST_LIMIT', 100, 1);
     const byHome = datesFilmsByHomeRelease(config);
     const films: any[] = [];
     const addFilm = async (meta: any, type: string) => {
       const item = metaToBaseItem(meta, type, serverId, null);
-      if (item.Type !== 'Movie' || seen.has(item.Id)) return;
+      if (item.Type !== 'Movie') return;
+      for (const key of filmKeys(meta)) listed.add(key);
+      if (seen.has(item.Id)) return;
       const at = await filmOutAt(userUUID, meta, Date.parse(item?.PremiereDate || ''), byHome);
       if (!keep(at) || seen.has(item.Id)) return;
       if (keepsAnimeOnly(config) && !isAnimeTitle(String(meta.id), 'movie')) return;
@@ -4156,10 +4159,10 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       const listedFilms = catalog.type === 'all' ? window.items.filter((meta: any) => meta?.type === 'movie') : window.items;
       await mapWithConcurrency(listedFilms, shelfConcurrency(), (meta: any) => addFilm(meta, catalog.type === 'all' ? 'movie' : catalog.type));
     });
-    const listed = (await watchlistEntries(userUUID, config, filmLimit).catch(() => ({ entries: [] as any[] }))).entries
+    const saved = (await watchlistEntries(userUUID, config, filmLimit).catch(() => ({ entries: [] as any[] }))).entries
       .filter((entry: any) => entryItemType(entry) === 'Movie')
       .slice(0, filmLimit);
-    await mapWithConcurrency(listed, shelfConcurrency(), async (entry: any) => {
+    await mapWithConcurrency(saved, shelfConcurrency(), async (entry: any) => {
       const meta = await fetchMeta(userUUID, 'movie', entry.metaId).catch(() => null);
       if (meta) await addFilm(meta, 'movie');
     });
@@ -4169,12 +4172,13 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
   const heldCalendar = async (userUUID: string, config: any, from: number, to: number, withFilms = false): Promise<any[]> => {
     const digest = (await watchedSnapshot(userUUID, config)).fingerprint;
     const blockMs = envInt('JELLYFIN_CALENDAR_BLOCK_DAYS', 120, 7) * 24 * 60 * 60 * 1000;
+    const popular = withFilms ? popularReleasesKey(config) : '';
     const starts: number[] = [];
     for (let start = Math.floor(from / blockMs) * blockMs; start <= to; start += blockMs) starts.push(start);
     let whole: Promise<any[]> | null = null;
     const span = () => (whole ??= buildCalendar(userUUID, config, starts[0], starts[starts.length - 1] + blockMs - 1, withFilms));
     const blocks = await Promise.all(starts.map((start) => {
-      const memoKey = `${userUUID}:${profileKey(config)}:calendar:${start}:${blockMs}:${digest}${withFilms ? (datesFilmsByHomeRelease(config) ? ':films-home' : ':films') : ''}`;
+      const memoKey = `${userUUID}:${profileKey(config)}:calendar:${start}:${blockMs}:${digest}${withFilms ? (datesFilmsByHomeRelease(config) ? ':films-home' : ':films') : ''}${popular}`;
       const inBlock = (item: any) => {
         const at = Date.parse(item?.PremiereDate || '');
         return at >= start && at < start + blockMs;
@@ -4182,10 +4186,11 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       return memoNextUp(userUUID, memoKey, async () => (await span()).filter(inBlock), (built) =>
         built.length === 0 ? Date.now() + envInt('JELLYFIN_CALENDAR_EMPTY_TTL', 30, 1) * 1000 : null);
     }));
-    return blocks.flat().filter((item) => {
+    const inRange = blocks.flat().filter((item) => {
       const at = Date.parse(item?.PremiereDate || '');
       return at >= from && at <= to;
     });
+    return popular ? oneDatePerFilm(inRange) : inRange;
   };
   calendarReader = heldCalendar;
 
@@ -4273,7 +4278,11 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       seenEpisodes.add(episode.Id);
       dated.push(episode);
     }
-    if (withFilms) dated.push(...(await watchlistFilms(userUUID, config, (at) => Number.isFinite(at) && at >= from && at <= to)));
+    if (withFilms) {
+      const listed = new Set<string>();
+      dated.push(...(await watchlistFilms(userUUID, config, (at) => Number.isFinite(at) && at >= from && at <= to, undefined, listed)));
+      dated.push(...(await popularReleases(userUUID, config, serverId, from, to, listed)));
+    }
 
     await applyWatchedState(dated, snapshot, userUUID, profile);
     return dated

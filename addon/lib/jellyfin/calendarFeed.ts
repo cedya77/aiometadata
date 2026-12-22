@@ -2,6 +2,7 @@
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
 import crypto from 'crypto';
 import { envInt } from '../../utils/envNumber';
+import { RELEASE_DAY } from './popularReleases';
 import { listProfiles } from './profiles';
 
 const database: any = require('../database');
@@ -88,8 +89,9 @@ function eventOf(item: any, now: number): string[] | null {
     `UID:${item.Id}@aiometadata`,
     `DTSTAMP:${stamp(now)}`,
   ];
-  if (isDateOnly(at)) {
-    lines.push(`DTSTART;VALUE=DATE:${dateOnly(at)}`, `DTEND;VALUE=DATE:${dateOnly(at + DAY_MS)}`);
+  const day = item[RELEASE_DAY] ? Date.parse(item[RELEASE_DAY]) : isDateOnly(at) ? at : null;
+  if (day !== null) {
+    lines.push(`DTSTART;VALUE=DATE:${dateOnly(day)}`, `DTEND;VALUE=DATE:${dateOnly(day + DAY_MS)}`);
   } else {
     lines.push(`DTSTART:${stamp(at)}`, `DTEND:${stamp(at + (runtime > 0 ? runtime : DEFAULT_EVENT_MS))}`);
   }

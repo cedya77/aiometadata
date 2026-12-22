@@ -3649,4 +3649,4 @@ async function buildKitsuAnimeResponse(stremioId, kitsuData, genres, includeObje
   }
 }
 
-module.exports = { getMeta, resolveArtworkForProfile, fetchTmdbDetails, tmdbLocalizedText };
+module.exports = { getMeta, resolveArtworkForProfile, resolveReleaseTimestamp, fetchTmdbDetails, tmdbLocalizedText };

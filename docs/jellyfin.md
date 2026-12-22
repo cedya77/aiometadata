@@ -183,6 +183,8 @@ Not every tracker holds every kind of state:
 
 **Upcoming** lists episodes airing within `JELLYFIN_UPCOMING_DAYS` days for every show MDBList lists as followed, plus the shows on the watchlist, plus up to `JELLYFIN_UPCOMING_LOCAL_SHOWS` shows known only from plays here, plus watchlist films not yet released, plus, on Simkl, the next season of an anime the user finished, dated from Simkl's calendar. A next season already on any of the user's Simkl lists is left to that list. The watchlist is read `JELLYFIN_UPCOMING_WATCHLIST_LIMIT` titles deep for shows and for films alike, so a watchlisted show is followed whichever tracker the profile reads. The followed list is kept `JELLYFIN_UPCOMING_TTL` seconds.
 
+**A client's calendar** lists the episodes of the same shows, and the watchlist's films, between the dates it asks for. **Popular releases on the calendar** adds popular films nobody listed: those opening in cinemas in the user's country, those first out digitally, on disc or on TV in any country, or both. The lists come from TMDB by month, along with the release dates of each film in the digital one, and are shared by everyone they read the same for. Only a client that asks its calendar for films shows them.
+
 **Watched ticks** on a film or episode mean the tracker's history, or the playstate table, lists it. A series shows its progress as watched out of aired, counting only regular episodes that have already aired, so a show with specials or a season still airing can reach a full tick. Ticks are applied on library pages, Latest rows and search results alike.
 
 ### How tracker state is read
@@ -369,6 +371,8 @@ All of these are in the dashboard under **Server**, or as environment variables,
 | `JELLYFIN_UPCOMING_TTL` | `21600` | How long the list of followed shows is kept. |
 | `JELLYFIN_UPCOMING_LOCAL_SHOWS` | `60` | Shows known only from local plays checked for an upcoming episode. |
 | `JELLYFIN_UPCOMING_WATCHLIST_LIMIT` (env) | `100` | Watchlist shows checked for an upcoming episode, and watchlist films for a release date. |
+| `JELLYFIN_POPULAR_RELEASES_TTL` | `86400` | How long a month of popular film releases is kept. |
+| `JELLYFIN_POPULAR_RELEASES_MIN_POPULARITY` | `20` | The lowest TMDB popularity a film needs to be added to a calendar as a popular release. |
 | `JELLYFIN_WATCHLIST_MEMO_TTL` | `60` | How long the merged watchlist counts as fresh after a read, on top of the watchlist catalogs' cache. |
 | `JELLYFIN_WATCHLIST_HELD_TTL` | `21600` | How long a watchlist past its memo still answers item favourite flags while it is read again. |
 | `JELLYFIN_WATCHLIST_MEMORY_MB` | `32` | Memory held for tracker watchlists across all configurations. |

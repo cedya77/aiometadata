@@ -15,6 +15,8 @@ export interface UserConfig {
   jellyfinUpcomingMode?: 'airing';
   /** Films in Upcoming and the calendar are dated by their first home release. Release date when unset. */
   jellyfinFilmDates?: 'home';
+  /** Popular films coming out that calendars list, watchlisted or not. None when unset. */
+  jellyfinPopularReleases?: 'digital' | 'cinema' | 'both';
   /** Art Continue Watching and Next Up show for every item. Each app's own choice when unset. */
   jellyfinContinueWatchingArt?: 'app' | 'thumbnail' | 'landscape' | 'background' | 'poster';
   /** Clips apps play before a film, picked for the version about to play. */

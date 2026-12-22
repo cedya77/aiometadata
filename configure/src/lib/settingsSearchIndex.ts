@@ -704,6 +704,12 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: ['jellyfin', 'next up', 'airing', 'calendar'],
   },
   {
+    id: 'jellyfin.popularReleases', section: 'jellyfin', anchor: 'popular-releases',
+    label: 'Popular Releases on the Calendar',
+    description: 'Popular films coming out digitally or in cinemas, on Jellyfin calendars.',
+    keywords: ['jellyfin', 'calendar', 'digital', 'cinema', 'theater', 'movies', 'films', 'upcoming', 'release'],
+  },
+  {
     id: 'jellyfin.similarTitles', section: 'jellyfin', anchor: 'similar-titles',
     label: 'Similar Titles',
     description: 'Where More Like This suggestions come from.',

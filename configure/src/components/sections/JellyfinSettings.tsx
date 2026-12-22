@@ -285,6 +285,22 @@ export function JellyfinSettings() {
               }
             />
             <DetailRow
+              id="popular-releases"
+              className="px-4 py-4"
+              controlClassName="w-full sm:w-auto"
+              label="Popular releases on the calendar"
+              description="Adds popular films coming out, on your watchlist or not."
+              more="Digital adds popular films on the day of their first digital, physical or TV release in any country. Cinema adds them on the day they open in your country, taken from your content rating country, or your language when that is not set. Both adds each film once, on its next release. Films on your watchlist keep the date set in Film dates. Shows in apps with a calendar that lists films, and on your own page's calendar and the link you can subscribe to there. The Upcoming row does not change. People with an age limit only get films rated within it."
+              control={
+                <Segmented
+                  label="Popular releases on the calendar"
+                  value={config.jellyfinPopularReleases ?? 'off'}
+                  options={[['off', 'Off'], ['digital', 'Digital'], ['cinema', 'Cinema'], ['both', 'Both']]}
+                  onChange={(v) => setConfig((prev) => ({ ...prev, jellyfinPopularReleases: v === 'off' ? undefined : v }))}
+                />
+              }
+            />
+            <DetailRow
               id="similar-titles"
               className="px-4 py-4"
               controlClassName="w-full sm:w-auto"
