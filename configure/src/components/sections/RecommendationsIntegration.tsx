@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { useEffect, useState } from 'react';
+import { mergeJobs, type Job, type JobStage } from '@/lib/recommendationJobs';
 import { Check, Clapperboard, Clock, Plus, Sparkles, Tv, TriangleAlert, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -35,16 +36,7 @@ const TRAY = 'flex w-full flex-wrap gap-1 rounded-xl bg-white/[0.03] p-1 sm:w-fi
 const PANEL = 'rounded-xl border border-white/[0.08] bg-white/[0.02]';
 const EYEBROW = 'text-xs font-semibold uppercase tracking-[0.08em]';
 
-type JobStage = 'queued' | 'reading-history' | 'building-profile' | 'choosing' | 'fetching-art' | 'done' | 'error';
 
-interface Job {
-  catalogId: string;
-  stage: JobStage;
-  picks: number;
-  error?: string;
-  /** The settings it was started under, so a later change retires it. */
-  stamp?: string;
-}
 
 const STAGE_LABEL: Record<JobStage, string> = {
   queued: 'Queued…',
@@ -213,17 +205,7 @@ export function RecommendationsIntegration({ isOpen, onClose }: { isOpen: boolea
           .then(response => (response.ok ? response.json() : null))
           .then(payload => {
             if (cancelled || !payload?.jobs) return;
-            setJobs(existing => {
-              const next = { ...existing };
-              // Server-side jobs outlive the dialog by half an hour, so adopting all
-              // of them reported kinds built earlier, under other settings, as though
-              // they had just been built here.
-              for (const job of payload.jobs as Job[]) {
-                const mine = existing[`${key}|${job.catalogId}`];
-                if (mine) next[`${key}|${job.catalogId}`] = { ...job, stamp: mine.stamp };
-              }
-              return next;
-            });
+            setJobs(existing => mergeJobs(existing, key, payload.jobs as Job[]));
           })
           .catch(() => undefined);
       }

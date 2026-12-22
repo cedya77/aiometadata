@@ -84,6 +84,7 @@ whole folder):
 - `configure/src/lib/ownPage.ts`
 - `configure/src/lib/phoneSheet.ts`
 - `configure/src/lib/radioKeys.ts`
+- `configure/src/lib/recommendationJobs.ts`
 - `configure/src/lib/stremioAccount.ts`
 <!-- fsl-paths:end -->
 
