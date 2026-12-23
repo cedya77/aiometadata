@@ -21,6 +21,7 @@ export interface ResumeRow {
   mediaType: 'anime' | 'series' | 'movie';
   kind: 'episode' | 'movie';
   progress: number;
+  positionMs?: number;
   runtimeMinutes: number | null;
   updatedAt: number;
   /** Table rows only: when the row itself was last written. */
@@ -384,7 +385,8 @@ async function ownRows(userUUID: string, profile: string, config: any): Promise<
       mediaType,
       kind: isEpisode ? 'episode' : 'movie',
       progress: Math.min(100, (positionMs / runtimeMs) * 100),
-      runtimeMinutes: Math.round(runtimeMs / 60000),
+      positionMs,
+      runtimeMinutes: runtimeMs / 60000,
       updatedAt: Number(r.last_played_at) || Number(r.updated_at) || 0,
       writtenAt: Number(r.updated_at) || 0,
     });
@@ -728,7 +730,7 @@ export function resumeUserData(
   const total = fromItem ?? fromRow ?? 0;
 
   return {
-    PlaybackPositionTicks: Math.round((total * row.progress) / 100),
+    PlaybackPositionTicks: row.positionMs !== undefined ? row.positionMs * 10000 : Math.round((total * row.progress) / 100),
     PlayedPercentage: row.progress,
     PlayCount: played ? 1 : 0,
     IsFavorite: false,
