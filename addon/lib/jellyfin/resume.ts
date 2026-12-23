@@ -21,6 +21,13 @@ export interface ResumeRow {
   mediaType: 'anime' | 'series' | 'movie';
   kind: 'episode' | 'movie';
   progress: number;
+  /**
+   * Table rows only: the position the client stopped at, as it was saved. Served
+   * as it is, since `progress` is a share of the length the client measured,
+   * which can differ from the item's listed runtime (an extended cut under the
+   * theatrical one).
+   */
+  positionMs?: number;
   runtimeMinutes: number | null;
   updatedAt: number;
   /** Table rows only: when the row itself was last written. */
@@ -384,6 +391,7 @@ async function ownRows(userUUID: string, profile: string, config: any): Promise<
       mediaType,
       kind: isEpisode ? 'episode' : 'movie',
       progress: Math.min(100, (positionMs / runtimeMs) * 100),
+      positionMs,
       runtimeMinutes: Math.round(runtimeMs / 60000),
       updatedAt: Number(r.last_played_at) || Number(r.updated_at) || 0,
       writtenAt: Number(r.updated_at) || 0,
@@ -726,9 +734,14 @@ export function resumeUserData(
   const fromItem = runTimeTicks && runTimeTicks > 0 ? runTimeTicks : null;
   const fromRow = row.runtimeMinutes ? row.runtimeMinutes * 60 * 1000 * 10000 : null;
   const total = fromItem ?? fromRow ?? 0;
+  // A tracker's row has only a share, laid on the item's runtime; the server's
+  // own row has the position itself, which the title's own UserData serves too.
+  const ticks = row.positionMs && row.positionMs > 0
+    ? Math.round(row.positionMs * 10000)
+    : Math.round((total * row.progress) / 100);
 
   return {
-    PlaybackPositionTicks: Math.round((total * row.progress) / 100),
+    PlaybackPositionTicks: ticks,
     PlayedPercentage: row.progress,
     PlayCount: played ? 1 : 0,
     IsFavorite: false,
