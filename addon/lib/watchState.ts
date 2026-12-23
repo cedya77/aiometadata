@@ -140,7 +140,7 @@ export async function buildWatchStatePull(userUUID: string, config: any, since: 
 
     // A percentage alone is not a position to a reader, so the runtime is
     // filled from the meta where the tracker sent none.
-    const durationMs = (row.runtimeMinutes ?? 0) * 60000 || (await runtimeFromMeta(userUUID, row));
+    const durationMs = Math.round((row.runtimeMinutes ?? 0) * 60000) || (await runtimeFromMeta(userUUID, row));
     items.push({
       type: row.kind === 'movie' ? 'movie' : 'series',
       metaId: row.metaId,
