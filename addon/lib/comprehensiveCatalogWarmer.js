@@ -1014,7 +1014,7 @@ class ComprehensiveCatalogWarmer {
           return true;
         } else {
           this.log('warn', 'Epoch change warmup was skipped or failed');
-          return false;
+          return warmupCompleted;
         }
       } else if (!lastEpoch) {
         await redis.set(epochKey, currentEpoch);
@@ -1090,7 +1090,8 @@ class ComprehensiveCatalogWarmer {
   async scheduleNextWarmup() {
     // Run warmup and schedule the next one after it completes
     this.log('info', 'Starting warmup cycle...');
-    const didRun = await this.runWarmup();
+    let didRun = await this.checkEpochAndWarmIfNeeded();
+    if (didRun === false) didRun = await this.runWarmup();
     const heldByWindow = didRun === null;
     
     // nextRun is already updated by runWarmup() if it executed
