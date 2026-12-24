@@ -5,6 +5,7 @@ import type { TasteProfile } from './profile';
 import { collectWatchedRows, rowKind, titleKeys, watchedIndex, type WatchedRow } from './history';
 import { envInt } from '../envNumber';
 import { matchTitle } from '../titleMatch';
+import { salvageEntries } from '../salvageEntries';
 
 const logger = consola.withTag('Recommendations');
 
@@ -227,48 +228,6 @@ function buildPrompt(
   ].join('\n');
 }
 
-/** Reads the entries that are intact when the reply will not parse, so one stray
- *  quote costs a title rather than the row. */
-function salvagePicks(body: string): any[] {
-  const picksAt = body.indexOf('"picks"');
-  const from = picksAt >= 0 ? body.indexOf('[', picksAt) + 1 : 0;
-  if (from <= 0) return [];
-
-  const found: any[] = [];
-  let depth = 0;
-  let start = -1;
-  let inString = false;
-  let escaped = false;
-
-  for (let at = from; at < body.length; at += 1) {
-    const char = body[at];
-
-    if (inString) {
-      if (escaped) escaped = false;
-      else if (char === '\\') escaped = true;
-      else if (char === '"') inString = false;
-      continue;
-    }
-
-    if (char === '"') inString = true;
-    else if (char === '{') {
-      if (depth === 0) start = at;
-      depth += 1;
-    } else if (char === '}') {
-      depth -= 1;
-      if (depth === 0 && start >= 0) {
-        try {
-          found.push(JSON.parse(body.slice(start, at + 1)));
-        } catch { /* one unreadable entry, not a reason to lose the rest */ }
-        start = -1;
-      }
-      if (depth < 0) depth = 0;
-    }
-  }
-
-  return found;
-}
-
 function parsePicks(raw: string): Suggestion[] {
   const trimmed = raw.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
   const start = trimmed.indexOf('{');
@@ -281,7 +240,7 @@ function parsePicks(raw: string): Suggestion[] {
     const parsed = JSON.parse(body);
     entries = Array.isArray(parsed?.picks) ? parsed.picks : [];
   } catch (error: any) {
-    entries = salvagePicks(body);
+    entries = salvageEntries(body);
     logger.warn(`Reply did not parse (${error.message}), salvaged ${entries.length} entries`);
   }
 
