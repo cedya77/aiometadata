@@ -17,6 +17,11 @@ export interface CatalogBlueprint {
   cacheTTL?: number;
   sort?: string;
   sortDirection?: 'asc' | 'desc';
+  order?: 'asc' | 'desc';
+  genreSelection?: 'standard' | 'anime' | 'all';
+  filter_score_min?: number;
+  filter_score_max?: number;
+  sourceUrl?: string;
   metadata?: Record<string, any>;
 }
 

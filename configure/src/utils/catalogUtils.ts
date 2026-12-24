@@ -16,6 +16,11 @@ export function supportsMdblistScoreFilters(catalog: { id?: string } | null | un
     && !id.startsWith('mdblist.recommended.');
 }
 
+/** A watchlist copy would not be recognised as the viewer's own list, so it has no Duplicate. */
+export function isDuplicableMdblist(catalog: { id: string }): boolean {
+  return supportsMdblistScoreFilters(catalog) && !catalog.id.startsWith('mdblist.watchlist');
+}
+
 /**
  * Determines the catalog type based on MDBList list metadata
  * @param list - MDBList list object with mediatype, movies, shows, items properties
