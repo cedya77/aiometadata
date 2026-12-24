@@ -4165,7 +4165,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       (catalog: any) => /\.watchlist\b/.test(catalog.id) && (collectionTypeFor(catalog.type) === 'movies' || catalog.type === 'all')
     );
     await mapWithConcurrency(watchlists, 2, async (catalog: any) => {
-      const window = await fetchWindow(userUUID, catalog, 0, filmLimit, {}, undefined, profileTags(config))
+      const window = await fetchWindow(userUUID, catalog, 0, filmLimit, {}, undefined, profileTags(config), '', undefined, true)
         .catch(() => ({ items: [] as any[], hasMore: false }));
       const listedFilms = catalog.type === 'all' ? window.items.filter((meta: any) => meta?.type === 'movie') : window.items;
       await mapWithConcurrency(listedFilms, shelfConcurrency(), (meta: any) => addFilm(meta, catalog.type === 'all' ? 'movie' : catalog.type));

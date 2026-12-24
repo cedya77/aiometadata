@@ -4992,7 +4992,22 @@ const catalogRoute = async function (req, res) {
   }
   const { viewerConfigFor } = require('./lib/accounts');
   // Set only by the Jellyfin server's in-process reads, never from the request.
-  const config = applyRatingOverrides(viewerConfigFor(storedConfig, req.params.accountOwner, id), req, userUUID);
+  const rawConfig = applyRatingOverrides(viewerConfigFor(storedConfig, req.params.accountOwner, id), req, userUUID);
+  const includeUnreleased = req.params?.forJellyfin === '1' && req.params?.includeUnreleased === '1';
+  const config = includeUnreleased
+    ? {
+        ...rawConfig,
+        hideUnreleasedDigital: false,
+        hideUnreleasedShows: false,
+        catalogs: Array.isArray(rawConfig.catalogs)
+          ? rawConfig.catalogs.map((c: any) =>
+              c?.metadata
+                ? { ...c, metadata: { ...c.metadata, hideUnreleasedDigital: false, hideUnreleasedShows: false } }
+                : c
+            )
+          : rawConfig.catalogs,
+      }
+    : rawConfig;
   config.userUUID = userUUID;
   const { tags: requestTags } = resolveManifestTags(storedConfig, tagQueryOf(req));
 
@@ -5418,6 +5433,7 @@ const catalogRoute = async function (req, res) {
 
     const keyForPage = (page) => {
       const pageArgs = { ...cacheExtraArgs };
+      if (includeUnreleased) pageArgs.includeUnreleased = '1';
       if (page > 1) pageArgs.page = page; else delete pageArgs.page;
       return `${cleanId}:${actualType}:${stableStringify(pageArgs)}`;
     };

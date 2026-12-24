@@ -353,7 +353,8 @@ export async function fetchCatalogPage(
   type: string,
   catalogId: string,
   extras: Record<string, string> = {},
-  tags: string[] = []
+  tags: string[] = [],
+  includeUnreleased = false
 ): Promise<any[] | null> {
   const parts = Object.entries(extras)
     .filter(([, v]) => v !== undefined && v !== null && v !== '')
@@ -370,6 +371,7 @@ export async function fetchCatalogPage(
     const { invokeRoute } = require('../inProcessRoutes');
     const params = {
       userUUID, type, id: catalogId, forJellyfin: '1',
+      ...(includeUnreleased ? { includeUnreleased: '1' } : {}),
       ...(parts.length ? { extra: decodeParam(parts.join('&')) } : {}),
       ...(owner ? { accountOwner: owner } : {}),
     };
@@ -627,16 +629,18 @@ export async function fetchWindow(
   keep?: (meta: any) => boolean,
   tags: string[] = [],
   keepKey = '',
-  pick?: (metas: any[]) => Promise<any[]>
+  pick?: (metas: any[]) => Promise<any[]>,
+  includeUnreleased = false
 ): Promise<Window> {
   const filtering = !!keep || !!pick;
   await readRowGeneration(userUUID, [catalog]);
-  const lengthKey = lengthKeyFor(userUUID, catalog, extras, tags, keepKey);
-  const pageKey = lengthKeyFor(userUUID, catalog, extras, tags);
+  const unreleasedKey = includeUnreleased ? ':unreleased' : '';
+  const lengthKey = `${lengthKeyFor(userUUID, catalog, extras, tags, keepKey)}${unreleasedKey}`;
+  const pageKey = `${lengthKeyFor(userUUID, catalog, extras, tags)}${unreleasedKey}`;
   let pageLength = pageLengths.get(pageKey);
 
   if (!pageLength && startIndex > 0 && !filtering) {
-    const probe = await fetchCatalogPage(userUUID, catalog.type, catalog.id, extras, tags);
+    const probe = await fetchCatalogPage(userUUID, catalog.type, catalog.id, extras, tags, includeUnreleased);
     noteSourceCount(pageKey, probe);
     if (probe && advanceOf(probe) > 0) {
       pageLength = pageSizes.get(probe) ?? advanceOf(probe);
@@ -712,7 +716,7 @@ export async function fetchWindow(
     const fetched = await Promise.all(skips.map((at) => fetchCatalogPage(userUUID, catalog.type, catalog.id, {
       ...extras,
       ...(at > 0 ? { skip: String(at) } : {}),
-    }, tags)));
+    }, tags, includeUnreleased)));
     pages += skips.length;
 
     for (let i = 0; i < fetched.length; i++) {
