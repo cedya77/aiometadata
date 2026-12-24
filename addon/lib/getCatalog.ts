@@ -64,6 +64,7 @@ const ANIME_STATUS_LABELS: Record<string, string> = {
   FINISHED: 'Finished Airing',
   RELEASING: 'Currently Airing',
   NOT_YET_RELEASED: 'Not yet aired',
+  HIATUS: 'Currently Airing',
 };
 
 const host = process.env.HOST_NAME?.startsWith('http')
@@ -2662,7 +2663,8 @@ async function resolveAniListItemsToMetas(
         from: airedFrom,
         to: airedTo
       },
-      status: ANIME_STATUS_LABELS[media.status] || (airedTo ? 'Finished Airing' : 'Currently Airing')
+      status: ANIME_STATUS_LABELS[media.status]
+        || (airedTo ? 'Finished Airing' : media.status === 'CANCELLED' ? 'Cancelled' : 'Currently Airing')
     };
   });
   const metas= await Utils.parseAnimeCatalogMetaBatch(newItems, config, language);
