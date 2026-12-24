@@ -428,7 +428,7 @@ Clients differ in what they ask for, and a few things are worth knowing when a r
 - **Favourites** is the watchlist. Not every client offers a remove-from-favourites action on every screen; the title page's heart is the reliable place.
 - **Playlists** are not served. A client that offers to play a favourite rather than open it is treating the row as a playlist; use the Favourites view.
 - **Web clients** cache the server's views; a library that was just tagged away or added appears after a reload.
-- **AIOStreams' web app** finds more to offer on this server than on plain Jellyfin: the server logo and a link to your configuration, switching between users, marking a show watched up to an episode in one step, dropping a show, the stream addon's own name and description for each version, and looking the versions up again. Switching from any user but the first asks for the configuration password, since another user may be kept to some catalogs or a rating.
+- **AIOStreams' web app** finds more to offer on this server than on plain Jellyfin: the server logo and a link to your configuration, switching between users, marking a show watched up to an episode in one step, dropping a show, the stream addon's own name and description for each version, and looking the versions up again. Its version search, quick filters and badges can also read a version's file name, and with AIOStreams as the stream addon its resolution, quality, tags, languages, release group, indexer, service, SeaDex mark and matched expressions. Switching from any user but the first asks for the configuration password, since another user may be kept to some catalogs or a rating.
 
 ## Troubleshooting
 
