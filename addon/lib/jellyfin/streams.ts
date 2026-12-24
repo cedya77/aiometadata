@@ -5,7 +5,9 @@ import { createHash } from 'crypto';
 import { LRUCache } from 'lru-cache';
 import { envInt } from '../../utils/envNumber';
 import redis from '../redisClient';
-import { streamSubtitleTracks, subtitleLanguage, type FileHints, type SubtitleTrack } from './subtitles';
+import { resolveLanguage } from './languageTags';
+import { streamSubtitleTracks, type FileHints, type SubtitleTrack } from './subtitles';
+import { GUESSED, languageOf } from './trackDefaults';
 const buildInfo: any = require('../buildInfo');
 const guard: typeof import('../../utils/outboundGuard') = require('../../utils/outboundGuard');
 
@@ -622,6 +624,11 @@ export function languageCode(name: unknown): string | undefined {
   return LANGUAGE_CODES[key];
 }
 
+function trackLanguage(track: any): string | undefined {
+  const value = track?.language ?? track?.lang;
+  return languageCode(value) ?? (typeof value === 'string' ? resolveLanguage(value)?.code : undefined);
+}
+
 const AUDIO_CODECS: Array<[RegExp, string]> = [
   [/truehd|atmos/i, 'truehd'],
   [/dts-?hd|dts:x|dts/i, 'dts'],
@@ -683,7 +690,7 @@ const STREAM_FLAGS = {
 };
 
 // The addon's parsed release first, the label as fallback; an unknown stays absent.
-function buildMediaStreams(playable: PlayableStream): any[] {
+function buildMediaStreams(playable: PlayableStream, original?: string | null): any[] {
   const parsed = playable.parsed || {};
   const label = foldLabel(playable.name);
   const resolution =
@@ -717,15 +724,20 @@ function buildMediaStreams(playable: PlayableStream): any[] {
 
   const audioTags: string[] = Array.isArray(parsed.audioTags) ? parsed.audioTags.map(String) : [];
   const atmosTagged = audioTags.some((t) => /atmos/i.test(t)) || /atmos/i.test(label);
-  const audioTracks: any[] = Array.isArray(parsed.audioTracks) && parsed.audioTracks.length
+  const probedAudio = Array.isArray(parsed.audioTracks) && parsed.audioTracks.length > 0;
+  const named: unknown[] = (Array.isArray(parsed.languages) ? parsed.languages : []).filter((l: unknown) => languageCode(l));
+  const audioTracks: any[] = probedAudio
     ? parsed.audioTracks
     : [{
         codec: audioTags.find((t) => !/atmos/i.test(t)) ?? audioTags[0],
         channels: Array.isArray(parsed.audioChannels) ? parsed.audioChannels[0] : undefined,
-        language: Array.isArray(parsed.languages) ? parsed.languages.find((l: unknown) => languageCode(l)) : undefined,
+        language: named[0],
       }];
+  // A release that names only other languages keeps its own; one that names none is taken as the original.
+  const inOriginal = !probedAudio && original && (!named.length || named.some((l) => languageOf(languageCode(l)) === languageOf(original)));
+  const defaultAudio = Math.max(0, audioTracks.findIndex((track) => track?.default === true || track?.isDefault === true));
   audioTracks.forEach((track: any, i: number) => {
-    const language = languageCode(track?.language ?? track?.lang);
+    const language = inOriginal ? original : trackLanguage(track);
     const codecName = audioCodec(track?.codec ?? track?.format) ?? (typeof track?.codec === 'string' ? track.codec.toLowerCase() : undefined);
     const channels = channelCount(track?.channels ?? track?.channelLayout);
     // Atmos is a layer on TrueHD or DD+, which is how a real server's probe reports it.
@@ -744,17 +756,19 @@ function buildMediaStreams(playable: PlayableStream): any[] {
       Channels: channels,
       ChannelLayout: typeof track?.channelLayout === 'string' ? track.channelLayout : typeof track?.channels === 'string' ? track.channels : undefined,
       Title: typeof track?.title === 'string' ? track.title : typeof track?.name === 'string' ? track.name : undefined,
-      IsDefault: track?.default === true || track?.isDefault === true || i === 0,
+      IsDefault: i === defaultAudio,
       ...STREAM_FLAGS,
       DisplayTitle: [track?.language ?? track?.lang, profile ?? (track?.codec ?? track?.format), track?.channels].filter(Boolean).join(' ') || 'Audio',
+      ...(probedAudio ? {} : { [GUESSED]: true }),
     });
   });
 
-  const subtitleTracks: any[] = Array.isArray(parsed.subtitleTracks) && parsed.subtitleTracks.length
+  const probedSubtitles = Array.isArray(parsed.subtitleTracks) && parsed.subtitleTracks.length > 0;
+  const subtitleTracks: any[] = probedSubtitles
     ? parsed.subtitleTracks
     : (Array.isArray(parsed.subtitles) ? parsed.subtitles : []).map((language: unknown) => ({ language }));
   for (const track of subtitleTracks) {
-    const language = languageCode(track?.language ?? track?.lang);
+    const language = trackLanguage(track);
     const format = typeof (track?.codec ?? track?.format) === 'string' ? String(track.codec ?? track.format).toLowerCase() : undefined;
     streams.push({
       Type: 'Subtitle',
@@ -768,6 +782,7 @@ function buildMediaStreams(playable: PlayableStream): any[] {
       IsHearingImpaired: track?.sdh === true || track?.hearingImpaired === true,
       IsTextSubtitleStream: !format || !/pgs|vobsub|dvd/i.test(format),
       DisplayTitle: [track?.language ?? track?.lang, format, track?.forced ? 'Forced' : null].filter(Boolean).join(' ') || 'Subtitle',
+      ...(probedAudio && probedSubtitles ? {} : { [GUESSED]: true }),
     });
   }
 
@@ -777,7 +792,7 @@ function buildMediaStreams(playable: PlayableStream): any[] {
 export function mediaSourceFor(
   playable: PlayableStream,
   runtimeTicks: number | null,
-  { live = false, channel = live }: { live?: boolean; channel?: boolean } = {}
+  { live = false, channel = live, original }: { live?: boolean; channel?: boolean; original?: string | null } = {}
 ): any {
   if (!live) {
     fileOf.set(
@@ -819,7 +834,7 @@ export function mediaSourceFor(
     SupportsProbing: true,
     TranscodingSubProtocol: 'http',
     VideoType: 'VideoFile',
-    MediaStreams: buildMediaStreams(playable),
+    MediaStreams: buildMediaStreams(playable, original),
     MediaAttachments: [],
     Formats: [],
     RequiredHttpHeaders: playable.requestHeaders ?? {},
@@ -838,33 +853,6 @@ export function mediaSourceFor(
   };
   if (!live) return source;
   return { ...source, IsInfiniteStream: true, RunTimeTicks: undefined, Container: source.Container ?? (source.Protocol === 'Http' ? 'ts' : undefined) };
-}
-
-export const ORIGINAL_LANGUAGE = 'OriginalLanguage';
-
-export const isOriginalLanguage = (code: unknown): boolean =>
-  typeof code === 'string' && code.trim().toLowerCase() === ORIGINAL_LANGUAGE.toLowerCase();
-
-const sameLanguage = (a: unknown, b: string): boolean =>
-  typeof a === 'string' && !!a && subtitleLanguage(a, languageCode) === subtitleLanguage(b, languageCode);
-
-/**
- * Clients that offer "original language" audio read it off the source's default audio track.
- * A release that names only other languages keeps its own; one that names none is taken as the original.
- */
-export function defaultToOriginalAudio(source: any, playable: PlayableStream, original: string): void {
-  const audio = (Array.isArray(source.MediaStreams) ? source.MediaStreams : []).filter((s: any) => s.Type === 'Audio');
-  if (!audio.length) return;
-  const parsed = playable.parsed || {};
-  if (Array.isArray(parsed.audioTracks) && parsed.audioTracks.length) {
-    const match = audio.find((s: any) => sameLanguage(s.Language, original));
-    if (match) source.DefaultAudioStreamIndex = match.Index;
-    return;
-  }
-  const named = (Array.isArray(parsed.languages) ? parsed.languages : []).map(languageCode).filter(Boolean);
-  if (named.length && !named.some((code: string) => sameLanguage(code, original))) return;
-  const track = audio.find((s: any) => s.Index === source.DefaultAudioStreamIndex) ?? audio[0];
-  track.Language = original;
 }
 
 export function runtimeTicksFrom(meta: any): number | null {

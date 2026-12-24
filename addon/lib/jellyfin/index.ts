@@ -51,7 +51,7 @@ import { deviceBack, deviceGone, leaveOnLogout, memberFor, registerSyncPlay, reg
 import { artTag, imageTag, isWideTag } from './imageTags';
 import { ANIME_TAG, buildEpisodes, buildEpisodesOf, episodeIdOf, episodeVideos, buildSeasons, withSeasonAnimeIds, fetchCatalogPage, fetchMeta, fetchWindow, servedOrder, filterByIncludeTypes, typesNarrowNothing, hasWantedTag, isAnimeCatalogType, sortItems, wantedTags, includeTypesFilter, listFilterKey, officialRatingOf, buildEpisode, findEpisodeVideo, knownCatalogLength, metaToBaseItem, pageChildren, pageEpisodes, ratingFields, recallArt, recallImages, rememberImages, rememberListedArt, followsTag, hasArt, sortNameFor, warmCatalogLengths, isLandscapeCatalog, showLandscape, productionYear, originalLanguage, studioDescriptorsOf, wantedYears, extraFiltersOf, type Window } from './items';
 import { dashedGuid, encodeJellyfinId, normaliseJellyfinId, parseStremioId, stremioIdFor } from './ids';
-import { canPlay, coalesce, defaultToOriginalAudio, fetchStreams, FULL_SUPPORT, isOriginalLanguage, playSupportOf, type PlaySupport, fileFor, languageCode, languageName, mediaSourceFor, normaliseStreamBase, forgetDuration, placeholderMediaSource, recallDuration, recallFailure, recallIssued, recallStreams, rememberDuration, rememberIssued, rememberFailure, rememberStreams, runtimeTicksFrom, streamClient, streamsState, streamUserAgent, toNotice, toPlayable, visualTagsOf, type StreamClient } from './streams';
+import { canPlay, coalesce, fetchStreams, FULL_SUPPORT, playSupportOf, type PlaySupport, fileFor, languageCode, languageName, mediaSourceFor, normaliseStreamBase, forgetDuration, placeholderMediaSource, recallDuration, recallFailure, recallIssued, recallStreams, rememberDuration, rememberIssued, rememberFailure, rememberStreams, runtimeTicksFrom, streamClient, streamsState, streamUserAgent, toNotice, toPlayable, visualTagsOf, type StreamClient } from './streams';
 import { fetchAddonSubtitles, formatOf, pickStreamFirst, type PreferredLanguages, recallOffered, rememberOffered, subtitleBody, subtitleCodecFor, subtitleExtensionOf, subtitleFormatFor, subtitleLanguage, type SubtitleTrack } from './subtitles';
 import { subtitleLanguageName, subtitleMenuTitles } from './subtitles';
 import { heldNextUp, memoNextUp, resumeSnapshot, resumeUserData } from './resume';
@@ -94,7 +94,8 @@ import { answerPlaylistListing, hasPlaylists, playlistAsItem, playlistConcurrenc
 import { noteWantsPeople } from './viewer';
 import { absoluteNumberOf, episodeFileIndex } from './packFiles';
 import { decodeCursor, exportRow, findUser, historyPage, historyUsers, isEpisodeVideo, itemIdForVideo, userByKey, videoIdsOf } from './history';
-import { audioLanguagesFor, clientPlayedAt, forgetUserSettings, liveSessionsFor, recordPlayed, recordPlayedUpTo, recordLiveWatching, recordPlaying, recordProgress, recordStopped, recordUnplayed, recordUserData, sessionTouchDue, subtitleLanguagesFor, touchSessions, type LiveSession } from './playstate';
+import { clientPlayedAt, forgetUserSettings, liveSessionsFor, recordPlayed, recordPlayedUpTo, recordLiveWatching, recordPlaying, recordProgress, recordStopped, recordUnplayed, recordUserData, sessionTouchDue, touchSessions, trackPreferencesFor, type LiveSession } from './playstate';
+import { defaultAudioIndex, defaultSubtitleIndex, usesOriginalLanguage, type TrackPreferences } from './trackDefaults';
 
 const database: any = require('../database');
 
@@ -567,6 +568,11 @@ export async function explainNextUp(userUUID: string, config: any, trace: NextUp
   if (!nextUpTracer) return false;
   await nextUpTracer(userUUID, config, trace);
   return true;
+}
+
+interface TrackChoice {
+  preferences: TrackPreferences;
+  original: string | null;
 }
 
 export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): any {
@@ -1872,15 +1878,18 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     if (!descriptor || (descriptor.k !== 'movie' && descriptor.k !== 'episode')) return [];
     const stremioId = stremioIdFor(descriptor);
     if (!stremioId) return [];
-    const original = originalAudioFor(req, descriptor).catch(() => null);
-    return resolveSourcesFor(req, descriptor.k === 'movie' ? 'movie' : 'series', stremioId, runtimeTicks, { live: false, refresh, support, original });
+    const tracks = trackChoiceFor(req, descriptor);
+    return resolveSourcesFor(req, descriptor.k === 'movie' ? 'movie' : 'series', stremioId, runtimeTicks, { live: false, refresh, support, tracks });
   };
 
-  const originalAudioFor = async (req: any, descriptor: any): Promise<string | null> => {
-    const wanted = await audioLanguagesFor(req.params.userUUID, req.jellyfin?.profileId ?? null, req.jellyfin?.config);
-    if (!wanted.some(isOriginalLanguage)) return null;
-    const meta = await fetchMeta(req.params.userUUID, descriptor.k === 'movie' ? 'movie' : 'series', descriptor.i);
-    return meta ? originalLanguage(meta) : null;
+  const trackPreferences = (req: any): Promise<TrackPreferences> =>
+    trackPreferencesFor(req.params.userUUID, req.jellyfin?.profileId ?? null, req.jellyfin?.config);
+
+  const trackChoiceFor = async (req: any, descriptor: any): Promise<TrackChoice> => {
+    const preferences = await trackPreferences(req);
+    if (!usesOriginalLanguage(preferences)) return { preferences, original: null };
+    const meta = await fetchMeta(req.params.userUUID, descriptor.k === 'movie' ? 'movie' : 'series', descriptor.i).catch(() => null);
+    return { preferences, original: meta ? originalLanguage(meta) : null };
   };
 
   const resolveSourcesFor = async (
@@ -1888,7 +1897,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     stremioType: string,
     stremioId: string,
     runtimeTicks: number | null,
-    { live, cache = !live, refresh = false, support = {}, original }: { live: boolean; cache?: boolean; refresh?: boolean; support?: PlaySupport; original?: Promise<string | null> }
+    { live, cache = !live, refresh = false, support = {}, tracks }: { live: boolean; cache?: boolean; refresh?: boolean; support?: PlaySupport; tracks?: Promise<TrackChoice> }
   ): Promise<any[]> => {
     const config = await loadConfig(req);
     const base = normaliseStreamBase(config?.jellyfinStreamUrl || '');
@@ -1909,7 +1918,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
         return fetched.streams;
       }));
 
-    const originalAudio = original ? await original : null;
+    const choice = await tracks;
     const seen = new Set<string>();
     const sources: any[] = [];
     const notices: any[] = [];
@@ -1935,8 +1944,8 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
         seen.add(playable.id);
         if (!playable.torrent && !playable.usenet) rememberIssued(playable.id, playable.url, playable.durationMs);
       }
-      const source = mediaSourceFor(playable, runtimeTicks, { live, channel: !cache });
-      if (originalAudio) defaultToOriginalAudio(source, playable, originalAudio);
+      const source = mediaSourceFor(playable, runtimeTicks, { live, channel: !cache, original: choice?.original });
+      if (choice) source.DefaultAudioStreamIndex = defaultAudioIndex(source.MediaStreams, choice.preferences, choice.original);
       if (playable.needs) limitedSources.add(source);
       sources.push(source);
     }
@@ -2043,7 +2052,11 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     const client = clientInfo(req).client;
     const config = await loadConfig(req);
     const base = normaliseStreamBase(config?.jellyfinStreamUrl || '');
-    let preferred: PreferredLanguages | undefined;
+    const preferences = await trackPreferences(req);
+    const preferred: PreferredLanguages = {
+      languages: preferences.subtitleLanguages,
+      perLanguage: envInt('JELLYFIN_SUBTITLES_PER_PREFERRED_LANGUAGE', 10, 1),
+    };
 
     for (const source of sources) {
       const file = fileFor(source);
@@ -2064,11 +2077,6 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
 
       // A subtitle addon answers with dozens of files per language; a menu wants a few of each,
       // and more of the languages the profile reads.
-      preferred ??= {
-        languages: (await subtitleLanguagesFor(userUUID, req.jellyfin?.profileId ?? null, req.jellyfin?.config))
-          .map((code) => subtitleLanguage(code, languageCode)),
-        perLanguage: envInt('JELLYFIN_SUBTITLES_PER_PREFERRED_LANGUAGE', 10, 1),
-      };
       const kept = pickStreamFirst(
         tracks.map((track) => {
           const language = subtitleLanguage(track.lang, languageCode, track.langCode);
@@ -2111,6 +2119,9 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       });
       source.MediaStreams = streams;
       rememberOffered(subtitleKey(userUUID, itemId, source.Id), kept, start);
+    }
+    for (const source of sources) {
+      if (source.Type !== 'Placeholder') source.DefaultSubtitleStreamIndex = defaultSubtitleIndex(source.MediaStreams, source.DefaultAudioStreamIndex, preferences);
     }
   };
 
