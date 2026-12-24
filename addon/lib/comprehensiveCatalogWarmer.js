@@ -793,7 +793,7 @@ class ComprehensiveCatalogWarmer {
     const window = runWindow('CATALOG_WARMUP');
     if ((!force || options.respectWindow) && !insideWindow(window)) {
       this.log('info', `Outside warming hours (${window.text}); waiting for them`);
-      return false;
+      return null;
     }
 
     // Reset stop flag at start
@@ -1091,11 +1091,13 @@ class ComprehensiveCatalogWarmer {
     // Run warmup and schedule the next one after it completes
     this.log('info', 'Starting warmup cycle...');
     const didRun = await this.runWarmup();
+    const heldByWindow = didRun === null;
     
     // nextRun is already updated by runWarmup() if it executed
     // Calculate delay until next scheduled run
     const MIN_RETRY_DELAY_MS = 60 * 1000;
     let delayMs;
+    let nextCheck;
     if (this.stats.nextRun) {
       // Calculate delay based on the scheduled nextRun time
       const nextRunTime = new Date(this.stats.nextRun).getTime();
@@ -1103,24 +1105,23 @@ class ComprehensiveCatalogWarmer {
       delayMs = Math.max(MIN_RETRY_DELAY_MS, nextRunTime - now);
       
       const delayMinutes = Math.round(delayMs / 60000);
-      this.log('info', `Next check scheduled in ${delayMinutes} minutes`);
+      nextCheck = `Next check scheduled in ${delayMinutes} minutes`;
     } else {
       // Fallback to interval if nextRun is not set
       delayMs = this.config.intervalHours * 60 * 60 * 1000;
-      this.log('info', `Next check scheduled in ${this.config.intervalHours} hours`);
+      nextCheck = `Next check scheduled in ${this.config.intervalHours} hours`;
     }
     
     const untilWindow = msUntilWindow(runWindow('CATALOG_WARMUP'));
-    // Without a nextRun (nothing warmed yet), the interval fallback lands at the
-    // same time of day, outside the window again, so wait for the window instead.
     const waitForWindow = untilWindow > 0 && (!this.stats.nextRun || untilWindow > delayMs);
-    if (!didRun && waitForWindow) {
-      delayMs = untilWindow;
-      this.log('info', `Next check when warming hours open, in ${Math.round(delayMs / 60000)} minutes`);
+    if (heldByWindow || (!didRun && waitForWindow)) {
+      delayMs = Math.max(MIN_RETRY_DELAY_MS, untilWindow);
+      nextCheck = `Next check when warming hours open, in ${Math.round(delayMs / 60000)} minutes`;
     } else if (!didRun && delayMs < MIN_RETRY_DELAY_MS) {
       delayMs = MIN_RETRY_DELAY_MS;
-      this.log('info', 'Warmup skipped - retrying in 1 minute');
+      nextCheck = 'Warmup skipped - retrying in 1 minute';
     }
+    this.log('info', nextCheck);
     
     // Schedule the next check based on calculated delay
     setTimeout(async () => {
