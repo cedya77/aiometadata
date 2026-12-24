@@ -2,6 +2,7 @@
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 require('dotenv').config();
 const { generateContent }: any = require('./gemini-client');
+const { salvageEntries }: any = require('./salvageEntries');
 const consola: any = require('consola');
 
 const logger: any = consola.withTag('AISearch');
@@ -274,6 +275,12 @@ function parseAIResponse(rawText: string, type: string): Suggestion[] {
       logger.error("No JSON array found in response text");
     }
 
+    const salvaged = salvageEntries(cleanText);
+    if (salvaged.length > 0) {
+      logger.warn(`Reply did not parse (${error.message}), salvaged ${salvaged.length} entries`);
+      return validateAndFilterEntries(salvaged);
+    }
+
     logger.error("Failed to parse JSON response from AI. Error:", error.message);
     logger.error("Raw text:", cleanText.substring(0, 500));
     return [];
@@ -282,7 +289,7 @@ function parseAIResponse(rawText: string, type: string): Suggestion[] {
 
 function validateAndFilterEntries(parsed: any[]): Suggestion[] {
   const validSuggestions = parsed.filter(entry => {
-    if (!entry.type || !entry.title || !entry.year) {
+    if (!entry?.type || !entry.title || !entry.year) {
       logger.warn("Filtering out invalid entry (missing required fields):", entry);
       return false;
     }
