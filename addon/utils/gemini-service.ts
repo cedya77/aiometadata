@@ -2,6 +2,7 @@
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 require('dotenv').config();
 const { generateContent }: any = require('./gemini-client');
+const { salvageEntries }: any = require('./salvageEntries');
 const consola: any = require('consola');
 
 const logger: any = consola.withTag('AISearch');
@@ -271,11 +272,9 @@ function parseAIResponse(rawText: string, type: string): Suggestion[] {
       logger.error("No JSON array found in response text");
     }
 
-    // One malformed entry (a missing colon, a stray token) makes the whole
-    // array unparseable, so keep every entry that parses on its own.
-    const { entries: salvaged, skipped } = salvageArrayEntries(cleanText);
+    const salvaged = salvageEntries(cleanText);
     if (salvaged.length > 0) {
-      logger.warn(`Recovered ${salvaged.length} entries from a malformed AI response (${skipped} skipped)`);
+      logger.warn(`Reply did not parse (${error.message}), salvaged ${salvaged.length} entries`);
       return validateAndFilterEntries(salvaged);
     }
 
@@ -285,62 +284,9 @@ function parseAIResponse(rawText: string, type: string): Suggestion[] {
   }
 }
 
-/**
- * Parses each top-level object inside the first JSON array of objects in
- * `text` on its own and returns those that parse, plus how many were skipped.
- * Tracks strings and escaped quotes so braces inside titles don't end an entry
- * early. A raw newline ends a string (it is never legal inside one), so an
- * unbalanced quote in a multi-line reply only costs its own entry.
- */
-function salvageArrayEntries(text: string): { entries: any[]; skipped: number } {
-  const match = /\[\s*\{/.exec(text);
-  if (!match) return { entries: [], skipped: 0 };
-  const start = match.index;
-
-  const entries: any[] = [];
-  let skipped = 0;
-  let depth = 0;
-  let objectStart = -1;
-  let inString = false;
-  let escaped = false;
-
-  for (let i = start + 1; i < text.length; i++) {
-    const ch = text[i];
-    if (inString) {
-      if (ch === '\n' || ch === '\r') {
-        inString = false;
-        escaped = false;
-      } else if (escaped) escaped = false;
-      else if (ch === '\\') escaped = true;
-      else if (ch === '"') inString = false;
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-    } else if (ch === '{') {
-      if (depth === 0) objectStart = i;
-      depth++;
-    } else if (ch === '}' && depth > 0) {
-      depth--;
-      if (depth === 0 && objectStart !== -1) {
-        try {
-          const entry = JSON.parse(text.slice(objectStart, i + 1));
-          if (entry && typeof entry === 'object' && !Array.isArray(entry)) entries.push(entry);
-        } catch {
-          skipped++;
-        }
-        objectStart = -1;
-      }
-    } else if (ch === ']' && depth === 0) {
-      break;
-    }
-  }
-  return { entries, skipped };
-}
-
 function validateAndFilterEntries(parsed: any[]): Suggestion[] {
   const validSuggestions = parsed.filter(entry => {
-    if (!entry.type || !entry.title || !entry.year) {
+    if (!entry?.type || !entry.title || !entry.year) {
       logger.warn("Filtering out invalid entry (missing required fields):", entry);
       return false;
     }
