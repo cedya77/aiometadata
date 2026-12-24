@@ -41,6 +41,7 @@ import {
   imageInfos,
   parseYear,
   lookupByName,
+  userConfiguration,
 } from './dto';
 import { buildViews, catalogView, collectionTypeFor, findCatalogByViewId, getCatalogs, getSearchableCatalogs, isBoxSetCatalog, isBrowsable, requiresGenre, rowFor } from './views';
 import { decodeJellyfinId, decodeLiveId, encodeProgramId, type Descriptor } from './ids';
@@ -64,7 +65,7 @@ import { keepsAnimeOnly, sourceFor } from './trackerSource';
 import { refreshSeriesIndex, seriesIndex, warmSeriesIndex } from './episodeIndex';
 import { authorizeQuickConnect, claimQuickConnect, initiateQuickConnect, quickConnectResult, readQuickConnect } from './quickConnect';
 import { playbackAllowed, viewingTimeZone } from './viewingHours';
-import { avatarTag, keepsUnderProfileCap, listProfiles, profileById, profileByName, profileByUserId, profileKey, profileTags, scopeConfigToProfile, type Profile } from './profiles';
+import { avatarTag, everyoneUserId, keepsUnderProfileCap, listProfiles, profileById, profileByName, profileByUserId, profileKey, profileTags, scopeConfigToProfile, type Profile } from './profiles';
 import { itemSegments, segmentId, type SegmentType } from './segments';
 import { hasCreditDate, personByName, personCredits, resolvePerson, similarTitles } from './people';
 import { titleCards } from '../titleCards';
@@ -95,8 +96,10 @@ import { answerPlaylistListing, hasPlaylists, playlistAsItem, playlistConcurrenc
 import { noteWantsPeople } from './viewer';
 import { absoluteNumberOf, episodeFileIndex } from './packFiles';
 import { decodeCursor, exportRow, findUser, historyPage, historyUsers, isEpisodeVideo, itemIdForVideo, userByKey, videoIdsOf } from './history';
-import { clientPlayedAt, forgetUserSettings, liveSessionsFor, recordPlayed, recordPlayedUpTo, recordLiveWatching, recordPlaying, recordProgress, recordStopped, recordUnplayed, recordUserData, sessionTouchDue, touchSessions, trackPreferencesFor, type LiveSession } from './playstate';
+import { clientPlayedAt, liveSessionsFor, recordPlayed, recordPlayedUpTo, recordLiveWatching, recordPlaying, recordProgress, recordStopped, recordUnplayed, recordUserData, saveUserConfiguration, sessionTouchDue, touchSessions, trackPreferencesFor, type LiveSession } from './playstate';
 import { defaultAudioIndex, defaultSubtitleIndex, usesOriginalLanguage, type TrackPreferences } from './trackDefaults';
+import { CULTURES } from './languageTags';
+import { EVERYONE, readUserConfiguration } from './userConfiguration';
 
 const database: any = require('../database');
 
@@ -361,6 +364,19 @@ function sessionProfile(req: any, config: any): Profile {
   return profileById(config, req.params.userUUID, req.jellyfin?.profileId ?? null);
 }
 
+/** The profile whose settings a request is for. The main user may name anyone; for the others any id but everyone's means their own. */
+function settingsProfile(req: any, config: any, userId: unknown): string {
+  if (normaliseJellyfinId(String(userId ?? '')) === everyoneUserId(req.params.userUUID)) return EVERYONE;
+  const caller = sessionProfile(req, config);
+  return ((caller.id === null && profileByUserId(config, req.params.userUUID, userId)) || caller).id ?? '';
+}
+
+function refusedEveryones(req: any, res: any, profile: string): boolean {
+  if (profile !== EVERYONE || !req.jellyfin?.profileId) return false;
+  res.status(403).json({ Message: "Only the main user can change everyone's settings" });
+  return true;
+}
+
 /** A request's played filter, in either spelling a client sends it. */
 function playedFilter(req: any): 'played' | 'unplayed' | null {
   const filters = String(req.query.Filters ?? req.query.filters ?? '').split(',').map((f) => f.trim().toLowerCase());
@@ -443,7 +459,8 @@ async function userFor(
   { liveTv = true }: { liveTv?: boolean } = {}
 ): Promise<any> {
   const user = userDto(profile.userId, serverId, profile.name, avatarTag(profile));
-  if (configuration && typeof configuration === 'object') user.Configuration = { ...user.Configuration, ...configuration };
+  if (configuration) user.Configuration = configuration;
+  if (owner) user.aiostreams = { profile: profile.id ?? '', owner: profile.id === null, everyone: dashedGuid(everyoneUserId(owner.userUUID)) };
   if (profile.downloads === false) user.Policy = { ...user.Policy, EnableContentDownloading: false };
   const scoped = owner?.config ? scopeConfigToProfile({ ...owner.config }, owner.userUUID, profile.id ?? null) : null;
   // SyncPlay refuses a user held to an age rating, so the app is told not to offer it.
@@ -456,8 +473,6 @@ async function userFor(
   }
   return user;
 }
-
-const USER_CONFIGURATION_ID = 'user-configuration';
 
 const CACHEABLE_PATH =
   /^\/(items\/[^/]+\/images\/|persons\/[^/]+\/images|userimage|users\/[^/]+\/images|images\/general|videos\/)/i;
@@ -792,7 +807,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     rememberTokenDevice(userUUID, token, clientInfo(req));
 
     res.json({
-      User: await userFor(profile, serverId, undefined, { config, userUUID }),
+      User: await userFor(profile, serverId, await storedConfiguration(userUUID, profile.id ?? ''), { config, userUUID }),
       SessionInfo: sessionInfo(profile.userId, serverId, profile.name, clientInfo(req)),
       AccessToken: token,
       ServerId: serverId,
@@ -1116,27 +1131,32 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     res.json({ EnableMetrics: false, ServerName: SERVER_NAME });
   });
 
-  const storedConfiguration = async (req: any, profile: Profile): Promise<any> =>
-    database.getPreferences(req.params.userUUID, profile.id ?? '', USER_CONFIGURATION_ID, '').catch(() => null);
+  const storedConfiguration = async (userUUID: string, profile: string): Promise<any> =>
+    readUserConfiguration(userUUID, profile).then((read) => read.configuration, () => null);
 
   const meHandler = async (req: any, res: any) => {
     const userUUID = req.params.userUUID;
     const serverId = serverIdFor(userUUID);
     const config = await database.getUserConfig(userUUID);
     const profile = (req.params.userId && profileByUserId(config, userUUID, req.params.userId)) || sessionProfile(req, config);
-    res.json(await userFor(profile, serverId, await storedConfiguration(req, profile), { config, userUUID }));
+    res.json(await userFor(profile, serverId, await storedConfiguration(userUUID, profile.id ?? ''), { config, userUUID }));
   };
   router.get('/Users/Me', meHandler);
+
+  router.get('/Users/:userId/Configuration', async (req: any, res: any) => {
+    const config = await database.getUserConfig(req.params.userUUID);
+    res.json((await storedConfiguration(req.params.userUUID, settingsProfile(req, config, req.params.userId))) ?? userConfiguration());
+  });
 
   router.post(['/Users/:userId/Configuration', '/Users/Configuration'], async (req: any, res: any) => {
     const userUUID = req.params.userUUID;
     const config = await database.getUserConfig(userUUID);
-    const profile = (req.params.userId && profileByUserId(config, userUUID, req.params.userId)) || sessionProfile(req, config);
+    const profile = settingsProfile(req, config, req.params.userId);
+    if (refusedEveryones(req, res, profile)) return;
     if (req.body && typeof req.body === 'object') {
-      await database.savePreferences(userUUID, profile.id ?? '', USER_CONFIGURATION_ID, '', req.body).catch((error: any) =>
+      await saveUserConfiguration(userUUID, profile, req.body).catch((error: any) =>
         logger.debug(`User configuration save failed: ${error?.message || error}`)
       );
-      forgetUserSettings(userUUID);
     }
     res.status(204).end();
   });
@@ -4947,10 +4967,8 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
 
   // Home rows, sort choices and the like live here per user and client.
   const prefsClient = (req: any): string => String(req.query.client ?? req.query.Client ?? '');
-  const prefsScope = async (req: any): Promise<[string, string]> => {
-    const config = await loadConfig(req);
-    return [req.params.userUUID, typeof config?.jellyfinProfileId === 'string' ? config.jellyfinProfileId : ''];
-  };
+  const prefsScope = async (req: any): Promise<[string, string]> =>
+    [req.params.userUUID, settingsProfile(req, await loadConfig(req), req.query.userId ?? req.query.UserId)];
 
   router.get('/DisplayPreferences/:id', async (req: any, res: any) => {
     const [userUUID, profile] = await prefsScope(req);
@@ -4974,6 +4992,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
 
   router.post('/DisplayPreferences/:id', async (req: any, res: any) => {
     const [userUUID, profile] = await prefsScope(req);
+    if (refusedEveryones(req, res, profile)) return;
     if (req.body && typeof req.body === 'object') {
       await database.savePreferences(userUUID, profile, String(req.params.id), prefsClient(req), req.body).catch((error: any) =>
         logger.debug(`Preferences save failed: ${error?.message || error}`)
@@ -4986,7 +5005,11 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     res.json([{ Name: 'English', Value: 'en-US' }]);
   });
 
-  router.get(['/Localization/Cultures', '/Localization/Countries', '/Localization/ParentalRatings'], (_req: any, res: any) => {
+  router.get('/Localization/Cultures', (_req: any, res: any) => {
+    res.json(CULTURES);
+  });
+
+  router.get(['/Localization/Countries', '/Localization/ParentalRatings'], (_req: any, res: any) => {
     res.json([]);
   });
 
