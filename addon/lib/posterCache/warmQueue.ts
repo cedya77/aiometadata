@@ -101,9 +101,10 @@ function heldRatio(capacityBytes: number, max: number): number {
 
 function capacityGates(): { full: boolean; bulkFull: boolean } {
   const capacity = store.capacityUsed();
-  const nearFull = capacity.max > 0 && capacity.ratio >= BULK_FULL_AT;
-  const heldShare = nearFull ? heldRatio(capacity.bytes, capacity.max) : 0;
-  const full = nearFull && capacity.ratio >= FULL_AT && heldShare >= HELD_FULL_AT;
+  const incoming = capacity.max > 0 && capacity.count > 0 ? (active * capacity.bytes) / capacity.count / capacity.max : 0;
+  const nearFull = capacity.max > 0 && capacity.ratio + incoming >= BULK_FULL_AT;
+  const heldShare = nearFull ? heldRatio(capacity.bytes, capacity.max) + incoming : 0;
+  const full = nearFull && capacity.ratio + incoming >= FULL_AT && heldShare >= HELD_FULL_AT;
   const bulkFull = nearFull && heldShare >= BULK_HELD_FULL_AT;
 
   if (full && !capacityWarned) {

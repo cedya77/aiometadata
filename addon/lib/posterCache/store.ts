@@ -866,10 +866,10 @@ export function markWanted(imageClass: ImageClass, key: string): void {
   if (entry) touch(imageClass, hash, entryPath(imageClass, hash), entry.size);
 }
 
-export function capacityUsed(): { bytes: number; max: number; ratio: number } {
+export function capacityUsed(): { bytes: number; max: number; ratio: number; count: number } {
   const bytes = totalBytes();
   const max = getMaxBytes();
-  return { bytes, max, ratio: max > 0 ? bytes / max : 0 };
+  return { bytes, max, ratio: max > 0 ? bytes / max : 0, count: totalCount() };
 }
 
 export interface InvalidateResult {
@@ -1158,27 +1158,14 @@ export function stats(): Record<string, any> {
 /** Eviction trims the cache to this share of its budget. */
 export const EVICT_TO = 0.9;
 
-function hasEvictableEntries(): boolean {
-  for (const entry of index.values()) {
-    if (!isPinned(entry.imageClass, entry.hash)) return true;
-  }
-  return false;
-}
-
 function scheduleEviction(): void {
   if (evicting) return;
   if (totalBytes() <= getMaxBytes()) return;
-  if (!hasEvictableEntries()) return;
   evicting = true;
   setImmediate(() => {
     evict()
       .catch((error: any) => logger.warn(`Eviction failed: ${error?.message}`))
-      .finally(() => {
-        evicting = false;
-        if (totalBytes() > getMaxBytes() && hasEvictableEntries()) {
-          scheduleEviction();
-        }
-      });
+      .finally(() => { evicting = false; });
   });
 }
 
@@ -1223,6 +1210,7 @@ export async function setPins(owner: string, keys: Array<{ imageClass: ImageClas
     owners.add(owner);
     pins.set(key, owners);
   }
+  scheduleEviction();
   await savePins();
 }
 
@@ -1240,21 +1228,19 @@ async function evict(): Promise<void> {
   while (totalBytes() > target) {
     const candidates = [...index.values()]
       .filter((entry) => !isPinned(entry.imageClass, entry.hash))
+      .map((entry) => ({ entry, lastAccess: entry.lastAccess }))
       .sort((a, b) => a.lastAccess - b.lastAccess);
 
     if (candidates.length === 0) break;
 
-    let passRemoved = 0;
-    for (const candidate of candidates) {
+    for (const { entry, lastAccess } of candidates) {
       if (totalBytes() <= target) break;
-      const key = indexKey(candidate.imageClass, candidate.hash);
-      if (!index.has(key)) continue;
-      await remove(candidate.imageClass, candidate.hash);
+      // Removing takes time: skip what was replaced, used or pinned since the list was made.
+      if (index.get(indexKey(entry.imageClass, entry.hash)) !== entry) continue;
+      if (entry.lastAccess !== lastAccess || isPinned(entry.imageClass, entry.hash)) continue;
+      await remove(entry.imageClass, entry.hash);
       removed += 1;
-      passRemoved += 1;
     }
-
-    if (passRemoved === 0) break;
   }
 
   if (removed > 0) {
