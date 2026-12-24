@@ -12,7 +12,7 @@ const addon = express();
 //addon.set('trust proxy', true);
 
 const { getCatalog } = require("./lib/getCatalog");
-const { applyCatalogFilters, catalogFiltersActive } = require("./utils/catalogFilters");
+const { applyCatalogFilters, catalogFiltersActive, withUnreleased } = require("./utils/catalogFilters");
 const { cursorKey, cursorAudience, resolveStartPage, fillFilteredPage, fillOnce, isEndOfList, listedTotalOf } = require("./lib/catalogPagination");
 const { registerInProcessRoute } = require("./lib/inProcessRoutes");
 const anilist = require("./lib/anilist");
@@ -4992,7 +4992,8 @@ const catalogRoute = async function (req, res) {
   }
   const { viewerConfigFor } = require('./lib/accounts');
   // Set only by the Jellyfin server's in-process reads, never from the request.
-  const config = applyRatingOverrides(viewerConfigFor(storedConfig, req.params.accountOwner, id), req, userUUID);
+  const viewerConfig = applyRatingOverrides(viewerConfigFor(storedConfig, req.params.accountOwner, id), req, userUUID);
+  const config = req.params.unreleased === '1' ? withUnreleased(viewerConfig) : viewerConfig;
   config.userUUID = userUUID;
   const { tags: requestTags } = resolveManifestTags(storedConfig, tagQueryOf(req));
 

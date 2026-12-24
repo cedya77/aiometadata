@@ -4112,7 +4112,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     const items: any[] = [];
     const seen = new Set<string>();
     for (const catalog of shelves) {
-      const window = await fetchWindow(userUUID, catalog, 0, cap, {}, undefined, profileTags(config)).catch(() => ({ items: [] as any[] }));
+      const window = await fetchWindow(userUUID, { ...catalog, unreleased: true }, 0, cap, {}, undefined, profileTags(config)).catch(() => ({ items: [] as any[] }));
       for (const meta of window.items) {
         const item = metaToBaseItem(meta, serverWatchlistMediaType(catalog.id), serverId, null);
         if (seen.has(String(meta.id)) || (wanted && !wanted.has(item.Type))) continue;
@@ -4165,7 +4165,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       (catalog: any) => /\.watchlist\b/.test(catalog.id) && (collectionTypeFor(catalog.type) === 'movies' || catalog.type === 'all')
     );
     await mapWithConcurrency(watchlists, 2, async (catalog: any) => {
-      const window = await fetchWindow(userUUID, catalog, 0, filmLimit, {}, undefined, profileTags(config))
+      const window = await fetchWindow(userUUID, { ...catalog, unreleased: true }, 0, filmLimit, {}, undefined, profileTags(config))
         .catch(() => ({ items: [] as any[], hasMore: false }));
       const listedFilms = catalog.type === 'all' ? window.items.filter((meta: any) => meta?.type === 'movie') : window.items;
       await mapWithConcurrency(listedFilms, shelfConcurrency(), (meta: any) => addFilm(meta, catalog.type === 'all' ? 'movie' : catalog.type));

@@ -353,7 +353,8 @@ export async function fetchCatalogPage(
   type: string,
   catalogId: string,
   extras: Record<string, string> = {},
-  tags: string[] = []
+  tags: string[] = [],
+  unreleased = false
 ): Promise<any[] | null> {
   const parts = Object.entries(extras)
     .filter(([, v]) => v !== undefined && v !== null && v !== '')
@@ -372,6 +373,7 @@ export async function fetchCatalogPage(
       userUUID, type, id: catalogId, forJellyfin: '1',
       ...(parts.length ? { extra: decodeParam(parts.join('&')) } : {}),
       ...(owner ? { accountOwner: owner } : {}),
+      ...(unreleased ? { unreleased: '1' } : {}),
     };
     const reply = await invokeRoute('catalog', url, params, routeTimeout());
     if (reply.status < 200 || reply.status >= 300) {
@@ -476,7 +478,7 @@ function lengthKeyFor(userUUID: string, catalog: CatalogRef, extras: Record<stri
   const row = isRecommendationRow(catalog);
   const viewer = catalog.id.startsWith(SERVER_WATCHLIST_PREFIX) || row ? viewerProfile() : '';
   const generation = row ? rowGenerations.get(rowViewer(userUUID)) : '';
-  return `${userUUID}|${catalog.type}|${catalog.id}|${extras.genre ?? ''}|${extras.search ?? ''}|${tags.join(',')}|${keepKey}${owner ? `|@${owner}` : ''}${viewer ? `|#${viewer}` : ''}${generation ? `|g${generation}` : ''}`;
+  return `${userUUID}|${catalog.type}|${catalog.id}|${extras.genre ?? ''}|${extras.search ?? ''}|${tags.join(',')}|${keepKey}${owner ? `|@${owner}` : ''}${viewer ? `|#${viewer}` : ''}${generation ? `|g${generation}` : ''}${catalog.unreleased ? '|unreleased' : ''}`;
 }
 
 export function knownCatalogLength(userUUID: string, catalog: CatalogRef, extras: Record<string, string> = {}, tags: string[] = [], keepKey = ''): number | undefined {
@@ -636,7 +638,7 @@ export async function fetchWindow(
   let pageLength = pageLengths.get(pageKey);
 
   if (!pageLength && startIndex > 0 && !filtering) {
-    const probe = await fetchCatalogPage(userUUID, catalog.type, catalog.id, extras, tags);
+    const probe = await fetchCatalogPage(userUUID, catalog.type, catalog.id, extras, tags, catalog.unreleased);
     noteSourceCount(pageKey, probe);
     if (probe && advanceOf(probe) > 0) {
       pageLength = pageSizes.get(probe) ?? advanceOf(probe);
@@ -712,7 +714,7 @@ export async function fetchWindow(
     const fetched = await Promise.all(skips.map((at) => fetchCatalogPage(userUUID, catalog.type, catalog.id, {
       ...extras,
       ...(at > 0 ? { skip: String(at) } : {}),
-    }, tags)));
+    }, tags, catalog.unreleased)));
     pages += skips.length;
 
     for (let i = 0; i < fetched.length; i++) {
