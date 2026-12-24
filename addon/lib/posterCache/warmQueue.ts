@@ -80,14 +80,52 @@ const HELD_FULL_AT = store.EVICT_TO;
 const BULK_HELD_FULL_AT = store.EVICT_TO - 0.1;
 const HELD_RECOUNT_MS = 5000;
 let runStartedAt = Date.now();
-let held = { at: 0, since: 0, bytes: 0 };
+let held = { at: 0, since: 0, bytes: 0, totalBytes: 0 };
 
-function heldRatio(max: number): number {
+function heldRatio(capacityBytes: number, max: number): number {
   const now = Date.now();
-  if (held.since !== runStartedAt || now - held.at > HELD_RECOUNT_MS) {
-    held = { at: now, since: runStartedAt, bytes: store.bytesHeldSince(runStartedAt) };
+  if (
+    held.since !== runStartedAt ||
+    now - held.at > HELD_RECOUNT_MS ||
+    Math.abs(capacityBytes - held.totalBytes) >= Math.max(1, max * 0.01)
+  ) {
+    held = {
+      at: now,
+      since: runStartedAt,
+      bytes: store.bytesHeldSince(runStartedAt),
+      totalBytes: capacityBytes,
+    };
   }
   return held.bytes / max;
+}
+
+function capacityGates(): { full: boolean; bulkFull: boolean } {
+  const capacity = store.capacityUsed();
+  const incoming = capacity.max > 0 && capacity.count > 0 ? (active * capacity.bytes) / capacity.count / capacity.max : 0;
+  const nearFull = capacity.max > 0 && capacity.ratio + incoming >= BULK_FULL_AT;
+  const heldShare = nearFull ? heldRatio(capacity.bytes, capacity.max) + incoming : 0;
+  const full = nearFull && capacity.ratio + incoming >= FULL_AT && heldShare >= HELD_FULL_AT;
+  const bulkFull = nearFull && heldShare >= BULK_HELD_FULL_AT;
+
+  if (full && !capacityWarned) {
+    capacityWarned = true;
+    logger.warn(
+      `Image cache is at ${(capacity.ratio * 100).toFixed(0)}% of its ${formatSize(capacity.max)} budget, and images used since this warm run began fill ${(heldShare * 100).toFixed(0)}% of it. ` +
+      `Warming new images would evict images it just warmed, so they are being skipped. ` +
+      `Raise POSTER_CACHE_MAX_SIZE or disable image classes you do not need.`
+    );
+  }
+
+  return { full, bulkFull };
+}
+
+function dropLaneAtCapacity(lane: Lane): void {
+  let target = lane.take();
+  while (target) {
+    pending.delete(keyOf(target));
+    stats.atCapacity += 1;
+    target = lane.take();
+  }
 }
 const main = new Lane();
 const bulk = new Lane();
@@ -332,20 +370,7 @@ export function offer(targets: WarmTarget[]): void {
   if (!isWarmQueueEnabled() || targets.length === 0) return;
 
   const max = getWarmQueueMax();
-  const capacity = store.capacityUsed();
-  const nearFull = capacity.max > 0 && capacity.ratio >= BULK_FULL_AT;
-  const heldShare = nearFull ? heldRatio(capacity.max) : 0;
-  const full = nearFull && capacity.ratio >= FULL_AT && heldShare >= HELD_FULL_AT;
-  const bulkFull = nearFull && heldShare >= BULK_HELD_FULL_AT;
-
-  if (full && !capacityWarned) {
-    capacityWarned = true;
-    logger.warn(
-      `Image cache is at ${(capacity.ratio * 100).toFixed(0)}% of its ${formatSize(capacity.max)} budget, and images used since this warm run began fill ${(heldShare * 100).toFixed(0)}% of it. ` +
-      `Warming new images would evict images it just warmed, so they are being skipped. ` +
-      `Raise POSTER_CACHE_MAX_SIZE or disable image classes you do not need.`
-    );
-  }
+  const { full, bulkFull } = capacityGates();
 
   for (const target of targets) {
     const key = keyOf(target);
@@ -428,6 +453,10 @@ function pump(): void {
   const limit = Math.min(Math.max(desired, getWarmConcurrencyMin()), max);
 
   while (active < limit && depth() > 0) {
+    const { full, bulkFull } = capacityGates();
+    if (full && main.size > 0) dropLaneAtCapacity(main);
+    if (bulkFull && bulk.size > 0) dropLaneAtCapacity(bulk);
+
     const target = main.take() ?? bulk.take();
     if (!target) break;
     active += 1;
@@ -454,6 +483,10 @@ function pump(): void {
         }
       });
   }
+
+  if (depth() === 0 && active === 0 && draining) {
+    scheduleIdleReport();
+  }
 }
 
 export function getStats(): Stats & {
@@ -474,6 +507,7 @@ export function getStats(): Stats & {
  */
 export function resetStats(): void {
   runStartedAt = Date.now();
+  held = { at: 0, since: 0, bytes: 0, totalBytes: 0 };
   counted.clear();
   failureReasons.clear();
   byClass.clear();

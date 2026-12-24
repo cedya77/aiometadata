@@ -866,10 +866,10 @@ export function markWanted(imageClass: ImageClass, key: string): void {
   if (entry) touch(imageClass, hash, entryPath(imageClass, hash), entry.size);
 }
 
-export function capacityUsed(): { bytes: number; max: number; ratio: number } {
+export function capacityUsed(): { bytes: number; max: number; ratio: number; count: number } {
   const bytes = totalBytes();
   const max = getMaxBytes();
-  return { bytes, max, ratio: max > 0 ? bytes / max : 0 };
+  return { bytes, max, ratio: max > 0 ? bytes / max : 0, count: totalCount() };
 }
 
 export interface InvalidateResult {
@@ -1210,6 +1210,7 @@ export async function setPins(owner: string, keys: Array<{ imageClass: ImageClas
     owners.add(owner);
     pins.set(key, owners);
   }
+  scheduleEviction();
   await savePins();
 }
 
@@ -1222,16 +1223,24 @@ async function evict(): Promise<void> {
   if (totalBytes() <= maxBytes) return;
 
   const target = Math.floor(maxBytes * EVICT_TO);
-  const candidates = [...index.values()]
-    .filter((entry) => !isPinned(entry.imageClass, entry.hash))
-    .sort((a, b) => a.lastAccess - b.lastAccess);
-
   let removed = 0;
-  let current = totalBytes();
-  for (const candidate of candidates) {
-    if (current <= target) break;
-    current -= await remove(candidate.imageClass, candidate.hash);
-    removed += 1;
+
+  while (totalBytes() > target) {
+    const candidates = [...index.values()]
+      .filter((entry) => !isPinned(entry.imageClass, entry.hash))
+      .map((entry) => ({ entry, lastAccess: entry.lastAccess }))
+      .sort((a, b) => a.lastAccess - b.lastAccess);
+
+    if (candidates.length === 0) break;
+
+    for (const { entry, lastAccess } of candidates) {
+      if (totalBytes() <= target) break;
+      // Removing takes time: skip what was replaced, used or pinned since the list was made.
+      if (index.get(indexKey(entry.imageClass, entry.hash)) !== entry) continue;
+      if (entry.lastAccess !== lastAccess || isPinned(entry.imageClass, entry.hash)) continue;
+      await remove(entry.imageClass, entry.hash);
+      removed += 1;
+    }
   }
 
   if (removed > 0) {
