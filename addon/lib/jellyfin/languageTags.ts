@@ -17,6 +17,15 @@ for (const entry of ISO_639.split(' ')) {
   if (t) BIBLIOGRAPHIC.set(t, b);
 }
 
+/** The languages a client offers to choose from, in the shape Jellyfin lists them. */
+export const CULTURES = ISO_639.split(' ').map((entry) => {
+  const [one, codes] = entry.split(':');
+  const names = codes.split('/');
+  // Intl names Twi after Akan, which is listed too.
+  const name = one === 'tw' ? 'Twi' : languageNames.of(one) ?? one;
+  return { Name: name, DisplayName: name, TwoLetterISOLanguageName: one, ThreeLetterISOLanguageName: names[0], ThreeLetterISOLanguageNames: names };
+}).sort((a, b) => a.DisplayName.localeCompare(b.DisplayName, 'en'));
+
 const BILINGUAL = '-x-bilingual';
 
 // Codes subtitle sites made up, which no standard holds; several are other languages in ISO 639-3.

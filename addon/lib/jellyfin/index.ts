@@ -97,6 +97,7 @@ import { absoluteNumberOf, episodeFileIndex } from './packFiles';
 import { decodeCursor, exportRow, findUser, historyPage, historyUsers, isEpisodeVideo, itemIdForVideo, userByKey, videoIdsOf } from './history';
 import { clientPlayedAt, liveSessionsFor, recordPlayed, recordPlayedUpTo, recordLiveWatching, recordPlaying, recordProgress, recordStopped, recordUnplayed, recordUserData, saveUserConfiguration, sessionTouchDue, touchSessions, trackPreferencesFor, type LiveSession } from './playstate';
 import { defaultAudioIndex, defaultSubtitleIndex, usesOriginalLanguage, type TrackPreferences } from './trackDefaults';
+import { CULTURES } from './languageTags';
 
 const database: any = require('../database');
 
@@ -4991,7 +4992,11 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     res.json([{ Name: 'English', Value: 'en-US' }]);
   });
 
-  router.get(['/Localization/Cultures', '/Localization/Countries', '/Localization/ParentalRatings'], (_req: any, res: any) => {
+  router.get('/Localization/Cultures', (_req: any, res: any) => {
+    res.json(CULTURES);
+  });
+
+  router.get(['/Localization/Countries', '/Localization/ParentalRatings'], (_req: any, res: any) => {
     res.json([]);
   });
 
