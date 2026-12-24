@@ -8,6 +8,7 @@ import redis from '../redisClient';
 import { resolveLanguage } from './languageTags';
 import { streamSubtitleTracks, type FileHints, type SubtitleTrack } from './subtitles';
 import { GUESSED, languageOf } from './trackDefaults';
+import { versionFields } from './versionFields';
 const buildInfo: any = require('../buildInfo');
 const guard: typeof import('../../utils/outboundGuard') = require('../../utils/outboundGuard');
 
@@ -59,6 +60,7 @@ export interface PlayableStream {
   /** The addon's own title and lines, apart, for a picker that shows them apart. */
   title: string;
   description: string;
+  fields: ReturnType<typeof versionFields>;
   bingeGroup: string | null;
   /** What playing it takes beyond fetching its URL, offered only to a client that says it can. */
   needs: PlayNeed | null;
@@ -432,6 +434,7 @@ export function toPlayable(stream: any, support: PlaySupport = {}): PlayableStre
     parsed: stream?.streamData?.parsedFile && typeof stream.streamData.parsedFile === 'object' ? stream.streamData.parsedFile : undefined,
     title: String(stream.name || '').trim(),
     description: String(stream.title || stream.description || '').trim(),
+    fields: versionFields(stream),
     bingeGroup: typeof stream?.behaviorHints?.bingeGroup === 'string' && stream.behaviorHints.bingeGroup ? stream.behaviorHints.bingeGroup : null,
     needs: need,
     needsHeaders: headers,
@@ -843,6 +846,7 @@ export function mediaSourceFor(
       id: playable.id,
       name: playable.title || playable.name,
       description: playable.description,
+      ...playable.fields,
       ...(playable.bingeGroup ? { bingeGroup: playable.bingeGroup } : {}),
       ...(playable.torrent ? { torrent: playable.torrent } : {}),
       ...(playable.usenet ? { usenet: playable.usenet } : {}),
