@@ -17,6 +17,27 @@ function manifestKeys(catalog: ShareableCatalog): string[] {
   return keys;
 }
 
+function withoutApiKey(sourceUrl: string): string | undefined {
+  if (!URL.canParse(sourceUrl)) return undefined;
+  const url = new URL(sourceUrl);
+  url.searchParams.delete('apikey');
+  return url.toString();
+}
+
+/** Only MDBList's: other sources keep an addon URL in `sourceUrl`, which can hold a token. */
+function mdblistSettings(catalog: ShareableCatalog): Partial<CatalogBlueprint> {
+  if (catalog.source !== 'mdblist') return {};
+  const { order, genreSelection, filter_score_min, filter_score_max } = catalog;
+  const sourceUrl = catalog.sourceUrl ? withoutApiKey(catalog.sourceUrl) : undefined;
+  return {
+    ...(order !== undefined && { order }),
+    ...(genreSelection !== undefined && { genreSelection }),
+    ...(filter_score_min !== undefined && { filter_score_min }),
+    ...(filter_score_max !== undefined && { filter_score_max }),
+    ...(sourceUrl !== undefined && { sourceUrl }),
+  };
+}
+
 /**
  * Turns a config's catalogs into the catalogs a collection file can carry, so an
  * importer who does not have them can rebuild them rather than being told to add
@@ -43,6 +64,7 @@ export function buildBlueprintLookup(catalogs: ShareableCatalog[] | undefined): 
       ...(shareable.cacheTTL !== undefined && { cacheTTL: shareable.cacheTTL }),
       ...(shareable.sort !== undefined && { sort: shareable.sort }),
       ...(shareable.sortDirection !== undefined && { sortDirection: shareable.sortDirection }),
+      ...mdblistSettings(shareable),
       ...(shareable.metadata && { metadata: shareable.metadata }),
     } as CatalogBlueprint;
 
