@@ -25,6 +25,7 @@ export interface CatalogRef {
   pageSize: number;
   extra: any[];
   showInHome?: boolean;
+  unreleased?: boolean;
 }
 
 function viewsTtlSeconds(): number {

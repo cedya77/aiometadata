@@ -120,6 +120,17 @@ async function attachTmdbKeywords(metas: any[], config: any): Promise<void> {
   }));
 }
 
+function withUnreleased(config: any): any {
+  const shown = { hideUnreleasedDigital: false, hideUnreleasedShows: false };
+  return {
+    ...config,
+    ...shown,
+    catalogs: config.catalogs?.map((c: any) =>
+      c?.metadata?.hideUnreleasedDigital || c?.metadata?.hideUnreleasedShows ? { ...c, metadata: { ...c.metadata, ...shown } } : c
+    ),
+  };
+}
+
 async function applyCatalogFilters(metas: any[], { type, config, catalogConfig, cleanId }: CatalogFilterOptions): Promise<any[]> {
   if (!Array.isArray(metas) || metas.length === 0) return metas;
 
@@ -349,4 +360,4 @@ async function applyCatalogFilters(metas: any[], { type, config, catalogConfig, 
   return metas;
 }
 
-module.exports = { applyCatalogFilters, catalogFiltersActive, contentFilterPrint, isUnreleasedShow };
+module.exports = { applyCatalogFilters, catalogFiltersActive, contentFilterPrint, isUnreleasedShow, withUnreleased };
