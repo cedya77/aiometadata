@@ -95,7 +95,7 @@ import { answerPlaylistListing, hasPlaylists, playlistAsItem, playlistConcurrenc
 import { noteWantsPeople } from './viewer';
 import { absoluteNumberOf, episodeFileIndex } from './packFiles';
 import { decodeCursor, exportRow, findUser, historyPage, historyUsers, isEpisodeVideo, itemIdForVideo, userByKey, videoIdsOf } from './history';
-import { clientPlayedAt, forgetUserSettings, liveSessionsFor, recordPlayed, recordPlayedUpTo, recordLiveWatching, recordPlaying, recordProgress, recordStopped, recordUnplayed, recordUserData, sessionTouchDue, touchSessions, trackPreferencesFor, type LiveSession } from './playstate';
+import { clientPlayedAt, liveSessionsFor, recordPlayed, recordPlayedUpTo, recordLiveWatching, recordPlaying, recordProgress, recordStopped, recordUnplayed, recordUserData, saveUserConfiguration, sessionTouchDue, touchSessions, trackPreferencesFor, type LiveSession } from './playstate';
 import { defaultAudioIndex, defaultSubtitleIndex, usesOriginalLanguage, type TrackPreferences } from './trackDefaults';
 
 const database: any = require('../database');
@@ -359,6 +359,12 @@ function shelfConcurrency(): number {
 /** The profile a signed-in request belongs to, or the unrestricted user. */
 function sessionProfile(req: any, config: any): Profile {
   return profileById(config, req.params.userUUID, req.jellyfin?.profileId ?? null);
+}
+
+/** Whose settings a request is for: the main user may name anyone, and everyone else gets their own. */
+function settingsProfile(req: any, config: any, userId: unknown): Profile {
+  const caller = sessionProfile(req, config);
+  return (caller.id === null && userId && profileByUserId(config, req.params.userUUID, userId)) || caller;
 }
 
 /** A request's played filter, in either spelling a client sends it. */
@@ -1131,12 +1137,11 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
   router.post(['/Users/:userId/Configuration', '/Users/Configuration'], async (req: any, res: any) => {
     const userUUID = req.params.userUUID;
     const config = await database.getUserConfig(userUUID);
-    const profile = (req.params.userId && profileByUserId(config, userUUID, req.params.userId)) || sessionProfile(req, config);
+    const profile = settingsProfile(req, config, req.params.userId);
     if (req.body && typeof req.body === 'object') {
-      await database.savePreferences(userUUID, profile.id ?? '', USER_CONFIGURATION_ID, '', req.body).catch((error: any) =>
+      await saveUserConfiguration(userUUID, profile.id, req.body).catch((error: any) =>
         logger.debug(`User configuration save failed: ${error?.message || error}`)
       );
-      forgetUserSettings(userUUID);
     }
     res.status(204).end();
   });

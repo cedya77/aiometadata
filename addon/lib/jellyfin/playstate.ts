@@ -85,6 +85,15 @@ export async function savePlayedThreshold(userUUID: string, profileId: string | 
   forgetUserSettings(userUUID);
 }
 
+/** The watched point is set on the dashboard, so what a client sends for it is dropped. */
+export async function saveUserConfiguration(userUUID: string, profileId: string | null, sent: any): Promise<void> {
+  const database = require('../database');
+  const stored = await database.getPreferences(userUUID, profileId ?? '', USER_CONFIGURATION_ID, '');
+  const next = { ...sent, PlayedThresholdPercent: stored?.PlayedThresholdPercent };
+  await database.savePreferences(userUUID, profileId ?? '', USER_CONFIGURATION_ID, '', next);
+  forgetUserSettings(userUUID);
+}
+
 /** The share of a title played that counts as watched: the user's own setting, else the server's. */
 async function watchedAtPercent(req: any): Promise<number> {
   const userUUID = req?.params?.userUUID;
