@@ -637,13 +637,29 @@ function channelCount(value: unknown): number | undefined {
   return plain ? Number(plain[1]) : undefined;
 }
 
-function videoRange(tags: string[]): { VideoRange: string; VideoRangeType: string } {
+const DV_BASE_RANGES: Record<number, string> = { 1: 'HDR10', 2: 'SDR', 4: 'HLG', 6: 'HDR10' };
+
+const BASE_RANGES: Array<[RegExp, string]> = [
+  [/hdr10\+/i, 'HDR10Plus'],
+  [/hdr10|\bhdr\b/i, 'HDR10'],
+  [/hlg/i, 'HLG'],
+  [/\bsdr\b/i, 'SDR'],
+];
+
+function dolbyVisionType(tagged: string | undefined, profile?: number, compatibilityId?: number): string {
+  if (profile === 5 || (profile === 10 && compatibilityId === 0)) return 'DOVI';
+  if (profile === 7) return tagged === 'HDR10Plus' ? 'DOVIWithELHDR10Plus' : 'DOVIWithEL';
+  const probed = compatibilityId === undefined ? undefined : DV_BASE_RANGES[compatibilityId];
+  const base = probed === 'HDR10' && tagged === 'HDR10Plus' ? tagged : probed ?? tagged;
+  return base ? `DOVIWith${base}` : 'DOVI';
+}
+
+function videoRange(tags: string[], dvProfile?: number, dvCompatibilityId?: number): { VideoRange: string; VideoRangeType: string } {
   const joined = tags.join(' ');
-  if (/\bDV\b|dolby ?vision/i.test(joined)) return { VideoRange: 'HDR', VideoRangeType: 'DOVI' };
-  if (/hdr10\+/i.test(joined)) return { VideoRange: 'HDR', VideoRangeType: 'HDR10Plus' };
-  if (/hdr10|\bhdr\b/i.test(joined)) return { VideoRange: 'HDR', VideoRangeType: 'HDR10' };
-  if (/hlg/i.test(joined)) return { VideoRange: 'HDR', VideoRangeType: 'HLG' };
-  return { VideoRange: 'SDR', VideoRangeType: 'SDR' };
+  const tagged = BASE_RANGES.find(([re]) => re.test(joined))?.[1];
+  const isDv = dvProfile !== undefined || /\bDV\b|dolby ?vision/i.test(joined);
+  const type = isDv ? dolbyVisionType(tagged, dvProfile, dvCompatibilityId) : tagged ?? 'SDR';
+  return { VideoRange: type.endsWith('SDR') ? 'SDR' : 'HDR', VideoRangeType: type };
 }
 
 const STREAM_FLAGS = {
@@ -667,7 +683,10 @@ function buildMediaStreams(playable: PlayableStream): any[] {
     CODECS.find(([re]) => re.test(String(parsed.encode || ''))) ??
     CODECS.find(([re]) => re.test(label));
   const visual: string[] = Array.isArray(parsed.visualTags) ? parsed.visualTags.map(String) : [];
-  const range = videoRange(visual.length ? visual : [label]);
+  const dvProfile = Number.isInteger(parsed.dvProfile) && parsed.dvProfile > 0 ? parsed.dvProfile : undefined;
+  const dvCompatibilityId = dvProfile && Number.isInteger(parsed.dvCompatibilityId) && parsed.dvCompatibilityId >= 0 ? parsed.dvCompatibilityId : undefined;
+  const range = videoRange(visual.length ? visual : [label], dvProfile, dvCompatibilityId);
+  const rangeTitle = range.VideoRangeType.replace('DOVIWith', 'DOVI ').replace('ELHDR', 'EL HDR');
 
   const streams: any[] = [{
     Type: 'Video',
@@ -679,11 +698,9 @@ function buildMediaStreams(playable: PlayableStream): any[] {
     IsDefault: true,
     ...STREAM_FLAGS,
     ...range,
-    ...(Number.isInteger(parsed.dvProfile) && parsed.dvProfile > 0 ? { DvProfile: parsed.dvProfile } : {}),
-    ...(Number.isInteger(parsed.dvCompatibilityId) && parsed.dvCompatibilityId >= 0
-      ? { DvBlSignalCompatibilityId: parsed.dvCompatibilityId }
-      : {}),
-    DisplayTitle: [resolution ? `${resolution[2]}p` : null, codec ? codec[1] : null, range.VideoRangeType !== 'SDR' ? range.VideoRangeType : null]
+    DvProfile: dvProfile,
+    DvBlSignalCompatibilityId: dvCompatibilityId,
+    DisplayTitle: [resolution ? `${resolution[2]}p` : null, codec ? codec[1] : null, rangeTitle !== 'SDR' ? rangeTitle : null]
       .filter(Boolean).join(' ') || 'Video',
     AspectRatio: resolution ? '16:9' : undefined,
   }];
