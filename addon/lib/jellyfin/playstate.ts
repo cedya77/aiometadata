@@ -13,6 +13,7 @@ import type { Descriptor } from './idsCodec';
 import { playCountOf, userConfiguration } from './dto';
 import { rewatchGapMs } from './bulkMarks';
 import { trackPreferencesOf, type TrackPreferences } from './trackDefaults';
+import { readUserConfiguration, writeUserConfiguration, writeWatchedPoint } from './userConfiguration';
 
 const logger = consola.withTag('JellyfinPlaystate');
 
@@ -30,8 +31,6 @@ export function forgetUserSettings(userUUID: string): void {
   for (const key of userSettings.keys()) if (key.startsWith(`${userUUID}:`)) userSettings.delete(key);
 }
 
-const USER_CONFIGURATION_ID = 'user-configuration';
-
 export function serverPlayedThreshold(): number {
   return envInt('JELLYFIN_PLAYED_THRESHOLD', 80, 1);
 }
@@ -46,15 +45,11 @@ async function storedUserSettings(userUUID: string, profileId: string | null, kn
   let held = userSettings.get(key);
   if (!held) {
     try {
-      const database = require('../database');
       const { profileById } = require('./profiles');
       const config = known ?? (await require('../configApi').loadSharedConfig(userUUID).catch(() => null));
       const profile = profileById(config, userUUID, profileId);
-      const stored = await database.getPreferences(userUUID, profile?.id ?? '', USER_CONFIGURATION_ID, '');
-      held = {
-        percent: validPlayedThreshold(stored?.PlayedThresholdPercent),
-        tracks: trackPreferencesOf(stored, userConfiguration()),
-      };
+      const { configuration, watchedPoint } = await readUserConfiguration(userUUID, profile?.id ?? '');
+      held = { percent: validPlayedThreshold(watchedPoint), tracks: trackPreferencesOf(configuration, userConfiguration()) };
     } catch {
       held = { percent: null, tracks: trackPreferencesOf(null, userConfiguration()) };
     }
@@ -76,21 +71,12 @@ export async function playedThresholdFor(userUUID: string, profileId: string | n
 }
 
 export async function savePlayedThreshold(userUUID: string, profileId: string | null, percent: number | null): Promise<void> {
-  const database = require('../database');
-  const stored = (await database.getPreferences(userUUID, profileId ?? '', USER_CONFIGURATION_ID, '')) || {};
-  const next = { ...stored };
-  if (percent === null) delete next.PlayedThresholdPercent;
-  else next.PlayedThresholdPercent = percent;
-  await database.savePreferences(userUUID, profileId ?? '', USER_CONFIGURATION_ID, '', next);
+  await writeWatchedPoint(userUUID, profileId ?? '', percent);
   forgetUserSettings(userUUID);
 }
 
-/** The watched point is set on the dashboard, so what a client sends for it is dropped. */
-export async function saveUserConfiguration(userUUID: string, profileId: string | null, sent: any): Promise<void> {
-  const database = require('../database');
-  const stored = await database.getPreferences(userUUID, profileId ?? '', USER_CONFIGURATION_ID, '');
-  const next = { ...sent, PlayedThresholdPercent: stored?.PlayedThresholdPercent };
-  await database.savePreferences(userUUID, profileId ?? '', USER_CONFIGURATION_ID, '', next);
+export async function saveUserConfiguration(userUUID: string, profile: string, sent: any): Promise<void> {
+  await writeUserConfiguration(userUUID, profile, sent);
   forgetUserSettings(userUUID);
 }
 

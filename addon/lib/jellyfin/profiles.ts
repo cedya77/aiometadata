@@ -8,6 +8,7 @@ import { ACCOUNT_SERVICES, ACCOUNT_SERVICE_LIST, AccountService, accountOwner, c
 import { liveTvPickOf } from './livetv/pick';
 import { viewingWindowOf, type ViewingWindow } from './viewingHours';
 import { withTagExclusions } from '../../utils/tagExclusions';
+import { EVERYONE } from './userConfiguration';
 
 /** The main user is the configuration itself, under the id it always had. */
 export interface Profile {
@@ -61,6 +62,9 @@ export function profileUserId(userUUID: string, id: string | null): string {
   if (!id) return serverId;
   return createHash('md5').update(`${serverId}|user|${id}`).digest('hex');
 }
+
+/** The id apps read and save everyone's settings under. */
+export const everyoneUserId = (userUUID: string): string => profileUserId(userUUID, EVERYONE);
 
 /** Only tags the configuration still has; a renamed or deleted one drops out. */
 function knownTags(config: any, wanted: unknown): string[] {
