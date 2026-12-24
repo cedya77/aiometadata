@@ -187,7 +187,7 @@ export function serverIdFor(userUUID: string): string {
 }
 
 /** A sign-in as a user since removed from the configuration no longer opens anything. */
-async function profileExists(userUUID: string, profileId: string): Promise<boolean> {
+export async function profileExists(userUUID: string, profileId: string): Promise<boolean> {
   let stored: any;
   try {
     stored = await require('../configApi').loadSharedConfig(userUUID);
@@ -281,7 +281,7 @@ const ANONYMOUS_PATH = /^\/(?:(?:Items|Users)\/[^/]+\/Images\/|UserImage$)/i;
 const isAnonymous = (req: any): boolean => (req.method === 'GET' || req.method === 'HEAD') && ANONYMOUS_PATH.test(String(req.path || ''));
 
 export function requireAuth(req: any, res: any, next: any): void {
-  if (req.jellyfin?.authenticated || isAnonymous(req)) {
+  if (req.jellyfin?.authenticated || req.jellyfin?.playSession || isAnonymous(req)) {
     next();
     return;
   }

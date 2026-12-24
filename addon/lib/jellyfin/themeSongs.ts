@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
 import consola from 'consola';
-import { randomUUID } from 'crypto';
 import { pipeline } from 'stream/promises';
 import { request } from 'undici';
 import { envInt } from '../../utils/envNumber';
 import { httpPost } from '../../utils/httpClient';
 import { isAnimeId } from './canonicalIds';
 import { parseStremioId, themeIdOf, themeOf, type ThemeRef } from './idsCodec';
+import { issuePlaySession } from './playSessions';
 
 const logger = consola.withTag('Jellyfin');
 
@@ -252,8 +252,8 @@ export function registerThemeSongs(router: any, deps: ThemeDeps): void {
     res.json(themeItem(song, id, deps.serverIdFor(req.params.userUUID)));
   }));
 
-  const playback = play((_req, res, song, id) => {
-    res.json({ MediaSources: [themeSource(song, id)], PlaySessionId: randomUUID() });
+  const playback = play((req, res, song, id) => {
+    res.json({ MediaSources: [themeSource(song, id)], PlaySessionId: issuePlaySession(req, id) });
   });
   router.get('/Items/:itemId/PlaybackInfo', playback);
   router.post('/Items/:itemId/PlaybackInfo', playback);

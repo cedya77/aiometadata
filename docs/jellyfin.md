@@ -93,6 +93,10 @@ Each version carries what can be read from the stream: resolution and dynamic ra
 
 The stream addon adds parsed data only for a user agent it recognises. `JELLYFIN_STREAM_USER_AGENT` sets what the server sends; for AIOStreams a value starting with `AIOStreams/` is what unlocks it.
 
+### Players that drop the sign-in
+
+Some clients hand the video to a player that leaves out the sign-in token when it fetches the stream, the download or a subtitle. Such a request plays when it carries the `PlaySessionId` a signed-in client was given for that title. It opens that one title, as the user it was given to, so their rating limit, viewing hours and download setting still apply. It stops working when that client signs out, when the user is removed, or after twelve hours (`JELLYFIN_ISSUED_SOURCE_TTL`, seconds). A subtitle address with neither token nor `PlaySessionId` is answered only for a subtitle list a signed-in client was sent within the last hour (`JELLYFIN_SUBTITLE_TTL`). Everything else still needs the token.
+
 ### Subtitles
 
 External subtitles come from two places, both offered as subtitle streams on each version:

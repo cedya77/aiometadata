@@ -21,6 +21,7 @@ import {
   clientListed,
 } from './context';
 import { mintToken, readToken, revokeToken } from './tokens';
+import { admitPlaySession, issuePlaySession, PLAYBACK_PATHS, playSessionAsked, SUBTITLE_PATHS, VIDEO_PATHS } from './playSessions';
 import { pinOpens, splitSecret } from './pins';
 import {
   EMPTY_USER_DATA,
@@ -100,7 +101,7 @@ import { defaultAudioIndex, defaultSubtitleIndex, usesOriginalLanguage, type Tra
 const database: any = require('../database');
 
 const logger = consola.withTag('Jellyfin');
-const TOKEN_PARAM = /([?&](?:api_?key|token|x-emby-token|x-mediabrowser-token)=)[^&#]*/gi;
+const TOKEN_PARAM = /([?&](?:api_?key|token|x-emby-token|x-mediabrowser-token|playsessionid)=)[^&#]*/gi;
 
 const NUMERIC_ORDER = new Intl.Collator(undefined, { numeric: true });
 const NEXT_UP_LOOKAHEAD = 3;
@@ -308,7 +309,6 @@ function playStateOf(live: LiveSession): any {
     PlayMethod: 'DirectStream',
     RepeatMode: 'RepeatNone',
     PlaybackOrder: 'Default',
-    ...(live.playSession ? { PlaySessionId: live.playSession } : {}),
   };
 }
 
@@ -874,6 +874,19 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
   });
   router.all(['/web', '/web/index.html'], (req: any, res: any) => {
     res.type('html').send(landingPage(req));
+  });
+
+  router.get(PLAYBACK_PATHS, admitPlaySession);
+
+  // Every miss falls to the sign-in check, so it is the same 401 whatever was wrong.
+  router.get(SUBTITLE_PATHS, async (req: any, res: any, next: any) => {
+    if (req.jellyfin.token || playSessionAsked(req.query)) return next();
+    const { itemId } = await unwrapMarker(String(req.params.itemId));
+    const sent = recallOffered(subtitleKey(req.params.userUUID, itemId, String(req.params.mediaSourceId)));
+    const track = sent?.tracks[parseInt(String(req.params.index), 10) - sent.start];
+    const converted = track && (await subtitleBody(track.url, formatOf(String(req.params.format))));
+    if (!converted) return next();
+    sendSubtitle(res, converted);
   });
 
   // --- Authenticated surface ---
@@ -2275,7 +2288,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       res.json({ MediaSources: [], PlaySessionId: randomUUID(), ErrorCode: 'NoCompatibleStream' });
       return;
     }
-    res.json({ MediaSources: sources, PlaySessionId: randomUUID() });
+    res.json({ MediaSources: sources, PlaySessionId: issuePlaySession(req, itemId) });
   };
 
   const streamLive = async (req: any, res: any, rawId: string, descriptor: any) => {
@@ -2372,7 +2385,13 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       profile: req.body?.DeviceProfile,
       addonFor: req.body?.SkipSubtitles === true ? null : sources[0].Id,
     });
-    res.json({ MediaSources: sources, PlaySessionId: randomUUID() });
+    res.json({ MediaSources: sources, PlaySessionId: issuePlaySession(req, itemId, sources) });
+  };
+
+  const sendSubtitle = (res: any, converted: NonNullable<Awaited<ReturnType<typeof subtitleBody>>>): void => {
+    res.set('Content-Type', converted.contentType);
+    res.set('Cache-Control', converted.cacheable === false ? 'no-store' : 'private, max-age=3600');
+    res.send(converted.body);
   };
 
   const subtitleHandler = async (req: any, res: any) => {
@@ -2411,18 +2430,10 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       res.status(502).end();
       return;
     }
-    res.set('Content-Type', converted.contentType);
-    res.set('Cache-Control', converted.cacheable === false ? 'no-store' : 'private, max-age=3600');
-    res.send(converted.body);
+    sendSubtitle(res, converted);
   };
 
-  router.get(
-    [
-      '/Videos/:itemId/:mediaSourceId/Subtitles/:index/Stream.:format',
-      '/Videos/:itemId/:mediaSourceId/Subtitles/:index/:start/Stream.:format',
-    ],
-    subtitleHandler
-  );
+  router.get(SUBTITLE_PATHS, subtitleHandler);
 
   router.post('/Items/:itemId/ChooseFile', async (req: any, res: any) => {
     const files = Array.isArray(req.body?.Files) ? req.body.Files : null;
@@ -2478,7 +2489,9 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     // A source the client already holds is sent to the URL it was issued with.
     // The stream addon's URL stands on its own, so nothing is resolved again: a
     // fresh search can come back without the file, and did, mid-playback.
-    if (wantedId && wantedId !== normaliseJellyfinId(itemId)) {
+    // Pins are kept for every title at once, so a play session reaches only those it was given.
+    const pinsReached = req.jellyfin.playSession?.sourceIds.includes(wantedId) ?? true;
+    if (wantedId && wantedId !== normaliseJellyfinId(itemId) && pinsReached) {
       const pinned = await recallIssued(wantedId);
       if (pinned) {
         const ms = await recallDuration(wantedId).catch(() => null);
@@ -2543,17 +2556,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     serverIdFor,
   });
 
-  router.get(
-    [
-      '/Videos/:itemId/stream',
-      '/Videos/:itemId/stream.:ext',
-      '/Videos/:itemId/stream/:filename',
-      '/Videos/:itemId/original',
-      '/Videos/:itemId/original.:ext',
-      '/Items/:itemId/Download',
-    ],
-    videoStreamHandler
-  );
+  router.get(VIDEO_PATHS, videoStreamHandler);
 
   router.get('/Items/:itemId/PlaybackInfo', playbackHandler);
   router.post('/Items/:itemId/PlaybackInfo', playbackHandler);
