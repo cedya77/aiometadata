@@ -362,7 +362,7 @@ function reconcileMergedReferences(catalogs: CatalogConfig[]): CatalogConfig[] {
 }
 
 import { sourceBadgeStyles, sourceBadgeLabels } from '@/lib/sourceBadges';
-import { supportsMdblistScoreFilters } from '@/utils/catalogUtils';
+import { isDuplicableMdblist, supportsMdblistScoreFilters } from '@/utils/catalogUtils';
 import { MERGE_MODES, MERGED_CATALOG_MODE, type MergeMode } from '@shared/mergeModes';
 import { MergeModePicker } from '@/components/MergeModePicker';
 import { sourceFilterOptions } from '@shared/mergeSourceFilter';
@@ -3547,7 +3547,7 @@ const SortableCatalogItem = React.memo(({ catalog, onEditDiscover, onCustomize, 
   const hasRatingPosters = config.posterRatingProvider !== 'none' && !!(config.apiKeys?.rpdb || config.apiKeys?.topPoster || config.customPosterUrlPattern);
   const isDiscover = catalog.id.includes('.discover.') && !!catalog.metadata?.discover?.formState;
   const isMovieLensExplore = catalog.source === 'movielens' && isMovieLensExploreId(catalog.id);
-  const canDuplicate = isDiscover || isMovieLensExplore;
+  const canDuplicate = isDiscover || isMovieLensExplore || isDuplicableMdblist(catalog);
   const canDelete = true;
 
   return (
@@ -4481,10 +4481,13 @@ function CatalogsSettingsContent({
     const catalogType = catalog.type || 'movie';
     const newId = catalog.source === 'movielens'
       ? `movielens.explore.${sanitizedName}.${uniqueSuffix}`
-      : `${sourcePrefix}.${catalogType}.${sanitizedName}.${uniqueSuffix}`;
+      : isDuplicableMdblist(catalog)
+        ? `${catalog.id}.copy.${uniqueSuffix}`
+        : `${sourcePrefix}.${catalogType}.${sanitizedName}.${uniqueSuffix}`;
 
+    const { mergedInto, ...settings } = catalog;
     const newCatalog: CatalogConfig = {
-      ...catalog,
+      ...settings,
       id: newId,
       name: catalog.name + ' (Copy)',
       metadata: catalog.metadata ? {

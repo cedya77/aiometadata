@@ -5189,7 +5189,7 @@ const catalogRoute = async function (req, res) {
     catalogPageSize = 10;
   } else if (cleanId.startsWith('mal.userlist.') || cleanId === 'mal.suggestions') {
     catalogPageSize = parseInt(process.env.CATALOG_LIST_ITEMS_SIZE || '20');
-  } else if (cleanId.includes('mal.')) {
+  } else if (cleanId.startsWith('mal.')) {
     catalogPageSize = parseInt(process.env.MAL_PAGE_SIZE || '25');
   } else if (cleanId === 'anilist.trending' || cleanId.startsWith('anilist.discover')) {
     catalogPageSize = 50;
