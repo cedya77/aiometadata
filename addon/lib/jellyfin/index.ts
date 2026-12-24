@@ -21,6 +21,7 @@ import {
   clientListed,
 } from './context';
 import { mintToken, readToken, revokeToken } from './tokens';
+import { admitPlaySession, issuePlaySession, PLAYBACK_PATHS, playSessionAsked, SUBTITLE_PATHS, VIDEO_PATHS } from './playSessions';
 import { pinOpens, splitSecret } from './pins';
 import {
   EMPTY_USER_DATA,
@@ -51,7 +52,7 @@ import { deviceBack, deviceGone, leaveOnLogout, memberFor, registerSyncPlay, reg
 import { artTag, imageTag, isWideTag } from './imageTags';
 import { ANIME_TAG, buildEpisodes, buildEpisodesOf, episodeIdOf, episodeVideos, buildSeasons, withSeasonAnimeIds, fetchCatalogPage, fetchMeta, fetchWindow, servedOrder, filterByIncludeTypes, typesNarrowNothing, hasWantedTag, isAnimeCatalogType, sortItems, wantedTags, includeTypesFilter, listFilterKey, officialRatingOf, buildEpisode, findEpisodeVideo, knownCatalogLength, metaToBaseItem, pageChildren, pageEpisodes, ratingFields, recallArt, recallImages, rememberImages, rememberListedArt, followsTag, hasArt, sortNameFor, warmCatalogLengths, isLandscapeCatalog, showLandscape, productionYear, originalLanguage, studioDescriptorsOf, wantedYears, extraFiltersOf, type Window } from './items';
 import { dashedGuid, encodeJellyfinId, normaliseJellyfinId, parseStremioId, stremioIdFor } from './ids';
-import { canPlay, coalesce, defaultToOriginalAudio, fetchStreams, FULL_SUPPORT, isOriginalLanguage, playSupportOf, type PlaySupport, fileFor, languageCode, languageName, mediaSourceFor, normaliseStreamBase, forgetDuration, placeholderMediaSource, recallDuration, recallFailure, recallIssued, recallStreams, rememberDuration, rememberIssued, rememberFailure, rememberStreams, runtimeTicksFrom, streamClient, streamsState, streamUserAgent, toNotice, toPlayable, visualTagsOf, type StreamClient } from './streams';
+import { canPlay, coalesce, fetchStreams, FULL_SUPPORT, playSupportOf, type PlaySupport, fileFor, languageCode, languageName, mediaSourceFor, normaliseStreamBase, forgetDuration, placeholderMediaSource, recallDuration, recallFailure, recallIssued, recallStreams, rememberDuration, rememberIssued, rememberFailure, rememberStreams, runtimeTicksFrom, streamClient, streamsState, streamUserAgent, toNotice, toPlayable, visualTagsOf, type StreamClient } from './streams';
 import { fetchAddonSubtitles, formatOf, pickStreamFirst, type PreferredLanguages, recallOffered, rememberOffered, subtitleBody, subtitleCodecFor, subtitleExtensionOf, subtitleFormatFor, subtitleLanguage, type SubtitleTrack } from './subtitles';
 import { subtitleLanguageName, subtitleMenuTitles } from './subtitles';
 import { heldNextUp, memoNextUp, resumeSnapshot, resumeUserData } from './resume';
@@ -94,12 +95,13 @@ import { answerPlaylistListing, hasPlaylists, playlistAsItem, playlistConcurrenc
 import { noteWantsPeople } from './viewer';
 import { absoluteNumberOf, episodeFileIndex } from './packFiles';
 import { decodeCursor, exportRow, findUser, historyPage, historyUsers, isEpisodeVideo, itemIdForVideo, userByKey, videoIdsOf } from './history';
-import { audioLanguagesFor, clientPlayedAt, forgetUserSettings, liveSessionsFor, recordPlayed, recordPlayedUpTo, recordLiveWatching, recordPlaying, recordProgress, recordStopped, recordUnplayed, recordUserData, sessionTouchDue, subtitleLanguagesFor, touchSessions, type LiveSession } from './playstate';
+import { clientPlayedAt, forgetUserSettings, liveSessionsFor, recordPlayed, recordPlayedUpTo, recordLiveWatching, recordPlaying, recordProgress, recordStopped, recordUnplayed, recordUserData, sessionTouchDue, touchSessions, trackPreferencesFor, type LiveSession } from './playstate';
+import { defaultAudioIndex, defaultSubtitleIndex, usesOriginalLanguage, type TrackPreferences } from './trackDefaults';
 
 const database: any = require('../database');
 
 const logger = consola.withTag('Jellyfin');
-const TOKEN_PARAM = /([?&](?:api_?key|token|x-emby-token|x-mediabrowser-token)=)[^&#]*/gi;
+const TOKEN_PARAM = /([?&](?:api_?key|token|x-emby-token|x-mediabrowser-token|playsessionid)=)[^&#]*/gi;
 
 const NUMERIC_ORDER = new Intl.Collator(undefined, { numeric: true });
 const NEXT_UP_LOOKAHEAD = 3;
@@ -307,7 +309,6 @@ function playStateOf(live: LiveSession): any {
     PlayMethod: 'DirectStream',
     RepeatMode: 'RepeatNone',
     PlaybackOrder: 'Default',
-    ...(live.playSession ? { PlaySessionId: live.playSession } : {}),
   };
 }
 
@@ -567,6 +568,11 @@ export async function explainNextUp(userUUID: string, config: any, trace: NextUp
   if (!nextUpTracer) return false;
   await nextUpTracer(userUUID, config, trace);
   return true;
+}
+
+interface TrackChoice {
+  preferences: TrackPreferences;
+  original: string | null;
 }
 
 export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): any {
@@ -868,6 +874,19 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
   });
   router.all(['/web', '/web/index.html'], (req: any, res: any) => {
     res.type('html').send(landingPage(req));
+  });
+
+  router.get(PLAYBACK_PATHS, admitPlaySession);
+
+  // Every miss falls to the sign-in check, so it is the same 401 whatever was wrong.
+  router.get(SUBTITLE_PATHS, async (req: any, res: any, next: any) => {
+    if (req.jellyfin.token || playSessionAsked(req.query)) return next();
+    const { itemId } = await unwrapMarker(String(req.params.itemId));
+    const sent = recallOffered(subtitleKey(req.params.userUUID, itemId, String(req.params.mediaSourceId)));
+    const track = sent?.tracks[parseInt(String(req.params.index), 10) - sent.start];
+    const converted = track && (await subtitleBody(track.url, formatOf(String(req.params.format))));
+    if (!converted) return next();
+    sendSubtitle(res, converted);
   });
 
   // --- Authenticated surface ---
@@ -1872,15 +1891,18 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     if (!descriptor || (descriptor.k !== 'movie' && descriptor.k !== 'episode')) return [];
     const stremioId = stremioIdFor(descriptor);
     if (!stremioId) return [];
-    const original = originalAudioFor(req, descriptor).catch(() => null);
-    return resolveSourcesFor(req, descriptor.k === 'movie' ? 'movie' : 'series', stremioId, runtimeTicks, { live: false, refresh, support, original });
+    const tracks = trackChoiceFor(req, descriptor);
+    return resolveSourcesFor(req, descriptor.k === 'movie' ? 'movie' : 'series', stremioId, runtimeTicks, { live: false, refresh, support, tracks });
   };
 
-  const originalAudioFor = async (req: any, descriptor: any): Promise<string | null> => {
-    const wanted = await audioLanguagesFor(req.params.userUUID, req.jellyfin?.profileId ?? null, req.jellyfin?.config);
-    if (!wanted.some(isOriginalLanguage)) return null;
-    const meta = await fetchMeta(req.params.userUUID, descriptor.k === 'movie' ? 'movie' : 'series', descriptor.i);
-    return meta ? originalLanguage(meta) : null;
+  const trackPreferences = (req: any): Promise<TrackPreferences> =>
+    trackPreferencesFor(req.params.userUUID, req.jellyfin?.profileId ?? null, req.jellyfin?.config);
+
+  const trackChoiceFor = async (req: any, descriptor: any): Promise<TrackChoice> => {
+    const preferences = await trackPreferences(req);
+    if (!usesOriginalLanguage(preferences)) return { preferences, original: null };
+    const meta = await fetchMeta(req.params.userUUID, descriptor.k === 'movie' ? 'movie' : 'series', descriptor.i).catch(() => null);
+    return { preferences, original: meta ? originalLanguage(meta) : null };
   };
 
   const resolveSourcesFor = async (
@@ -1888,7 +1910,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     stremioType: string,
     stremioId: string,
     runtimeTicks: number | null,
-    { live, cache = !live, refresh = false, support = {}, original }: { live: boolean; cache?: boolean; refresh?: boolean; support?: PlaySupport; original?: Promise<string | null> }
+    { live, cache = !live, refresh = false, support = {}, tracks }: { live: boolean; cache?: boolean; refresh?: boolean; support?: PlaySupport; tracks?: Promise<TrackChoice> }
   ): Promise<any[]> => {
     const config = await loadConfig(req);
     const base = normaliseStreamBase(config?.jellyfinStreamUrl || '');
@@ -1909,7 +1931,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
         return fetched.streams;
       }));
 
-    const originalAudio = original ? await original : null;
+    const choice = await tracks;
     const seen = new Set<string>();
     const sources: any[] = [];
     const notices: any[] = [];
@@ -1935,8 +1957,8 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
         seen.add(playable.id);
         if (!playable.torrent && !playable.usenet) rememberIssued(playable.id, playable.url, playable.durationMs);
       }
-      const source = mediaSourceFor(playable, runtimeTicks, { live, channel: !cache });
-      if (originalAudio) defaultToOriginalAudio(source, playable, originalAudio);
+      const source = mediaSourceFor(playable, runtimeTicks, { live, channel: !cache, original: choice?.original });
+      if (choice) source.DefaultAudioStreamIndex = defaultAudioIndex(source.MediaStreams, choice.preferences, choice.original);
       if (playable.needs) limitedSources.add(source);
       sources.push(source);
     }
@@ -2043,7 +2065,11 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     const client = clientInfo(req).client;
     const config = await loadConfig(req);
     const base = normaliseStreamBase(config?.jellyfinStreamUrl || '');
-    let preferred: PreferredLanguages | undefined;
+    const preferences = await trackPreferences(req);
+    const preferred: PreferredLanguages = {
+      languages: preferences.subtitleLanguages,
+      perLanguage: envInt('JELLYFIN_SUBTITLES_PER_PREFERRED_LANGUAGE', 10, 1),
+    };
 
     for (const source of sources) {
       const file = fileFor(source);
@@ -2064,11 +2090,6 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
 
       // A subtitle addon answers with dozens of files per language; a menu wants a few of each,
       // and more of the languages the profile reads.
-      preferred ??= {
-        languages: (await subtitleLanguagesFor(userUUID, req.jellyfin?.profileId ?? null, req.jellyfin?.config))
-          .map((code) => subtitleLanguage(code, languageCode)),
-        perLanguage: envInt('JELLYFIN_SUBTITLES_PER_PREFERRED_LANGUAGE', 10, 1),
-      };
       const kept = pickStreamFirst(
         tracks.map((track) => {
           const language = subtitleLanguage(track.lang, languageCode, track.langCode);
@@ -2111,6 +2132,9 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       });
       source.MediaStreams = streams;
       rememberOffered(subtitleKey(userUUID, itemId, source.Id), kept, start);
+    }
+    for (const source of sources) {
+      if (source.Type !== 'Placeholder') source.DefaultSubtitleStreamIndex = defaultSubtitleIndex(source.MediaStreams, source.DefaultAudioStreamIndex, preferences);
     }
   };
 
@@ -2264,7 +2288,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       res.json({ MediaSources: [], PlaySessionId: randomUUID(), ErrorCode: 'NoCompatibleStream' });
       return;
     }
-    res.json({ MediaSources: sources, PlaySessionId: randomUUID() });
+    res.json({ MediaSources: sources, PlaySessionId: issuePlaySession(req, itemId) });
   };
 
   const streamLive = async (req: any, res: any, rawId: string, descriptor: any) => {
@@ -2361,7 +2385,13 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       profile: req.body?.DeviceProfile,
       addonFor: req.body?.SkipSubtitles === true ? null : sources[0].Id,
     });
-    res.json({ MediaSources: sources, PlaySessionId: randomUUID() });
+    res.json({ MediaSources: sources, PlaySessionId: issuePlaySession(req, itemId, sources) });
+  };
+
+  const sendSubtitle = (res: any, converted: NonNullable<Awaited<ReturnType<typeof subtitleBody>>>): void => {
+    res.set('Content-Type', converted.contentType);
+    res.set('Cache-Control', converted.cacheable === false ? 'no-store' : 'private, max-age=3600');
+    res.send(converted.body);
   };
 
   const subtitleHandler = async (req: any, res: any) => {
@@ -2400,18 +2430,10 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       res.status(502).end();
       return;
     }
-    res.set('Content-Type', converted.contentType);
-    res.set('Cache-Control', converted.cacheable === false ? 'no-store' : 'private, max-age=3600');
-    res.send(converted.body);
+    sendSubtitle(res, converted);
   };
 
-  router.get(
-    [
-      '/Videos/:itemId/:mediaSourceId/Subtitles/:index/Stream.:format',
-      '/Videos/:itemId/:mediaSourceId/Subtitles/:index/:start/Stream.:format',
-    ],
-    subtitleHandler
-  );
+  router.get(SUBTITLE_PATHS, subtitleHandler);
 
   router.post('/Items/:itemId/ChooseFile', async (req: any, res: any) => {
     const files = Array.isArray(req.body?.Files) ? req.body.Files : null;
@@ -2467,7 +2489,9 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     // A source the client already holds is sent to the URL it was issued with.
     // The stream addon's URL stands on its own, so nothing is resolved again: a
     // fresh search can come back without the file, and did, mid-playback.
-    if (wantedId && wantedId !== normaliseJellyfinId(itemId)) {
+    // Pins are kept for every title at once, so a play session reaches only those it was given.
+    const pinsReached = req.jellyfin.playSession?.sourceIds.includes(wantedId) ?? true;
+    if (wantedId && wantedId !== normaliseJellyfinId(itemId) && pinsReached) {
       const pinned = await recallIssued(wantedId);
       if (pinned) {
         const ms = await recallDuration(wantedId).catch(() => null);
@@ -2532,17 +2556,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     serverIdFor,
   });
 
-  router.get(
-    [
-      '/Videos/:itemId/stream',
-      '/Videos/:itemId/stream.:ext',
-      '/Videos/:itemId/stream/:filename',
-      '/Videos/:itemId/original',
-      '/Videos/:itemId/original.:ext',
-      '/Items/:itemId/Download',
-    ],
-    videoStreamHandler
-  );
+  router.get(VIDEO_PATHS, videoStreamHandler);
 
   router.get('/Items/:itemId/PlaybackInfo', playbackHandler);
   router.post('/Items/:itemId/PlaybackInfo', playbackHandler);

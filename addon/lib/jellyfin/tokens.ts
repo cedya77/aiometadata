@@ -37,7 +37,7 @@ export interface TokenSession {
   profileId: string | null;
 }
 
-function hashOf(token: string): string {
+export function hashOf(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
@@ -119,6 +119,12 @@ export async function readTokenSession(token: string | undefined): Promise<Token
 
   if (session) memo.set(token, { session, touchedAt: now });
   return session;
+}
+
+// Read from the database, not the memo, so a sign-in ended by another process counts at once.
+export async function signInExists(tokenHash: string): Promise<boolean> {
+  const row = await database.findJellyfinToken(tokenHash);
+  return Boolean(row) && Date.now() - Number(row.last_used_at) <= tokenTtlMs();
 }
 
 export async function readToken(token: string | undefined): Promise<string | null> {

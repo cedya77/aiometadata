@@ -10,14 +10,15 @@ import { fetchMeta } from './items';
 import { upsertPlaystateEverywhere } from './aliases';
 import { PLAY_SOURCES, type PlaySourceId } from '../playSources';
 import type { Descriptor } from './idsCodec';
-import { playCountOf } from './dto';
+import { playCountOf, userConfiguration } from './dto';
 import { rewatchGapMs } from './bulkMarks';
+import { trackPreferencesOf, type TrackPreferences } from './trackDefaults';
 
 const logger = consola.withTag('JellyfinPlaystate');
 
 const TICKS_PER_MS = 10000;
 
-type UserSettings = { percent: number | null; subtitleLanguages: string[]; audioLanguages: string[] };
+type UserSettings = { percent: number | null; tracks: TrackPreferences };
 
 const userSettings = new LRUCache<string, UserSettings>({
   max: 5000,
@@ -40,15 +41,6 @@ export function validPlayedThreshold(value: unknown): number | null {
   return Number.isFinite(percent) && percent >= 50 && percent <= 100 ? percent : null;
 }
 
-/** The ordered languages where the client keeps a list, else its single preferred one. */
-function languagesOf(stored: any, list: string, single: string): string[] {
-  const listed = Array.isArray(stored?.[list]) ? stored[list] : [];
-  const named = listed.filter((code: unknown): code is string => typeof code === 'string' && !!code.trim());
-  if (named.length) return named;
-  const one = stored?.[single];
-  return typeof one === 'string' && one.trim() ? [one] : [];
-}
-
 async function storedUserSettings(userUUID: string, profileId: string | null, known?: any): Promise<UserSettings> {
   const key = `${userUUID}:${profileId ?? ''}`;
   let held = userSettings.get(key);
@@ -61,11 +53,10 @@ async function storedUserSettings(userUUID: string, profileId: string | null, kn
       const stored = await database.getPreferences(userUUID, profile?.id ?? '', USER_CONFIGURATION_ID, '');
       held = {
         percent: validPlayedThreshold(stored?.PlayedThresholdPercent),
-        subtitleLanguages: languagesOf(stored, 'SubtitleLanguages', 'SubtitleLanguagePreference'),
-        audioLanguages: languagesOf(stored, 'AudioLanguages', 'AudioLanguagePreference'),
+        tracks: trackPreferencesOf(stored, userConfiguration()),
       };
     } catch {
-      held = { percent: null, subtitleLanguages: [], audioLanguages: [] };
+      held = { percent: null, tracks: trackPreferencesOf(null, userConfiguration()) };
     }
     userSettings.set(key, held);
   }
@@ -76,13 +67,8 @@ export async function storedPlayedThreshold(userUUID: string, profileId: string 
   return (await storedUserSettings(userUUID, profileId, known)).percent;
 }
 
-/** The subtitle languages a profile set in its client, most wanted first. */
-export async function subtitleLanguagesFor(userUUID: string, profileId: string | null, known?: any): Promise<string[]> {
-  return (await storedUserSettings(userUUID, profileId, known)).subtitleLanguages;
-}
-
-export async function audioLanguagesFor(userUUID: string, profileId: string | null, known?: any): Promise<string[]> {
-  return (await storedUserSettings(userUUID, profileId, known)).audioLanguages;
+export async function trackPreferencesFor(userUUID: string, profileId: string | null, known?: any): Promise<TrackPreferences> {
+  return (await storedUserSettings(userUUID, profileId, known)).tracks;
 }
 
 export async function playedThresholdFor(userUUID: string, profileId: string | null, known?: any): Promise<number> {

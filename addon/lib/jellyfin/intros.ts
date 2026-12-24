@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { randomUUID } from 'crypto';
 import consola from 'consola';
 import { LRUCache } from 'lru-cache';
 import { envInt } from '../../utils/envNumber';
 import redis from '../redisClient';
 import { introClips, pickIntros, versionFormats, type IntroClip } from '../collectionBuilder/introFormats';
 import { introClipOf, introIdOf, normaliseJellyfinId } from './idsCodec';
+import { issuePlaySession } from './playSessions';
 
 const logger = consola.withTag('Jellyfin-Intros');
 
@@ -183,8 +183,9 @@ export function registerIntros(router: any, deps: IntroDeps): void {
     res.json(introItem(clip, deps.serverIdFor(req.params.userUUID)));
   }));
 
-  const playback = answer((_req, res, clip) => {
-    res.json({ MediaSources: [introSource(clip, introIdOf(clip.id) as string)], PlaySessionId: randomUUID() });
+  const playback = answer((req, res, clip) => {
+    const id = introIdOf(clip.id) as string;
+    res.json({ MediaSources: [introSource(clip, id)], PlaySessionId: issuePlaySession(req, id) });
   });
   router.get('/Items/:itemId/PlaybackInfo', playback);
   router.post('/Items/:itemId/PlaybackInfo', playback);
