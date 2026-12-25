@@ -800,7 +800,7 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
     if (matching.length === 0) return;
 
     let added = 0;
-    setEntries(prev => prev.map(entry => {
+    const next = entries.map((entry): BuilderEntry => {
       if (entry.id !== entryId || entry.kind !== 'collection') return entry;
       return {
         ...entry,
@@ -813,7 +813,8 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
           return { ...folder, sources: [...folder.sources, ...incoming] };
         }),
       };
-    }));
+    });
+    setEntries(next);
 
     const skipped = matching.length - added;
     toast.success(
@@ -1403,20 +1404,18 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
     });
 
     let mergeNote = '';
-    setEntries(prev => {
-      let next: BuilderEntry[];
-      if (mode === 'replace') {
-        next = incoming;
-      } else if (mode === 'append') {
-        next = [...prev, ...incoming];
-      } else {
-        const result = mergeEntries(prev, incoming);
-        next = result.entries;
-        mergeNote = describeMerge(result.summary);
-      }
-      setSelectedId(next[0]?.id ?? null);
-      return next;
-    });
+    let next: BuilderEntry[];
+    if (mode === 'replace') {
+      next = incoming;
+    } else if (mode === 'append') {
+      next = [...entries, ...incoming];
+    } else {
+      const result = mergeEntries(entries, incoming);
+      next = result.entries;
+      mergeNote = describeMerge(result.summary);
+    }
+    setEntries(next);
+    setSelectedId(next[0]?.id ?? null);
     setImportOpen(false);
     setImportText('');
     setImportPreview(null);
