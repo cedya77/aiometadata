@@ -189,7 +189,7 @@ export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) 
           <AlertDialogHeader>
             <AlertDialogTitle>Delete tag?</AlertDialogTitle>
             <AlertDialogDescription>
-              This removes "{pendingDelete}" from every catalog. This action cannot be undone.
+              This removes "{pendingDelete}" from every catalog and collection. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

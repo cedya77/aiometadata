@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { TagChip } from '@/components/TagChip';
 import type { TagDef } from '@/contexts/config';
 
-/** Which server users an entry is for; none picked means all of them. */
+/** The tags that decide which server users see an entry, and which exports carry it. */
 export function UserTagsField({ tags, value, onChange }: { tags: TagDef[]; value?: string[]; onChange: (next: string[] | undefined) => void }) {
   if (!tags.length) return null;
   const chosen = (value ?? []).filter(tag => tags.some(t => t.name === tag));
@@ -15,10 +14,7 @@ export function UserTagsField({ tags, value, onChange }: { tags: TagDef[]; value
   };
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center gap-2">
-        <Label className="text-sm font-medium">Users</Label>
-        <Badge variant="outline" className="border-purple-400/60 text-[10px] text-purple-400">Jellyfin only</Badge>
-      </div>
+      <Label className="text-sm font-medium">Tags</Label>
       <div className="flex flex-wrap items-center gap-1.5">
         {tags.map(tag => (
           <TagChip
@@ -33,8 +29,8 @@ export function UserTagsField({ tags, value, onChange }: { tags: TagDef[]; value
       </div>
       <p className="text-xs text-muted-foreground">
         {chosen.length === 0
-          ? 'Every user of the Jellyfin server sees it, trimmed to the catalogs their tags reach. Pick tags to show it to the users made of them only.'
-          : `Only Jellyfin users made of ${chosen.length === 1 ? 'this tag' : 'one of these tags'} see it. The Nuvio export is unaffected.`}
+          ? 'Jellyfin users limited to certain tags do not see it; everyone else does. Pick tags to show it to those users, or to export it by tag.'
+          : `Jellyfin users limited to certain tags see it only if they have ${chosen.length === 1 ? 'this one' : 'one of these'}. Export & share can pick it by tag too.`}
       </p>
     </div>
   );
