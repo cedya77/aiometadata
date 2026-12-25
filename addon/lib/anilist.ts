@@ -279,42 +279,47 @@ class AniListAPI {
     const status = this.mapListNameToStatus(listName);
 
     if (status) {
-      // Standard status list - use Page query for pagination
+      // Standard status list - AniList paginates before hidden entries can be
+      // filtered out, so read the whole list and paginate the visible entries
       const query = `
-        query($userName: String, $status: MediaListStatus, $page: Int, $perPage: Int, $sort: [MediaListSort]) {
-          Page(page: $page, perPage: $perPage) {
-            pageInfo { hasNextPage total }
-            mediaList(userName: $userName, type: ANIME, status: $status, sort: $sort) {
-              hiddenFromStatusLists
-              createdAt
-              score(format: POINT_100)
-              media {
-                id
-                idMal
-                status
-                title {
-                  english
-                  romaji
-                  native
-                }
-                startDate {
-                  year
-                  month
-                  day
-                }
-                endDate {
-                  year
-                  month
-                  day
-                }
-                seasonYear
-                duration
-                format
-                description
-                coverImage {
-                  large
-                  medium
-                  color
+        query($userName: String, $status: MediaListStatus, $chunk: Int, $perChunk: Int, $sort: [MediaListSort]) {
+          MediaListCollection(userName: $userName, type: ANIME, status: $status, sort: $sort, forceSingleCompletedList: true, chunk: $chunk, perChunk: $perChunk) {
+            hasNextChunk
+            lists {
+              status
+              isCustomList
+              entries {
+                hiddenFromStatusLists
+                createdAt
+                score(format: POINT_100)
+                media {
+                  id
+                  idMal
+                  status
+                  title {
+                    english
+                    romaji
+                    native
+                  }
+                  startDate {
+                    year
+                    month
+                    day
+                  }
+                  endDate {
+                    year
+                    month
+                    day
+                  }
+                  seasonYear
+                  duration
+                  format
+                  description
+                  coverImage {
+                    large
+                    medium
+                    color
+                  }
                 }
               }
             }
@@ -322,38 +327,56 @@ class AniListAPI {
         }
       `;
 
-      const response = await this.makeRateLimitedRequest(() => 
-        httpPost(this.baseURL, {
-          query,
-          variables: {
-            userName: username,
-            status,
-            page,
-            perPage: pageSize,
-            sort: [sort, 'MEDIA_ID'],
+      const endIndex = page * pageSize;
+      const startIndex = endIndex - pageSize;
+      const items: { score: number; createdAt: number; media: Record<string, unknown> }[] = [];
+      let total = 0;
+      let chunk = 1;
+      let hasNextChunk = true;
+
+      while (hasNextChunk) {
+        const response = await this.makeRateLimitedRequest(() =>
+          httpPost(this.baseURL, {
+            query,
+            variables: {
+              userName: username,
+              status,
+              chunk,
+              perChunk: 500,
+              sort: [sort, 'MEDIA_ID'],
+            }
+          }, {
+            headers: anilistHeaders(accessToken),
+            timeout: 30000
+          })
+        );
+
+        // Throw rather than return a partial list that would then be cached
+        const errors = response.data?.errors;
+        const collection = response.data?.data?.MediaListCollection;
+        if (errors?.length || !collection?.lists) {
+          throw new Error(`AniList list "${listName}" chunk ${chunk} failed: ${JSON.stringify(errors || 'missing collection')}`);
+        }
+
+        for (const list of collection.lists) {
+          if (list.isCustomList || list.status !== status) continue;
+          for (const entry of list.entries || []) {
+            if (entry.hiddenFromStatusLists) continue;
+            if (total >= startIndex && total < endIndex) {
+              items.push({ score: entry.score, createdAt: entry.createdAt, media: entry.media });
+            }
+            total++;
           }
-        }, {
-          headers: anilistHeaders(accessToken),
-          timeout: 30000
-        })
-      );
+        }
 
-      const data = response.data?.data;
-      const pageInfo = data?.Page?.pageInfo || { hasNextPage: false, total: 0 };
-      const mediaList = data?.Page?.mediaList || [];
-
-      const items = mediaList
-        .filter((entry: any) => !entry.hiddenFromStatusLists)
-        .map((entry: any) => ({
-          score: entry.score,
-          createdAt: entry.createdAt,
-          media: entry.media,
-        }));
+        hasNextChunk = !!collection.hasNextChunk;
+        chunk++;
+      }
 
       return {
         items,
-        hasMore: !!pageInfo.hasNextPage,
-        total: pageInfo.total || 0,
+        hasMore: endIndex < total,
+        total,
       };
     } else {
       // Custom list - fetch all lists then find and paginate manually
