@@ -100,6 +100,7 @@ import { clientPlayedAt, liveSessionsFor, recordPlayed, recordPlayedUpTo, record
 import { defaultAudioIndex, defaultSubtitleIndex, usesOriginalLanguage, type TrackPreferences } from './trackDefaults';
 import { CULTURES } from './languageTags';
 import { EVERYONE, readUserConfiguration } from './userConfiguration';
+import { givenConfiguration, inTurn, noteGiven } from './givenConfiguration';
 
 const database: any = require('../database');
 
@@ -807,7 +808,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     rememberTokenDevice(userUUID, token, clientInfo(req));
 
     res.json({
-      User: await userFor(profile, serverId, await storedConfiguration(userUUID, profile.id ?? ''), { config, userUUID }),
+      User: await userFor(profile, serverId, await giveConfiguration(token, userUUID, profile.id ?? ''), { config, userUUID }),
       SessionInfo: sessionInfo(profile.userId, serverId, profile.name, clientInfo(req)),
       AccessToken: token,
       ServerId: serverId,
@@ -1131,21 +1132,34 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     res.json({ EnableMetrics: false, ServerName: SERVER_NAME });
   });
 
-  const storedConfiguration = async (userUUID: string, profile: string): Promise<any> =>
-    readUserConfiguration(userUUID, profile).then((read) => read.configuration, () => null);
+  const giveConfiguration = (token: string, userUUID: string, profile: string, onFailure: () => any = userConfiguration): Promise<any> =>
+    inTurn(userUUID, profile, async () => {
+      const configuration = await readUserConfiguration(userUUID, profile).then((read) => read.configuration, (error: any) => {
+        logger.warn(`User configuration read failed: ${error?.message || error}`);
+        return onFailure();
+      });
+      if (configuration) await noteGiven(token, profile, configuration);
+      return configuration;
+    });
 
   const meHandler = async (req: any, res: any) => {
     const userUUID = req.params.userUUID;
     const serverId = serverIdFor(userUUID);
     const config = await database.getUserConfig(userUUID);
     const profile = (req.params.userId && profileByUserId(config, userUUID, req.params.userId)) || sessionProfile(req, config);
-    res.json(await userFor(profile, serverId, await storedConfiguration(userUUID, profile.id ?? ''), { config, userUUID }));
+    res.json(await userFor(profile, serverId, await giveConfiguration(req.jellyfin.token, userUUID, profile.id ?? ''), { config, userUUID }));
   };
   router.get('/Users/Me', meHandler);
 
   router.get('/Users/:userId/Configuration', async (req: any, res: any) => {
-    const config = await database.getUserConfig(req.params.userUUID);
-    res.json((await storedConfiguration(req.params.userUUID, settingsProfile(req, config, req.params.userId))) ?? userConfiguration());
+    const userUUID = req.params.userUUID;
+    const profile = settingsProfile(req, await database.getUserConfig(userUUID), req.params.userId);
+    const configuration = await giveConfiguration(req.jellyfin.token, userUUID, profile, () => null);
+    if (!configuration) {
+      res.status(503).json({ Message: 'Service Unavailable' });
+      return;
+    }
+    res.json(configuration);
   });
 
   router.post(['/Users/:userId/Configuration', '/Users/Configuration'], async (req: any, res: any) => {
@@ -1154,9 +1168,11 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     const profile = settingsProfile(req, config, req.params.userId);
     if (refusedEveryones(req, res, profile)) return;
     if (req.body && typeof req.body === 'object') {
-      await saveUserConfiguration(userUUID, profile, req.body).catch((error: any) =>
-        logger.debug(`User configuration save failed: ${error?.message || error}`)
-      );
+      const token = req.jellyfin.token;
+      await inTurn(userUUID, profile, async () => {
+        const given = await givenConfiguration(token, profile);
+        await noteGiven(token, profile, await saveUserConfiguration(userUUID, profile, req.body, given));
+      }).catch((error: any) => logger.debug(`User configuration save failed: ${error?.message || error}`));
     }
     res.status(204).end();
   });

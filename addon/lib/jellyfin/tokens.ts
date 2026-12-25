@@ -13,7 +13,7 @@ const database: any = require('../database');
 const LEGACY_PREFIX = 'jellyfin:token:';
 
 /** How long a sign-in lasts without being used; every use extends it. */
-function tokenTtlMs(): number {
+export function tokenTtlMs(): number {
   return envInt('JELLYFIN_TOKEN_TTL', 30 * 24 * 60 * 60, 60) * 1000;
 }
 
