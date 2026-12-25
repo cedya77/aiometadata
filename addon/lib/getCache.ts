@@ -2894,12 +2894,12 @@ async function clearCache(key: string): Promise<number | undefined> {
   }
 }
 
-function generateAniListCatalogCacheKey(username: string, listName: string, page: number, sort: string | null = null, scope: string = ''): string {
+function generateAniListCatalogCacheKey(username: string, listName: string, page: number | 'all', sort: string | null = null, scope: string = ''): string {
   const sortSuffix = sort ? `:${sort}` : '';
   return `anilist-catalog:${username}:${listName}:page${page}${sortSuffix}${scope ? `:${scope}` : ''}`;
 }
 
-async function cacheWrapAniListCatalog(username: string, listName: string, page: number, method: () => Promise<any>, customTTL: number | null = null, options: any = {}, sort: string | null = null, scope: string = ''): Promise<any> {
+async function cacheWrapAniListCatalog(username: string, listName: string, page: number | 'all', method: () => Promise<any>, customTTL: number | null = null, options: any = {}, sort: string | null = null, scope: string = ''): Promise<any> {
   const ttl = customTTL !== null ? customTTL : ANILIST_CATALOG_TTL();
   const key = generateAniListCatalogCacheKey(username, listName, page, sort, scope) + (customTTL !== null ? `:ttl:${ttl}` : '');
 
