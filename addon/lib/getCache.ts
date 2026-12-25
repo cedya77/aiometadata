@@ -2905,7 +2905,15 @@ async function cacheWrapAniListCatalog(username: string, listName: string, page:
 
   cacheLogger.debug(`[AniList] Cache key: ${key}, TTL: ${ttl}s`);
 
-  return cacheWrap(key, method, ttl, options);
+  const classify = options.resultClassifier || classifyResult;
+  const resultClassifier = (result: any, error: any, cacheKey: string | null) => {
+    const base = classify(result, error, cacheKey);
+    return error && base.type !== 'NOT_FOUND'
+      ? { type: 'TEMPORARY_ERROR', ttl: ERROR_TTL_STRATEGIES.TEMPORARY_ERROR }
+      : base;
+  };
+
+  return cacheWrap(key, method, ttl, { ...options, resultClassifier });
 }
 
 export {
