@@ -4,6 +4,7 @@ import { useMemo, useCallback } from 'react';
 import { useConfig } from '@/contexts/ConfigContext';
 import { MAX_TAG_NAME_LENGTH, type CatalogConfig, type JellyfinUser, type TagDef, type TagColorKey } from '@/contexts/config';
 import { nextTagColor } from '@/lib/tagColors';
+import { sortTags } from '@/lib/sortTags';
 
 const catalogKey = (c: CatalogConfig) => `${c.id}-${c.type}`;
 
@@ -56,7 +57,7 @@ const cleanFilters = (filters?: TagFilters): TagFilters => {
 export function useCatalogTags() {
   const { config, setConfig } = useConfig();
 
-  const tags = useMemo<TagDef[]>(() => config.tags ?? [], [config.tags]);
+  const tags = useMemo<TagDef[]>(() => sortTags(config.tags ?? []), [config.tags]);
 
   const tagCounts = useMemo<Record<string, number>>(() => {
     const counts: Record<string, number> = {};

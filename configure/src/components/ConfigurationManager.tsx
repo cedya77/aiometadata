@@ -26,6 +26,7 @@ import { Callout } from "@/components/settings/Callout";
 import { ConfigStatusPanel, CONFIG_STATUS_SUMMARY_ID } from "@/components/settings/ConfigStatusPanel";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { taggedManifestUrl } from "@/lib/managerAccounts";
+import { sortTags } from "@/lib/sortTags";
 
 interface SavedConfig {
   userUUID: string;
@@ -251,9 +252,9 @@ export function ConfigurationManager() {
     ? "Updates your saved configuration in the database."
     : "You'll create a password, then get a UUID and install URL.";
 
-  const profileTags = useMemo(() => config.tags ?? [], [config.tags]);
+  const profileTags = useMemo(() => sortTags(config.tags ?? []), [config.tags]);
 
-  // Registry order rather than click order, so the URL and the addon name read the
+  // Chip order rather than click order, so the URL and the addon name read the
   // same way the chips do. Renamed or deleted tags drop out on their own.
   const selectedTags = useMemo(
     () => profileTags.map(t => t.name).filter(name => selectedTagNames.includes(name)),

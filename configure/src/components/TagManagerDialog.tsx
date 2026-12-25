@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Ban, ChevronDown, Clock, DownloadCloud, ListFilter, ShieldCheck } from 'lucide-react';
 import {
   Dialog,
@@ -51,6 +51,13 @@ export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) 
   const { config } = useConfig();
   const [openTag, setOpenTag] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const justRenamed = useRef<string | null>(null);
+
+  const revealRenamed = (name: string, row: HTMLDivElement | null) => {
+    if (!row || justRenamed.current !== name) return;
+    justRenamed.current = null;
+    row.scrollIntoView({ block: 'nearest' });
+  };
 
   const [profilesByTag, hiddenFromByTag] = useMemo(() => {
     const shown = new Map<string, string[]>();
@@ -117,7 +124,7 @@ export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) 
                 const chips = ruleChips(t);
                 const isOpen = openTag === t.name;
                 return (
-                  <div key={t.name} className={cn('overflow-hidden rounded-xl border transition-colors', isOpen ? 'bg-muted/20' : 'bg-card')}>
+                  <div key={t.name} ref={(row) => revealRenamed(t.name, row)} className={cn('overflow-hidden rounded-xl border transition-colors', isOpen ? 'bg-muted/20' : 'bg-card')}>
                     <button
                       type="button"
                       onClick={() => setOpenTag(isOpen ? null : t.name)}
@@ -152,6 +159,7 @@ export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) 
                         timezone={config.timezone || 'UTC'}
                         profiles={profiles}
                         onRename={(name) => {
+                          justRenamed.current = name;
                           renameTag(t.name, name);
                           setOpenTag(name);
                         }}

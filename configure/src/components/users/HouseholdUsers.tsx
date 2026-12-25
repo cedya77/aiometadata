@@ -35,6 +35,7 @@ import { useJellyfinServer } from '@/hooks/useJellyfinServer';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { hashFor, navigateToSettingsSection, parseRoute } from '@/lib/settingsRoute';
 import { moveRadio, radioTabIndex } from '@/lib/radioKeys';
+import { sortTags } from '@/lib/sortTags';
 import { scrobblesStremio } from '@/lib/watchTracking';
 import { tagsAllow } from '@shared/tagScope';
 import { Segmented } from '@/components/settings/Segmented';
@@ -791,7 +792,7 @@ export function HouseholdUsers() {
   const jellyfin = useJellyfinServer();
   const userUUID = auth.userUUID ?? '';
   const mainName = mainPersonName(config, userUUID);
-  const tags = useMemo(() => config.tags ?? [], [config.tags]);
+  const tags = useMemo(() => sortTags(config.tags ?? []), [config.tags]);
   const users = useMemo(() => config.jellyfinUsers ?? [], [config.jellyfinUsers]);
 
   const watchlistOptions = useMemo<WatchlistOption[]>(() => {
