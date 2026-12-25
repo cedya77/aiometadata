@@ -45,21 +45,30 @@ export function extractIdsFromMeta(meta: any): MetaIds {
 }
 
 /**
- * Up-next rows synthesise ids like `upnext_tt0903747_S03E07`. Recover the show
- * id from one, so a meta request for a row lands on the real title.
+ * Dynamic rows synthesise ids like `upnext_tt0903747_S03E07` and
+ * `unwatched_tt0052451`. Recover the show id from one, so a meta request for
+ * a row lands on the real title.
  */
 export function extractCanonicalIdFromDynamicUpNextId(type: string, stremioId: string): string | null {
   if (type !== 'series' || typeof stremioId !== 'string') {
     return null;
   }
 
-  const prefixes = ['mdblist_upnext_', 'simkl_upnext_', 'pmdb_resume_', 'upnext_'];
+  const prefixes = ['mdblist_upnext_', 'simkl_upnext_', 'pmdb_resume_', 'upnext_', 'unwatched_'];
   const prefix = prefixes.find(p => stremioId.startsWith(p));
   if (!prefix) {
     return null;
   }
 
   const remainder = stremioId.slice(prefix.length);
+  const isSupportedCanonicalId = (id: string) =>
+    /^tt\d+$/.test(id) ||
+    /^tmdb:\d+$/.test(id) ||
+    /^tvdb:\d+$/.test(id);
+  if (prefix === 'unwatched_') {
+    return isSupportedCanonicalId(remainder) ? remainder : null;
+  }
+
   const episodeSeparatorIndex = remainder.lastIndexOf('_');
   if (episodeSeparatorIndex <= 0) {
     return null;
@@ -67,12 +76,9 @@ export function extractCanonicalIdFromDynamicUpNextId(type: string, stremioId: s
 
   const canonicalId = remainder.slice(0, episodeSeparatorIndex);
   const episodePart = remainder.slice(episodeSeparatorIndex + 1);
-  const isSupportedCanonicalId = /^tt\d+$/.test(canonicalId) ||
-    /^tmdb:\d+$/.test(canonicalId) ||
-    /^tvdb:\d+$/.test(canonicalId);
   const isSupportedEpisodePart = /^trakt\d+$/.test(episodePart) ||
     /^S\d+E\d+$/.test(episodePart) ||
     episodePart === 'unknown';
 
-  return isSupportedCanonicalId && isSupportedEpisodePart ? canonicalId : null;
+  return isSupportedCanonicalId(canonicalId) && isSupportedEpisodePart ? canonicalId : null;
 }
