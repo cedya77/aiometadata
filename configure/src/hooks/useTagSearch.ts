@@ -16,5 +16,12 @@ export function useTagSearch(tags: TagDef[], open: boolean) {
   const searchable = tags.length > SEARCH_ABOVE;
   const needle = searchable ? fold(query.trim()) : '';
   const matches = needle ? tags.filter(t => fold(t.name).includes(needle)) : tags;
-  return { query, setQuery, searchable, matches };
+
+  // Focusing the search box on open would bring up the on-screen keyboard over the list.
+  const onOpenAutoFocus = (event: Event) => {
+    if (!searchable || !window.matchMedia('(hover: none), (pointer: coarse)').matches) return;
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).focus();
+  };
+  return { query, setQuery, searchable, matches, onOpenAutoFocus };
 }

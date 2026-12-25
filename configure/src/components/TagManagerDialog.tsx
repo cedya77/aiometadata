@@ -50,7 +50,7 @@ const CHIP_ICONS = { rating: ShieldCheck, only: ListFilter, hidden: Ban, hours: 
 
 export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) {
   const { tags, tagCounts, renameTag, recolorTag, setTagFilters, setTagRules, deleteTag } = useCatalogTags();
-  const { query, setQuery, searchable, matches } = useTagSearch(tags, open);
+  const { query, setQuery, searchable, matches, onOpenAutoFocus } = useTagSearch(tags, open);
   const { config } = useConfig();
   const [openTag, setOpenTag] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
@@ -96,7 +96,7 @@ export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) 
   return (
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl" onOpenAutoFocus={onOpenAutoFocus}>
           <DialogHeader>
             <div className="flex items-center gap-2">
               <DialogTitle>Manage tags</DialogTitle>

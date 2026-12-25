@@ -15,7 +15,7 @@ export function SearchTagRow({ searchId, title, className }: { searchId: string;
   const { config } = useConfig();
   const { tags, setSearchTag } = useCatalogTags();
   const [open, setOpen] = useState(false);
-  const { query, setQuery, searchable, matches } = useTagSearch(tags, open);
+  const { query, setQuery, searchable, matches, onOpenAutoFocus } = useTagSearch(tags, open);
 
   const applied = useMemo(() => config.search?.tags?.[searchId] ?? [], [config.search?.tags, searchId]);
   const colorMap = useMemo(() => {
@@ -41,7 +41,7 @@ export function SearchTagRow({ searchId, title, className }: { searchId: string;
         {applied.length === 0 && <span>Tag</span>}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md" onOpenAutoFocus={onOpenAutoFocus}>
           <DialogHeader>
             <DialogTitle className="truncate">{title}</DialogTitle>
             <DialogDescription>
