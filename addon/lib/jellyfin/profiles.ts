@@ -153,10 +153,10 @@ export function profileByName(config: any, userUUID: string, username: unknown):
   return profiles.find((p) => p.id && p.name.toLowerCase() === wanted) ?? profiles[0];
 }
 
-export function profileById(config: any, userUUID: string, id: string | null | undefined): Profile {
+export function profileById(config: any, userUUID: string, id: string | null | undefined): Profile | null {
   const profiles = listProfiles(config, userUUID);
   if (!id) return profiles[0];
-  return profiles.find((p) => p.id === id) ?? profiles[0];
+  return profiles.find((p) => p.id === id) ?? null;
 }
 
 export function profileByUserId(config: any, userUUID: string, userId: unknown): Profile | null {
@@ -192,7 +192,7 @@ function heldWatchlistServices(held: any, watchlistServices: string[]): string[]
 
 /** The same catalogs and cap an install URL naming this user's tags would get. */
 export function scopeConfigToProfile(config: any, userUUID: string, id: string | null): any {
-  const profile = profileById(config, userUUID, id);
+  const profile = profileById(config, userUUID, id) ?? profileById(config, userUUID, null);
   const liveTv = liveTvPickOf(profile.liveTv);
   if (!profile.id && !profile.tags.length && !profile.hiddenTags.length) {
     return liveTv || config?.jellyfinLiveTv ? { ...config, jellyfinLiveTv: liveTv } : config;
