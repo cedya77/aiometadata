@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Ban, ChevronDown, Clock, DownloadCloud, ListFilter, ShieldCheck } from 'lucide-react';
 import {
   Dialog,
@@ -22,6 +22,8 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useCatalogTags } from '@/hooks/useCatalogTags';
+import { useTagSearch } from '@/hooks/useTagSearch';
+import { NoTagMatches, TagSearchInput } from '@/components/TagSearchInput';
 import { TAG_COLORS } from '@/lib/tagColors';
 import { useConfig } from '@/contexts/ConfigContext';
 import { TagRulesPanel } from '@/components/TagRulesPanel';
@@ -48,9 +50,17 @@ const CHIP_ICONS = { rating: ShieldCheck, only: ListFilter, hidden: Ban, hours: 
 
 export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) {
   const { tags, tagCounts, renameTag, recolorTag, setTagFilters, setTagRules, deleteTag } = useCatalogTags();
+  const { query, setQuery, searchable, matches, onOpenAutoFocus } = useTagSearch(tags, open);
   const { config } = useConfig();
   const [openTag, setOpenTag] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const justRenamed = useRef<string | null>(null);
+
+  const revealRenamed = (name: string, row: HTMLDivElement | null) => {
+    if (!row || justRenamed.current !== name) return;
+    justRenamed.current = null;
+    row.scrollIntoView({ block: 'nearest' });
+  };
 
   const [profilesByTag, hiddenFromByTag] = useMemo(() => {
     const shown = new Map<string, string[]>();
@@ -86,7 +96,7 @@ export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) 
   return (
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl" onOpenAutoFocus={onOpenAutoFocus}>
           <DialogHeader>
             <div className="flex items-center gap-2">
               <DialogTitle>Manage tags</DialogTitle>
@@ -101,6 +111,7 @@ export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) 
             </DialogDescription>
           </DialogHeader>
 
+          {searchable && <TagSearchInput value={query} onChange={setQuery} />}
           {tags.length === 0 ? (
             <div className="rounded-xl border border-dashed px-4 py-8 text-center">
               <p className="text-sm font-medium">No tags yet</p>
@@ -110,14 +121,15 @@ export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) 
             </div>
           ) : (
             <div className="max-h-[65vh] space-y-2 overflow-y-auto pr-1">
-              {tags.map((t) => {
+              {matches.length === 0 && <NoTagMatches query={query} />}
+              {matches.map((t) => {
                 const count = tagCounts[t.name] || 0;
                 const profiles = profilesByTag.get(t.name.toLowerCase()) ?? [];
                 const hiddenFrom = hiddenFromByTag.get(t.name.toLowerCase()) ?? [];
                 const chips = ruleChips(t);
                 const isOpen = openTag === t.name;
                 return (
-                  <div key={t.name} className={cn('overflow-hidden rounded-xl border transition-colors', isOpen ? 'bg-muted/20' : 'bg-card')}>
+                  <div key={t.name} ref={(row) => revealRenamed(t.name, row)} className={cn('overflow-hidden rounded-xl border transition-colors', isOpen ? 'bg-muted/20' : 'bg-card')}>
                     <button
                       type="button"
                       onClick={() => setOpenTag(isOpen ? null : t.name)}
@@ -152,8 +164,10 @@ export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) 
                         timezone={config.timezone || 'UTC'}
                         profiles={profiles}
                         onRename={(name) => {
+                          justRenamed.current = name;
                           renameTag(t.name, name);
                           setOpenTag(name);
+                          setQuery('');
                         }}
                         onRecolor={(color) => recolorTag(t.name, color)}
                         onFilters={(patch) => setTagFilters(t.name, patch)}

@@ -12,12 +12,13 @@ import { useState } from 'react';
 import { Tag } from 'lucide-react';
 import { TagManagerDialog } from '@/components/TagManagerDialog';
 import { hiddenCount } from '@/lib/tagRules';
+import { sortTags } from '@/lib/sortTags';
 
 
 export function FiltersSettings() {
   const { config, setConfig } = useConfig();
   const [tagsOpen, setTagsOpen] = useState(false);
-  const tagsHiding = (config.tags ?? []).map((tag) => ({ name: tag.name, count: hiddenCount(tag) })).filter((tag) => tag.count > 0);
+  const tagsHiding = sortTags(config.tags ?? []).map((tag) => ({ name: tag.name, count: hiddenCount(tag) })).filter((tag) => tag.count > 0);
   const hasAgeRatingCap = !!config.ageRating && config.ageRating !== 'None';
 
   const handleAgeRatingChange = (value: string) => {

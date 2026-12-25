@@ -5,6 +5,8 @@ import { Check, Plus } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useCatalogTags } from '@/hooks/useCatalogTags';
+import { useTagSearch } from '@/hooks/useTagSearch';
+import { NoTagMatches, TagSearchInput } from '@/components/TagSearchInput';
 import { TagChip } from '@/components/TagChip';
 import { cn } from '@/lib/utils';
 
@@ -13,6 +15,7 @@ export function SearchTagRow({ searchId, title, className }: { searchId: string;
   const { config } = useConfig();
   const { tags, setSearchTag } = useCatalogTags();
   const [open, setOpen] = useState(false);
+  const { query, setQuery, searchable, matches, onOpenAutoFocus } = useTagSearch(tags, open);
 
   const applied = useMemo(() => config.search?.tags?.[searchId] ?? [], [config.search?.tags, searchId]);
   const colorMap = useMemo(() => {
@@ -38,15 +41,17 @@ export function SearchTagRow({ searchId, title, className }: { searchId: string;
         {applied.length === 0 && <span>Tag</span>}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md" onOpenAutoFocus={onOpenAutoFocus}>
           <DialogHeader>
             <DialogTitle className="truncate">{title}</DialogTitle>
             <DialogDescription>
               An install naming tags carries this search only when it holds one of them. Tags are made in Catalogs.
             </DialogDescription>
           </DialogHeader>
+          {searchable && <TagSearchInput value={query} onChange={setQuery} />}
           <div className="max-h-[42vh] divide-y overflow-y-auto rounded-xl border">
-            {tags.map(t => {
+            {matches.length === 0 && <NoTagMatches query={query} />}
+            {matches.map(t => {
               const on = applied.some(a => a.toLowerCase() === t.name.toLowerCase());
               return (
                 <button

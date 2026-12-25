@@ -15,6 +15,8 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useCatalogTags } from '@/hooks/useCatalogTags';
+import { useTagSearch } from '@/hooks/useTagSearch';
+import { NoTagMatches, TagSearchInput } from '@/components/TagSearchInput';
 import { TAG_COLORS, TAG_COLOR_KEYS, nextTagColor } from '@/lib/tagColors';
 import { TagChip } from '@/components/TagChip';
 import { MAX_TAG_NAME_LENGTH, type TagColorKey } from '@/contexts/config';
@@ -30,6 +32,7 @@ interface TagEditorDialogProps {
 export function TagEditorDialog({ open, onOpenChange, targetKeys, title }: TagEditorDialogProps) {
   const { config } = useConfig();
   const { tags, addTagToCatalogs, removeTagFromCatalogs } = useCatalogTags();
+  const { query, setQuery, searchable, matches, onOpenAutoFocus } = useTagSearch(tags, open);
 
   const [newName, setNewName] = useState('');
   const [newColor, setNewColor] = useState<TagColorKey | null>(null);
@@ -65,13 +68,14 @@ export function TagEditorDialog({ open, onOpenChange, targetKeys, title }: TagEd
     if (!clean || clean.length > MAX_TAG_NAME_LENGTH) return;
     addTagToCatalogs(targetKeys, clean, resolvedNewColor, newLimit);
     setNewName('');
+    setQuery('');
     setNewColor(null);
     setNewLimit({});
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="max-w-xl" onOpenAutoFocus={onOpenAutoFocus}>
         <DialogHeader>
           <div className="flex min-w-0 items-center gap-2">
             <DialogTitle className="truncate">{title || 'Tags'}</DialogTitle>
@@ -86,9 +90,11 @@ export function TagEditorDialog({ open, onOpenChange, targetKeys, title }: TagEd
           </DialogDescription>
         </DialogHeader>
 
+        {searchable && <TagSearchInput value={query} onChange={setQuery} />}
         {tags.length > 0 ? (
-          <div className="max-h-[42vh] overflow-y-auto rounded-xl border divide-y">
-            {tags.map((t) => {
+          <div className={cn('max-h-[42vh] overflow-y-auto rounded-xl border divide-y', searchable && 'min-h-36')}>
+            {matches.length === 0 && <NoTagMatches query={query} />}
+            {matches.map((t) => {
               const count = tagState[t.name] || 0;
               const all = count >= targetCount && count > 0;
               const some = count > 0 && count < targetCount;

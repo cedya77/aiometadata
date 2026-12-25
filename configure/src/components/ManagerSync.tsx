@@ -25,6 +25,7 @@ import { RefreshCw, Loader2, ChevronDown, Plus, Trash2, Pencil, Check, X } from 
 import { useConfig } from "@/contexts/ConfigContext";
 import type { ManagerAccount } from "@/contexts/config";
 import { accountsFor, describeProfile, normalizeInstanceUrl, profileUrlFor } from "@/lib/managerAccounts";
+import { sortTags } from "@/lib/sortTags";
 
 interface ManagerDef {
   id: string;
@@ -98,7 +99,7 @@ export function ManagerSync({ baseInstallUrl, currentProfileTags, onSynced }: Ma
     () => (activeManager ? accountsFor(config, activeManager.id) : []),
     [config, activeManager]
   );
-  const availableTags = useMemo(() => config.tags ?? [], [config.tags]);
+  const availableTags = useMemo(() => sortTags(config.tags ?? []), [config.tags]);
   const canPersist = auth.authenticated && !!auth.userUUID;
 
   const resetForm = useCallback((account?: ManagerAccount | null) => {

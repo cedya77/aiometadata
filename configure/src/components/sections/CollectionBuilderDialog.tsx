@@ -50,6 +50,7 @@ import { useConfig, type InstanceLimits } from '@/contexts/ConfigContext';
 import type { CatalogConfig } from '@/contexts/config';
 import { useSave } from '@/contexts/SaveContext';
 import { getSourceBadgeStyle } from '@/lib/sourceBadges';
+import { sortTags } from '@/lib/sortTags';
 
 import {
   createClassicRowDraft,
@@ -744,16 +745,18 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
     return folder ? folder.sources.map(catalogKey) : [];
   }, [pickerTarget, entries, committedEntries]);
 
+  const sortedTags = useMemo(() => sortTags(config.tags ?? []), [config.tags]);
+
   /** Only tags that actually cover a catalog the user can use. */
   const tagOptions: TagOption[] = useMemo(() => {
     const counts = new Map<string, number>();
     for (const catalog of sourceList.catalogs) {
       for (const tag of catalog.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1);
     }
-    return (config.tags ?? [])
+    return sortedTags
       .filter(tag => counts.has(tag.name))
       .map(tag => ({ name: tag.name, color: tag.color, count: counts.get(tag.name) ?? 0 }));
-  }, [sourceList.catalogs, config.tags]);
+  }, [sourceList.catalogs, sortedTags]);
 
   // Below tagOptions: it reads that, and a const is dead until its own line runs.
   const starters = useMemo(
@@ -2063,7 +2066,7 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
                       catalogs={sourceList.catalogs}
                       pendingKeys={pendingKeys}
                       target={target}
-                      userTags={config.tags ?? []}
+                      userTags={sortedTags}
                       onChange={updateEntry}
                       onUndoableChange={(label, apply, undo) =>
                         editEntryUndoable(label, selected.id, apply, undo)}
@@ -2097,7 +2100,7 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
                       catalogs={sourceList.catalogs}
                       pendingKeys={pendingKeys}
                       target={target}
-                      userTags={config.tags ?? []}
+                      userTags={sortedTags}
                       onChange={updateEntry}
                       onAddSource={() => setPickerTarget({ entryId: selected.id, folderId: null })}
                       onRenameCatalog={renameCatalog}
