@@ -777,7 +777,13 @@ async function cacheWrapGlobalInternal(key: string, method: () => Promise<any>, 
     }
 
     if (result !== null && result !== undefined) {
-      await redis.set(versionedKey, await encodeCachePayload(result), 'EX', finalTtl);
+      try {
+        await redis.set(versionedKey, await encodeCachePayload(result), 'EX', finalTtl);
+      } catch (err: any) {
+        if (!options.returnUnsaved) throw err;
+        updateCacheHealth(versionedKey, 'error', false);
+        globalCacheLogger.warn(`Redis SET error for key ${versionedKey}:`, err.message);
+      }
         }
       } else {
         globalCacheLogger.debug(`[Global-Cache] Skipping cache for ${versionedKey} (TTL: 0)`);
