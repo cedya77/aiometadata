@@ -2,7 +2,7 @@
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import consola from 'consola';
 import { IdField, IdMap, IndexStats, MappingIndex, ParsedMappings, buildIndex, lookup, parseMappingCsv } from './id-mapping-index';
-import { MappingSource, SOURCES, downloadCsv, readCachedCsv } from './mapping-sources';
+import { MappingSource, SOURCES, clearEtag, downloadCsv, readCachedCsv } from './mapping-sources';
 const redis = require('./redisClient');
 const logger = consola.withTag('ID Mappings');
 
@@ -48,10 +48,9 @@ async function loadAll(): Promise<Record<MediaType, MappingIndex>> {
 }
 
 // Downloads save the ETag before the index is built; reset them so a failed load is re-fetched next time.
-async function clearSourceEtags(): Promise<void> {
-  if (!redis || redis.status !== 'ready') return;
+function clearSourceEtags(): void {
   try {
-    await redis.del(...Object.values(SOURCES).map((source) => source.etagKey));
+    Object.values(SOURCES).forEach(clearEtag);
   } catch (error: any) {
     logger.warn(`Failed to clear ETags: ${error.message}`);
   }
@@ -85,7 +84,7 @@ export async function refreshChangedMappings(): Promise<void> {
     if (rebuilt) indexes = next;
     else logger.info('Scheduled refresh found no changes. Keeping existing mappings.');
   } catch (error) {
-    await clearSourceEtags();
+    clearSourceEtags();
     throw error;
   }
   await markUpdated();
@@ -114,7 +113,7 @@ export async function initializeMappings(): Promise<void> {
   } catch (error: any) {
     const message = error?.message || String(error);
     logger.error(`Initialization failed: ${message}`);
-    await clearSourceEtags();
+    clearSourceEtags();
     throw new Error(`ID mappings failed to initialize: ${message}`);
   }
   scheduleRefresh();
@@ -197,7 +196,7 @@ export function getIdMappingsStats() {
 
 export async function forceUpdateIdMappings(): Promise<{ success: boolean; message: string; seriesCount: number; moviesCount: number }> {
   logger.info('Force update requested...');
-  await clearSourceEtags();
+  clearSourceEtags();
 
   try {
     indexes = await loadAll();
@@ -213,7 +212,7 @@ export async function forceUpdateIdMappings(): Promise<{ success: boolean; messa
     };
   } catch (error: any) {
     logger.error(`Force update failed: ${error.message}`);
-    await clearSourceEtags();
+    clearSourceEtags();
     const { seriesCount, moviesCount } = getIdMappingsStats();
     return { success: false, message: `Force update failed: ${error.message}`, seriesCount, moviesCount };
   }
