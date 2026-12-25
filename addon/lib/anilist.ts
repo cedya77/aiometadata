@@ -280,8 +280,9 @@ class AniListAPI {
 
     const status = this.mapListNameToStatus(listName);
     const query = `
-      query($userName: String, $status: MediaListStatus, $singleCompleted: Boolean, $sort: [MediaListSort]) {
-        MediaListCollection(userName: $userName, type: ANIME, status: $status, forceSingleCompletedList: $singleCompleted, sort: $sort) {
+      query($userName: String, $status: MediaListStatus, $singleCompleted: Boolean, $sort: [MediaListSort], $chunk: Int) {
+        MediaListCollection(userName: $userName, type: ANIME, status: $status, forceSingleCompletedList: $singleCompleted, sort: $sort, chunk: $chunk) {
+          hasNextChunk
           lists {
             name
             status
@@ -326,29 +327,35 @@ class AniListAPI {
       }
     `;
 
-    const response = await this.makeRateLimitedRequest(() =>
-      httpPost(this.baseURL, {
-        query,
-        variables: {
-          userName: username,
-          sort: [sort, 'MEDIA_ID'],
-          ...(status ? { status, singleCompleted: true } : {}),
-        }
-      }, {
-        headers: anilistHeaders(accessToken),
-        timeout: 30000
-      })
-    );
+    const items: AniListEntry[] = [];
+    for (let chunk = 1, more = true; more; chunk++) {
+      const response = await this.makeRateLimitedRequest(() =>
+        httpPost(this.baseURL, {
+          query,
+          variables: {
+            userName: username,
+            sort: [sort, 'MEDIA_ID'],
+            ...(status ? { status, singleCompleted: true } : {}),
+            ...(chunk > 1 ? { chunk } : {}),
+          }
+        }, {
+          headers: anilistHeaders(accessToken),
+          timeout: 30000
+        })
+      );
 
-    const lists = response.data?.data?.MediaListCollection?.lists;
-    if (response.data?.errors?.length || !lists) {
-      throw new Error(`AniList list "${listName}" failed: ${JSON.stringify(response.data?.errors || 'no lists returned')}`);
+      const collection = response.data?.data?.MediaListCollection;
+      if (response.data?.errors?.length || !collection?.lists) {
+        throw new Error(`AniList list "${listName}" failed: ${JSON.stringify(response.data?.errors || 'no lists returned')}`);
+      }
+
+      const list = collection.lists.find((l: any) => (status ? !l.isCustomList && l.status === status : l.name === listName));
+      for (const entry of list?.entries || []) {
+        if (status && entry.hiddenFromStatusLists) continue;
+        items.push({ score: entry.score, createdAt: entry.createdAt, media: entry.media });
+      }
+      more = collection.hasNextChunk === true && collection.lists.length > 0;
     }
-
-    const list = lists.find((l: any) => (status ? !l.isCustomList && l.status === status : l.name === listName));
-    const items = (list?.entries || [])
-      .filter((entry: any) => !status || !entry.hiddenFromStatusLists)
-      .map((entry: any) => ({ score: entry.score, createdAt: entry.createdAt, media: entry.media }));
 
     return { items, total: items.length };
   }
