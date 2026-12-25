@@ -5,6 +5,7 @@ const consola: any = require('consola');
 
 const logger: any = consola.withTag('Redis-ID-Cache');
 const { deleteKeysByPattern }: any = require('./redisUtils');
+const { currentIndexes, getByParsedId, mappingsReady }: any = require('./id-mappings');
 
 interface IdMapping {
   tmdb_id: string | null;
@@ -12,6 +13,9 @@ interface IdMapping {
   imdb_id: string | null;
   tvmaze_id: string | null;
   updated_at: string;
+  basis?: string | null;
+  lost?: string[];
+  retry_at?: number;
 }
 
 interface KeyInfo {
@@ -25,6 +29,8 @@ interface CacheStats {
   total_keys: number;
   ttl_seconds: number;
 }
+
+const LOST_ID_RETRY_MS = 60 * 60 * 1000;
 
 class RedisIdCache {
   redis: any;
@@ -53,7 +59,7 @@ class RedisIdCache {
     return keys;
   }
 
-  /** Untyped shapes written before the above; still read, but type-checked on use. */
+  /** Untyped shapes written before the above; no longer read, only cleaned up. */
   _legacyPointerKeys(imdbId: string | null, tvmazeId: string | null): string[] {
     const keys: string[] = [];
     if (imdbId) keys.push(`${this.ptrPrefix}imdb:${imdbId}`);
@@ -72,64 +78,52 @@ class RedisIdCache {
     };
   }
 
+  /** What the loaded mappings say about each id of an entry; null while they are not loaded. */
+  _basis(contentType: string, mapping: IdMapping): string | null {
+    if (!mappingsReady()) return null;
+    const rows = ['imdb', 'tmdb', 'tvdb', 'tvmaze']
+      .filter((idType) => mapping[`${idType}_id`] && (idType !== 'tvmaze' || contentType === 'series'))
+      .map((idType) => {
+        const id = mapping[`${idType}_id`];
+        const row = getByParsedId({ idType, base: idType === 'imdb' ? id : `${idType}:${id}` }, contentType);
+        return row ? [row.imdbId, row.tmdbId, row.tvdbId, row.tvmazeId].join('|') : '';
+      });
+    return [...new Set(rows)].join(';');
+  }
+
+  async _readCurrent(contentType: string, dataKey: string): Promise<IdMapping | null> {
+    const data = await this.redis.get(dataKey);
+    if (!data) return null;
+    const mapping: IdMapping = JSON.parse(data);
+    const basis = this._basis(contentType, mapping);
+    if (basis === null || mapping.basis === basis) return mapping;
+    logger.debug(`[Redis ID Cache] STALE: the mappings changed since ${dataKey} was saved`);
+    return null;
+  }
+
   async getCachedIdMapping(contentType: string, tmdbId: string | null = null, tvdbId: string | null = null, imdbId: string | null = null, tvmazeId: string | null = null): Promise<IdMapping | null> {
     if (!this.redis) return null;
 
-    if (tmdbId) {
-      const canonicalKey = `${this.dataPrefix}${contentType}:${tmdbId}`;
-      try {
-        const directData = await this.redis.get(canonicalKey);
-        if (directData) {
-          logger.debug(`[Redis ID Cache] HIT (direct) for key ${canonicalKey}`);
-          return JSON.parse(directData);
-        }
-      } catch (error: any) {
-        logger.error(`[Redis ID Cache] Error during direct get for ${canonicalKey}:`, error.message);
-      }
-    }
-
-    const pointerKeys: string[] = [
-      ...this._pointerKeys(contentType, tvdbId, imdbId, tvmazeId),
-      ...this._legacyPointerKeys(imdbId, tvmazeId),
-    ];
-
-    if (pointerKeys.length === 0) {
-      logger.debug(`[Redis ID Cache] MISS: No TMDB ID for direct lookup and no other IDs for pointer lookup.`);
-      return null;
-    }
-
     try {
-      const pointerResults = await this.redis.mget(...pointerKeys);
-      const expectedPrefix = `${this.dataPrefix}${contentType}:`;
-      let canonicalKeyFromPointer: string | null = null;
+      if (tmdbId) return await this._readCurrent(contentType, `${this.dataPrefix}${contentType}:${tmdbId}`);
 
-      for (const result of pointerResults) {
-        if (result && typeof result === 'string' && result.startsWith(expectedPrefix)) {
-          canonicalKeyFromPointer = result;
-          break;
-        }
-      }
+      const pointerKeys = this._pointerKeys(contentType, tvdbId, imdbId, tvmazeId);
+      if (pointerKeys.length === 0) return null;
 
-      if (!canonicalKeyFromPointer) {
-        logger.debug(`[Redis ID Cache] MISS: None of the pointer keys existed.`, pointerKeys);
-        return null;
-      }
-
-      const pointerData = await this.redis.get(canonicalKeyFromPointer);
-      if (pointerData) {
-        logger.debug(`[Redis ID Cache] HIT (via pointer) for key ${canonicalKeyFromPointer}`);
-        return JSON.parse(pointerData);
-      } else {
-        logger.warn(`[Redis ID Cache] Found pointer leading to a missing data key: ${canonicalKeyFromPointer}`);
-        return null;
+      const targets: any[] = await this.redis.mget(...pointerKeys);
+      for (const dataKey of new Set(targets.filter(Boolean))) {
+        const mapping = await this._readCurrent(contentType, dataKey);
+        if (!mapping) continue;
+        const { pointerKeys: held } = this._getKeys(contentType, mapping.tmdb_id, mapping.tvdb_id, mapping.imdb_id, mapping.tvmaze_id);
+        if (pointerKeys.some((key) => held.includes(key))) return mapping;
       }
     } catch (error: any) {
-      logger.error(`[Redis ID Cache] Error during pointer lookup:`, error.message);
-      return null;
+      logger.error(`[Redis ID Cache] Error during lookup:`, error.message);
     }
+    return null;
   }
 
-  async saveIdMapping(contentType: string, tmdbId: string | null = null, tvdbId: string | null = null, imdbId: string | null = null, tvmazeId: string | null = null): Promise<void> {
+  async saveIdMapping(contentType: string, tmdbId: string | null = null, tvdbId: string | null = null, imdbId: string | null = null, tvmazeId: string | null = null, resolvedFrom?: unknown, lookedForAll = false): Promise<void> {
     if (!this.redis) return;
 
     if (!tmdbId) {
@@ -149,8 +143,19 @@ class RedisIdCache {
       tvmaze_id: tvmazeId,
       updated_at: new Date().toISOString()
     };
+    mapping.basis = resolvedFrom === currentIndexes() ? this._basis(contentType, mapping) : null;
 
     try {
+      const missing = ['imdb_id', 'tvdb_id'].filter((field) => !mapping[field]);
+      if (missing.length > 0) {
+        // An outage and a title without ids look alike, so an id the entry once had stays wanted until one is found.
+        const held = JSON.parse((await this.redis.get(canonicalKey)) || '{}');
+        const lost = missing.filter((field) => held[field] || held.lost?.includes(field));
+        if (lost.length > 0) {
+          mapping.lost = lost;
+          mapping.retry_at = lookedForAll ? Date.now() + LOST_ID_RETRY_MS : 0;
+        }
+      }
       const transaction = this.redis.multi();
       transaction.setex(canonicalKey, this.ttl, JSON.stringify(mapping));
       for (const ptrKey of pointerKeys) {

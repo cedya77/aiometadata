@@ -324,15 +324,12 @@ class RequestTracker {
 
     const match = /^(tmdb|tvdb):(\d+)$/.exec(id);
     if (!match) return null;
-    let dataKey = `id_map:data:${type}:${match[2]}`;
-    if (match[1] === 'tvdb') {
-      try {
-        dataKey = await redis.get(`id_map:ptr:tvdb:${type}:${match[2]}`);
-      } catch (_) {
-        dataKey = null;
-      }
-    }
-    const mapping = dataKey ? await read(dataKey) : null;
+    const [, provider, providerId] = match;
+    const mapping = await require('./redis-id-cache').getCachedIdMapping(
+      type,
+      provider === 'tmdb' ? providerId : null,
+      provider === 'tvdb' ? providerId : null,
+    );
     return mapping?.imdb_id ? read(this.canonicalContentMetadataKey(type, mapping.imdb_id)) : null;
   }
 

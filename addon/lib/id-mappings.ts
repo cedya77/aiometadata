@@ -167,6 +167,9 @@ export function getByParsedId(parsed: { idType?: string | null; base?: string } 
 
 export const mappingsReady = (): boolean => indexes !== null;
 
+/** A new object after every load, so holding on to it tells whether the mappings have changed since. */
+export const currentIndexes = () => indexes;
+
 export function getMappingStats() {
   ensureInitialized();
   const { series, movie } = indexes;
@@ -234,6 +237,7 @@ export const mappings = {
 
 module.exports = {
   mappingsReady,
+  currentIndexes,
   mappings,
   initializeMappings,
   refreshChangedMappings,
