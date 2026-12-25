@@ -46,7 +46,7 @@ export function applyCatalogKeyArgs(args: Record<string, any>, catalogId: string
     if (ml.includeRated) args.includeRated = true;
   }
 
-  if (catalogId === 'trakt.upnext' || catalogId === 'mdblist.upnext' || catalogId.startsWith('simkl.upnext')) {
+  if (catalogId === 'trakt.upnext' || catalogId === 'mdblist.upnext' || catalogId === 'publicmetadb.upnext' || catalogId.startsWith('simkl.upnext')) {
     args.useShowPoster = typeof catalogConfig?.metadata?.useShowPosterForUpNext === 'boolean'
       ? catalogConfig.metadata.useShowPosterForUpNext
       : false;
