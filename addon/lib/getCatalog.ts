@@ -2551,8 +2551,8 @@ async function getAniListCatalog(
     const response = await cacheWrapAniListCatalog(
       username,
       listName,
-      page,
-      async () => anilist.fetchListItems(username, listName, page, pageSize, sort, accessToken),
+      'all',
+      async () => anilist.fetchListItems(username, listName, sort, accessToken),
       customCacheTTL,
       { enableErrorCaching: anilistRequiresAuth() ? !!accessToken : true },
       sort,
@@ -2565,17 +2565,18 @@ async function getAniListCatalog(
       return [];
     }
     
-    logger.debug(`[AniList] Fetched ${response.items.length} items from list "${listName}", hasMore: ${response.hasMore}`);
+    const items = response.items.slice((page - 1) * pageSize, page * pageSize);
+    logger.debug(`[AniList] Page ${page} of list "${listName}" has ${items.length} of ${response.total} items`);
     
     // Early exit for empty pages
-    if (response.items.length === 0) {
+    if (items.length === 0) {
       logger.debug(`[AniList] No items at page ${page} for list "${listName}"`);
       return [];
     }
     
     // Resolve AniList media IDs to Stremio metas
-    const metas = await resolveAniListItemsToMetas(response.items, type, language, config, userUUID, includeVideos);
-    const listedMetas = stampListedAt(metas, response.items, (item: any) => ({ anilist: item?.media?.id, mal: item?.media?.idMal }), (item: any) => item?.createdAt ? item.createdAt * 1000 : null);
+    const metas = await resolveAniListItemsToMetas(items, type, language, config, userUUID, includeVideos);
+    const listedMetas = stampListedAt(metas, items, (item: any) => ({ anilist: item?.media?.id, mal: item?.media?.idMal }), (item: any) => item?.createdAt ? item.createdAt * 1000 : null);
     
     logger.success(`[AniList] Processed ${metas.length} items for catalog ${catalogId} (page ${page})`);
     return listedMetas;

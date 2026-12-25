@@ -31,6 +31,8 @@ function anilistHeaders(accessToken?: string): Record<string, string> {
   };
 }
 
+type AniListEntry = { score: number; createdAt: number; media: any };
+
 class AniListAPI {
   baseURL: string;
   cache: Map<any, any>;
@@ -265,10 +267,10 @@ class AniListAPI {
   }
 
   /**
-   * Fetch items from a specific list with pagination
-   * Returns items: [{ score, createdAt, media: { id, idMal } }], hasMore, total
+   * Fetch every entry of a status or custom list, in the order asked for.
+   * AniList counts entries hidden from status lists when it paginates, so pages are cut by the caller.
    */
-  async fetchListItems(username: string, listName: string, page = 1, pageSize = 50, sort = 'ADDED_TIME_DESC', accessToken?: string): Promise<any> {
+  async fetchListItems(username: string, listName: string, sort = 'ADDED_TIME_DESC', accessToken?: string): Promise<{ items: AniListEntry[]; total: number }> {
     if (!username) {
       throw new Error('Username is required');
     }
@@ -277,14 +279,15 @@ class AniListAPI {
     }
 
     const status = this.mapListNameToStatus(listName);
-
-    if (status) {
-      // Standard status list - use Page query for pagination
-      const query = `
-        query($userName: String, $status: MediaListStatus, $page: Int, $perPage: Int, $sort: [MediaListSort]) {
-          Page(page: $page, perPage: $perPage) {
-            pageInfo { hasNextPage total }
-            mediaList(userName: $userName, type: ANIME, status: $status, sort: $sort) {
+    const query = `
+      query($userName: String, $status: MediaListStatus, $singleCompleted: Boolean, $sort: [MediaListSort], $chunk: Int) {
+        MediaListCollection(userName: $userName, type: ANIME, status: $status, forceSingleCompletedList: $singleCompleted, sort: $sort, chunk: $chunk) {
+          hasNextChunk
+          lists {
+            name
+            status
+            isCustomList
+            entries {
               hiddenFromStatusLists
               createdAt
               score(format: POINT_100)
@@ -309,6 +312,7 @@ class AniListAPI {
                 }
                 seasonYear
                 duration
+                episodes
                 format
                 description
                 coverImage {
@@ -320,17 +324,19 @@ class AniListAPI {
             }
           }
         }
-      `;
+      }
+    `;
 
-      const response = await this.makeRateLimitedRequest(() => 
+    const items: AniListEntry[] = [];
+    for (let chunk = 1, more = true; more; chunk++) {
+      const response = await this.makeRateLimitedRequest(() =>
         httpPost(this.baseURL, {
           query,
           variables: {
             userName: username,
-            status,
-            page,
-            perPage: pageSize,
             sort: [sort, 'MEDIA_ID'],
+            ...(status ? { status, singleCompleted: true } : {}),
+            ...(chunk > 1 ? { chunk } : {}),
           }
         }, {
           headers: anilistHeaders(accessToken),
@@ -338,106 +344,20 @@ class AniListAPI {
         })
       );
 
-      const data = response.data?.data;
-      const pageInfo = data?.Page?.pageInfo || { hasNextPage: false, total: 0 };
-      const mediaList = data?.Page?.mediaList || [];
-
-      const items = mediaList
-        .filter((entry: any) => !entry.hiddenFromStatusLists)
-        .map((entry: any) => ({
-          score: entry.score,
-          createdAt: entry.createdAt,
-          media: entry.media,
-        }));
-
-      return {
-        items,
-        hasMore: !!pageInfo.hasNextPage,
-        total: pageInfo.total || 0,
-      };
-    } else {
-      // Custom list - fetch all lists then find and paginate manually
-      const query = `
-        query($userName: String, $sort: [MediaListSort]) {
-          MediaListCollection(userName: $userName, type: ANIME, sort: $sort) {
-            lists {
-              name
-              isCustomList
-              entries {
-                createdAt
-                score(format: POINT_100)
-                media {
-                  id
-                  idMal
-                  status
-                  title {
-                    english
-                    romaji
-                    native
-                  }
-                  startDate {
-                    year
-                    month
-                    day
-                  }
-                  endDate {
-                    year
-                    month
-                    day
-                  }
-                  seasonYear
-                  duration
-                  episodes
-                  format
-                  description
-                  coverImage {
-                    large
-                    medium
-                    color
-                  }
-                }
-              }
-            }
-          }
-        }
-      `;
-
-      const response = await this.makeRateLimitedRequest(() => 
-        httpPost(this.baseURL, {
-          query,
-          variables: { userName: username, sort: [sort, 'MEDIA_ID'] }
-        }, {
-          headers: anilistHeaders(accessToken),
-          timeout: 30000
-        })
-      );
-
-      const data = response.data?.data;
-      const lists = data?.MediaListCollection?.lists || [];
-      const targetList = lists.find((list: any) => list.name === listName);
-
-      if (!targetList) {
-        return { items: [], hasMore: false, total: 0 };
+      const collection = response.data?.data?.MediaListCollection;
+      if (response.data?.errors?.length || !collection?.lists) {
+        throw new Error(`AniList list "${listName}" failed: ${JSON.stringify(response.data?.errors || 'no lists returned')}`);
       }
 
-      const allEntries = targetList.entries || [];
-      const total = allEntries.length;
-      const startIndex = (page - 1) * pageSize;
-      const endIndex = startIndex + pageSize;
-      const paginatedEntries = allEntries.slice(startIndex, endIndex);
-
-      const items = paginatedEntries.map((entry: any) => ({
-        score: entry.score,
-        createdAt: entry.createdAt,
-        media: entry.media,
-      }));
-
-      return {
-        items,
-        hasMore: endIndex < total,
-        total,
-      };
+      const list = collection.lists.find((l: any) => (status ? !l.isCustomList && l.status === status : l.name === listName));
+      for (const entry of list?.entries || []) {
+        if (status && entry.hiddenFromStatusLists) continue;
+        items.push({ score: entry.score, createdAt: entry.createdAt, media: entry.media });
+      }
+      more = collection.hasNextChunk === true && collection.lists.length > 0;
     }
+
+    return { items, total: items.length };
   }
 
   /**

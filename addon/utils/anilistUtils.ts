@@ -68,25 +68,10 @@ export async function getAnilistWatchedIds(config: any): Promise<{ anilistIds: S
 
     const cacheKey = `anilist_completed_ids:${username}`;
     const watchedData = await cacheWrapGlobal(cacheKey, async () => {
-      let page = 1;
-      let hasMore = true;
-      const anilistIds: number[] = [];
-      const malIds: number[] = [];
-      
-      while (hasMore && page <= 10) {
-        const response = await anilist.fetchListItems(username, 'Completed', page, 500, 'ADDED_TIME_DESC', tokenData.access_token);
-        
-        if (response && response.items) {
-          for (const item of response.items) {
-            if (item?.media?.id) anilistIds.push(item.media.id);
-            if (item?.media?.idMal) malIds.push(item.media.idMal);
-          }
-        }
-        
-        hasMore = response?.hasMore || false;
-        page++;
-      }
-      
+      const { items } = await anilist.fetchListItems(username, 'Completed', 'ADDED_TIME_DESC', tokenData.access_token);
+      const anilistIds: number[] = items.map((item: any) => item.media?.id).filter(Boolean);
+      const malIds: number[] = items.map((item: any) => item.media?.idMal).filter(Boolean);
+
       logger.info(`[Watched IDs] Fetched ${anilistIds.length} completed items from AniList for ${username}`);
       return { anilistIds, malIds };
     }, 86400);

@@ -14,6 +14,7 @@ function isHideWatchedExcluded(cleanId: string): boolean {
     || cleanId.includes('up_next')
     || cleanId.includes('upnext')
     || cleanId.includes('completed')
+    || /^anilist\.Completed( |$)/.test(cleanId)
     || cleanId.includes('history');
 }
 

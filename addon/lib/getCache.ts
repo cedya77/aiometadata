@@ -2894,18 +2894,26 @@ async function clearCache(key: string): Promise<number | undefined> {
   }
 }
 
-function generateAniListCatalogCacheKey(username: string, listName: string, page: number, sort: string | null = null, scope: string = ''): string {
+function generateAniListCatalogCacheKey(username: string, listName: string, page: number | 'all', sort: string | null = null, scope: string = ''): string {
   const sortSuffix = sort ? `:${sort}` : '';
   return `anilist-catalog:${username}:${listName}:page${page}${sortSuffix}${scope ? `:${scope}` : ''}`;
 }
 
-async function cacheWrapAniListCatalog(username: string, listName: string, page: number, method: () => Promise<any>, customTTL: number | null = null, options: any = {}, sort: string | null = null, scope: string = ''): Promise<any> {
+async function cacheWrapAniListCatalog(username: string, listName: string, page: number | 'all', method: () => Promise<any>, customTTL: number | null = null, options: any = {}, sort: string | null = null, scope: string = ''): Promise<any> {
   const ttl = customTTL !== null ? customTTL : ANILIST_CATALOG_TTL();
   const key = generateAniListCatalogCacheKey(username, listName, page, sort, scope) + (customTTL !== null ? `:ttl:${ttl}` : '');
 
   cacheLogger.debug(`[AniList] Cache key: ${key}, TTL: ${ttl}s`);
 
-  return cacheWrap(key, method, ttl, options);
+  const classify = options.resultClassifier || classifyResult;
+  const resultClassifier = (result: any, error: any, cacheKey: string | null) => {
+    const base = classify(result, error, cacheKey);
+    return error && base.type !== 'NOT_FOUND'
+      ? { type: 'TEMPORARY_ERROR', ttl: ERROR_TTL_STRATEGIES.TEMPORARY_ERROR }
+      : base;
+  };
+
+  return cacheWrap(key, method, ttl, { ...options, resultClassifier });
 }
 
 export {
