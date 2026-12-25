@@ -22,6 +22,8 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useCatalogTags } from '@/hooks/useCatalogTags';
+import { useTagSearch } from '@/hooks/useTagSearch';
+import { NoTagMatches, TagSearchInput } from '@/components/TagSearchInput';
 import { TAG_COLORS } from '@/lib/tagColors';
 import { useConfig } from '@/contexts/ConfigContext';
 import { TagRulesPanel } from '@/components/TagRulesPanel';
@@ -48,6 +50,7 @@ const CHIP_ICONS = { rating: ShieldCheck, only: ListFilter, hidden: Ban, hours: 
 
 export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) {
   const { tags, tagCounts, renameTag, recolorTag, setTagFilters, setTagRules, deleteTag } = useCatalogTags();
+  const { query, setQuery, searchable, matches } = useTagSearch(tags, open);
   const { config } = useConfig();
   const [openTag, setOpenTag] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
@@ -108,6 +111,7 @@ export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) 
             </DialogDescription>
           </DialogHeader>
 
+          {searchable && <TagSearchInput value={query} onChange={setQuery} />}
           {tags.length === 0 ? (
             <div className="rounded-xl border border-dashed px-4 py-8 text-center">
               <p className="text-sm font-medium">No tags yet</p>
@@ -117,7 +121,8 @@ export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) 
             </div>
           ) : (
             <div className="max-h-[65vh] space-y-2 overflow-y-auto pr-1">
-              {tags.map((t) => {
+              {matches.length === 0 && <NoTagMatches query={query} />}
+              {matches.map((t) => {
                 const count = tagCounts[t.name] || 0;
                 const profiles = profilesByTag.get(t.name.toLowerCase()) ?? [];
                 const hiddenFrom = hiddenFromByTag.get(t.name.toLowerCase()) ?? [];
@@ -162,6 +167,7 @@ export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) 
                           justRenamed.current = name;
                           renameTag(t.name, name);
                           setOpenTag(name);
+                          setQuery('');
                         }}
                         onRecolor={(color) => recolorTag(t.name, color)}
                         onFilters={(patch) => setTagFilters(t.name, patch)}
