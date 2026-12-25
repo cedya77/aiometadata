@@ -360,10 +360,12 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
       sourceList.catalogs
     ).entries;
     if (healed === entries) return;
-    setEntries(healed);
+    setEntries(prev => (prev === entries ? healed : prev));
     // Only carry the baseline along if nothing else had been edited yet,
     // otherwise healing would quietly mark real work as saved.
-    if (JSON.stringify(entries) === baseline) setBaseline(JSON.stringify(healed));
+    if (JSON.stringify(entries) === baseline) {
+      setBaseline(prev => (prev === baseline ? JSON.stringify(healed) : prev));
+    }
   }, [sourceList.catalogs, entries, baseline]);
 
   const identity = useMemo(
@@ -1188,7 +1190,7 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
     let converted = 0;
     let kept = 0;
 
-    setEntries(prev => prev.map(entry => {
+    const routed = entries.map((entry): BuilderEntry => {
       if (entryId !== undefined && entry.id !== entryId) return entry;
 
       if (entry.kind === 'classicRow') {
@@ -1233,7 +1235,8 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
           return { ...folder, sources };
         }),
       };
-    }));
+    });
+    setEntries(routed);
 
     if (rebuilt.length > 0) {
       setStagedBlueprints(prev => dedupeBlueprints([...prev, ...rebuilt]));
@@ -1250,7 +1253,7 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
         ? { description: `${kept} had no equivalent here and stay with the app.` }
         : undefined
     );
-  }, []);
+  }, [entries]);
 
   /** How much of the design the selected target would drop, for the warning. */
   const tileTotal = useMemo(
