@@ -13,7 +13,7 @@ import type { Descriptor } from './idsCodec';
 import { playCountOf, userConfiguration } from './dto';
 import { rewatchGapMs } from './bulkMarks';
 import { trackPreferencesOf, type TrackPreferences } from './trackDefaults';
-import { readUserConfiguration, writeUserConfiguration, writeWatchedPoint } from './userConfiguration';
+import { readUserConfiguration, writeUserConfiguration, writeWatchedPoint, type Fields } from './userConfiguration';
 
 const logger = consola.withTag('JellyfinPlaystate');
 
@@ -75,9 +75,10 @@ export async function savePlayedThreshold(userUUID: string, profileId: string | 
   forgetUserSettings(userUUID);
 }
 
-export async function saveUserConfiguration(userUUID: string, profile: string, sent: any): Promise<void> {
-  await writeUserConfiguration(userUUID, profile, sent);
+export async function saveUserConfiguration(userUUID: string, profile: string, sent: any, given: Fields | null): Promise<Fields> {
+  const held = await writeUserConfiguration(userUUID, profile, sent, given);
   forgetUserSettings(userUUID);
+  return held;
 }
 
 /** The share of a title played that counts as watched: the user's own setting, else the server's. */
