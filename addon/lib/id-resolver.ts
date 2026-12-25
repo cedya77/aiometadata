@@ -9,7 +9,7 @@ const redisIdCache: any = require('./redis-id-cache');
 const timingMetrics: any = require('./timing-metrics');
 const consola: any = require('consola');
 const { httpGet }: any = require('../utils/httpClient');
-const { mappings }: any = require('./id-mappings.js');
+const { mappings, currentIndexes }: any = require('./id-mappings.js');
 
 const logger: any = consola.withTag('ID-Resolver');
 
@@ -275,7 +275,7 @@ async function getExternalIdsFromImdb(imdbId: string, type: string): Promise<{ t
 }
 
 
-async function cachedTmdbGone(type: string, mapping: any, config: any): Promise<boolean> {
+async function cachedTmdbGone(type: string, mapping: any, config: any, resolvedFrom: unknown): Promise<boolean> {
   if (!mapping?.tmdb_id || (type !== 'movie' && type !== 'series')) return false;
   const { envInt } = require('../utils/envNumber');
   const age = Date.now() - Date.parse(mapping.updated_at ?? '');
@@ -283,7 +283,7 @@ async function cachedTmdbGone(type: string, mapping: any, config: any): Promise<
   try {
     const found = type === 'movie' ? await moviedb.movieInfo({ id: mapping.tmdb_id }, config) : await moviedb.tvInfo({ id: mapping.tmdb_id }, config);
     if (!found) return true;
-    await redisIdCache.saveIdMapping(type, mapping.tmdb_id, mapping.tvdb_id, mapping.imdb_id, mapping.tvmaze_id);
+    await redisIdCache.saveIdMapping(type, mapping.tmdb_id, mapping.tvdb_id, mapping.imdb_id, mapping.tvmaze_id, resolvedFrom);
   } catch (error: any) {
     logger.debug(`Could not recheck TMDB ${mapping.tmdb_id}: ${error?.message || error}`);
   }
@@ -292,6 +292,7 @@ async function cachedTmdbGone(type: string, mapping: any, config: any): Promise<
 
 async function resolveAllIds(stremioId: string, type: string, config: any, prefetchedIds: Record<string, any> = {}, targetProviders: string[] = []): Promise<AllIds | null> {
   const startTime = Date.now();
+  const resolvedFrom = currentIndexes();
   performanceStats.totalResolutions++;
   logger.debug(`Starting resolution for ${stremioId} (type: ${type})`);
   if (type !== 'movie' && type !== 'series' && type !== 'anime') {
@@ -376,7 +377,7 @@ async function resolveAllIds(stremioId: string, type: string, config: any, prefe
 
 
     let cachedMapping = listedAsOtherKind ? null : await redisIdCache.getCachedIdMapping(type, allIds.tmdbId, allIds.tvdbId, allIds.imdbId, allIds.tvmazeId);
-    if (cachedMapping && !allIds.tmdbId && await cachedTmdbGone(type, cachedMapping, config)) {
+    if (cachedMapping && !allIds.tmdbId && await cachedTmdbGone(type, cachedMapping, config, resolvedFrom)) {
       await redisIdCache.forgetIdMapping(type, cachedMapping);
       cachedMapping = null;
     }
@@ -410,7 +411,7 @@ async function resolveAllIds(stremioId: string, type: string, config: any, prefe
           logger.debug(`[Cache] Hit provided all target providers for ${stremioId} (took ${duration}ms)`);
           return allIds;
         }
-      } else {
+      } else if (!cachedMapping.lost || Date.now() < cachedMapping.retry_at) {
         performanceStats.cacheEarlyReturns++;
         const duration = Date.now() - startTime;
         timingMetrics.recordTiming('id_resolution_cache', duration, {
@@ -696,7 +697,9 @@ async function resolveAllIds(stremioId: string, type: string, config: any, prefe
         allIds.tmdbId,
         allIds.tvdbId,
         allIds.imdbId,
-        allIds.tvmazeId
+        allIds.tvmazeId,
+        resolvedFrom,
+        targetProviders.length === 0
       );
     }
 

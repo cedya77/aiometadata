@@ -3,12 +3,16 @@
 import { LRUCache } from 'lru-cache';
 import { envInt } from '../../utils/envNumber';
 
+const { currentIndexes }: any = require('../id-mappings');
+
 type Kind = 'movie' | 'series';
 
 const memo = new LRUCache<string, Record<string, any>>({
   max: envInt('JELLYFIN_RESUME_CACHE_MAX', 500, 1) * 10,
   ttl: envInt('JELLYFIN_ID_RESOLUTION_DAYS', 30, 1) * 24 * 60 * 60 * 1000,
 });
+
+let memoIndexes: unknown;
 
 function anchorOf(ids: { tvdb?: any; tmdb?: any }, kind: Kind): string | null {
   if (kind === 'movie') return ids?.tmdb ? `tmdb:${ids.tmdb}` : null;
@@ -23,6 +27,11 @@ export function identityFromIds(ids: { tvdb?: any; tmdb?: any }, kind: Kind): st
 }
 
 async function resolve(id: string, kind: Kind, config: any, targets: string[]): Promise<Record<string, any>> {
+  const indexes = currentIndexes();
+  if (indexes !== memoIndexes) {
+    memo.clear();
+    memoIndexes = indexes;
+  }
   const key = `${kind}:${id}:${targets.join(',')}`;
   const held = memo.get(key);
   if (held) return held;
@@ -30,7 +39,7 @@ async function resolve(id: string, kind: Kind, config: any, targets: string[]): 
     const { resolveAllIds } = require('../id-resolver');
     const all = await resolveAllIds(id, kind, config, {}, targets);
     const found = { imdb: all?.imdbId, tmdb: all?.tmdbId, tvdb: all?.tvdbId };
-    if (found.imdb || found.tmdb || found.tvdb) memo.set(key, found);
+    if (indexes === currentIndexes() && (found.imdb || found.tmdb || found.tvdb)) memo.set(key, found);
     return found;
   } catch {
     return {};
