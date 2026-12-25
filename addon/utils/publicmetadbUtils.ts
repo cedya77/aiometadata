@@ -473,7 +473,7 @@ async function parseResumeItems(
 
             return metaResult;
           },
-          undefined, { enableErrorCaching: true, maxRetries: 2, config }, stremioType as any, stremioType === 'series'
+          undefined, { enableErrorCaching: true, maxRetries: 2, config }, stremioType as any, stremioType === 'series', useShowPoster
         );
 
         return result?.meta || null;
