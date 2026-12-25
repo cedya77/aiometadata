@@ -6,6 +6,8 @@ const { toNuvioCollections } = require('./collectionBuilder/nuvioExport');
 const { toLayoutFile } = require('./collectionBuilder/layoutExport');
 const { buildBlueprintLookup } = require('./collectionBuilder/blueprintLookup');
 const { proxyCollectionImages } = require('./collectionBuilder/imageProxy');
+const { tagsAllow } = require('./collectionBuilder/tagScope');
+const { resolveManifestTags } = require('./getManifest');
 const { cacheSignatureSegment, getCollectionImagePrefix } = require('./posterCache/config');
 const { isAliasFeatureEnabled, getAliasForUuid } = require('./aliasResolver');
 const buildInfo = require('./buildInfo');
@@ -38,13 +40,21 @@ function buildIdentity(req, userUUID, config) {
   };
 }
 
-async function loadEntries(userUUID) {
+async function loadEntries(userUUID, rawTag) {
   const config = await database.getUserConfig(userUUID);
   if (!config) return { error: 'notFound' };
   let entries = Array.isArray(config.collections) ? config.collections : [];
+  const { tags } = resolveManifestTags(config, rawTag);
+  entries = entries.filter((entry) => tagsAllow({ show: tags }, entry?.tags));
   const prefix = config.collectionImagesViaCache ? getCollectionImagePrefix() : '';
   if (prefix) entries = proxyCollectionImages(entries, prefix, cacheSignatureSegment);
-  return { config, entries };
+  return { config, entries, tags };
+}
+
+/** Nuvio Mobile swaps its collections for whatever it imports, so a stale tag must not read as an empty list. */
+function sendNoMatch(res, tags) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(404).json({ err: `No collections are tagged ${tags.map((tag) => `"${tag}"`).join(' or ')}.` });
 }
 
 function sendJson(res, payload) {
@@ -59,12 +69,13 @@ function register(addon) {
   addon.get('/stremio/:userUUID/aiometadata-collections.json', async (req, res) => {
     const { userUUID } = req.params;
     try {
-      const { config, entries, error } = await loadEntries(userUUID);
+      const { config, entries, tags, error } = await loadEntries(userUUID, req.query.tag);
       if (error === 'notFound') {
         return res.status(404).json({ err: 'User configuration not found.' });
       }
 
       const output = toLayoutFile(entries, buildBlueprintLookup(config.catalogs));
+      if (tags.length > 0 && output.entries.length === 0) return sendNoMatch(res, tags);
       logger.debug(`Served ${output.entries.length} layout entries for ${userUUID.substring(0, 8)}`);
       sendJson(res, output);
     } catch (err) {
@@ -76,7 +87,7 @@ function register(addon) {
   addon.get('/stremio/:userUUID/nuvio-collections.json', async (req, res) => {
     const { userUUID } = req.params;
     try {
-      const { config, entries, error } = await loadEntries(userUUID);
+      const { config, entries, tags, error } = await loadEntries(userUUID, req.query.tag);
       if (error === 'notFound') {
         return res.status(404).json({ err: 'User configuration not found.' });
       }
@@ -84,6 +95,7 @@ function register(addon) {
       const identity = buildIdentity(req, userUUID, config);
       const blueprints = buildBlueprintLookup(config.catalogs);
       const { output } = toNuvioCollections(entries, identity, blueprints);
+      if (tags.length > 0 && output.length === 0) return sendNoMatch(res, tags);
       logger.debug(`Served ${output.length} Nuvio collections for ${userUUID.substring(0, 8)}`);
       sendJson(res, output);
     } catch (err) {

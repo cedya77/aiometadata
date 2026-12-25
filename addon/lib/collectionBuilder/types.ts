@@ -53,7 +53,7 @@ export interface CollectionDraft {
   focusGlowEnabled?: boolean;
   viewMode?: CollectionViewMode;
   showAllTab?: boolean;
-  /** Server users holding one of these see it; none means every user. */
+  /** Read by `tagsAllow`: whoever is limited to certain tags gets it only if it carries one of them. */
   tags?: string[];
   after?: CatalogAnchor;
   folders: FolderDraft[];

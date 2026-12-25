@@ -44,6 +44,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { TagChip } from '@/components/TagChip';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useConfig, type InstanceLimits } from '@/contexts/ConfigContext';
@@ -76,6 +77,7 @@ import {
 import { foldRows } from '@shared/homeOrder';
 import { toNuvioCollections } from '@shared/nuvioExport';
 import { toLayoutFile } from '@shared/layoutExport';
+import { tagsAllow } from '@shared/tagScope';
 import { proxyCollectionImages } from '@shared/imageProxy';
 import {
   groupMissingCatalogs,
@@ -243,6 +245,7 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [activeTab, setActiveTab] = useState('design');
   const [exportOpen, setExportOpen] = useState(false);
+  const [pickedExportTags, setPickedExportTags] = useState<string[]>([]);
   // Only consulted below @2xl, where the panes cannot sit side by side.
   const [mobilePane, setMobilePane] = useState<'entries' | 'editor' | 'preview'>('entries');
   const [view, setView] = useState<'build' | 'featured'>('build');
@@ -399,9 +402,35 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
     () => toNuvioCollections(exportEntries, identity, blueprints, { usePlaceholder }),
     [exportEntries, identity, blueprints, usePlaceholder]
   );
+
+  // Only tags something in this export carries, so a pick can never leave it empty.
+  const exportTagOptions = useMemo(
+    () => sortTags(config.tags ?? [])
+      .map(tag => ({
+        ...tag,
+        count: exportEntries.filter(entry => (target === 'jellyfin' || (entry.kind === 'collection' && entry.title.trim()))
+          && tagsAllow({ show: [tag.name] }, entry.tags)).length,
+      }))
+      .filter(tag => tag.count > 0),
+    [config.tags, exportEntries, target]
+  );
+  const exportTags = useMemo(
+    () => exportTagOptions.map(tag => tag.name).filter(name => pickedExportTags.includes(name)),
+    [exportTagOptions, pickedExportTags]
+  );
+  const taggedEntries = useMemo(
+    () => exportEntries.filter(entry => tagsAllow({ show: exportTags }, entry.tags)),
+    [exportEntries, exportTags]
+  );
   const json = useMemo(
-    () => JSON.stringify(target === 'nuvio' ? nuvioResult.output : toLayoutFile(exportEntries, blueprints), null, 2),
-    [target, nuvioResult, exportEntries, blueprints]
+    () => JSON.stringify(
+      target === 'nuvio'
+        ? toNuvioCollections(taggedEntries, identity, blueprints, { usePlaceholder }).output
+        : toLayoutFile(taggedEntries, blueprints),
+      null,
+      2
+    ),
+    [target, taggedEntries, identity, blueprints, usePlaceholder]
   );
 
   const notes: ExportNote[] = useMemo(
@@ -978,10 +1007,11 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
   });
 
   const hostedUrl = useMemo(() => {
-    const base = stripManifestSuffix(manifestUrl);
+    const base = stripManifestSuffix(manifestUrl).replace(/(\/t\/[^/]+)+$/, '');
     if (!base) return '';
-    return `${base}/${target === 'nuvio' ? 'nuvio-collections' : 'aiometadata-collections'}.json`;
-  }, [manifestUrl, target]);
+    const tagPath = exportTags.map(name => `/t/${encodeURIComponent(name)}`).join('');
+    return `${base}${tagPath}/${target === 'nuvio' ? 'nuvio-collections' : 'aiometadata-collections'}.json`;
+  }, [manifestUrl, target, exportTags]);
 
   // What a featured design was trimmed to survives a re-read of the same text.
   const [importSkip, setImportSkip] = useState<Set<string>>(() => new Set());
@@ -1020,7 +1050,8 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
       if (!response.ok) {
         let message = `The link returned ${response.status}.`;
         try {
-          message = JSON.parse(body)?.error || message;
+          const parsed = JSON.parse(body);
+          message = parsed?.error || parsed?.err || message;
         } catch {
           /* empty */
         }
@@ -1184,14 +1215,14 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
   }, [target]);
 
   /** Takes over client-resolved sources, in the narrowest scope the caller names. */
-  const convertNativeSources = useCallback((entryId?: string, folderId?: string) => {
+  const convertNativeSources = useCallback((entryIds?: string[], folderId?: string) => {
     const rebuilt: CatalogBlueprint[] = [];
     const convertedKeys: string[] = [];
     let converted = 0;
     let kept = 0;
 
     const routed = entries.map((entry): BuilderEntry => {
-      if (entryId !== undefined && entry.id !== entryId) return entry;
+      if (entryIds && !entryIds.includes(entry.id)) return entry;
 
       if (entry.kind === 'classicRow') {
         if (folderId !== undefined) return entry;
@@ -1255,27 +1286,16 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
     );
   }, [entries]);
 
-  /** How much of the design the selected target would drop, for the warning. */
-  const tileTotal = useMemo(
-    () => entries.reduce((sum, entry) => sum + (entry.kind === 'collection' ? entry.folders.length : 0), 0),
-    [entries]
-  );
-
-  /** Tiles the target still gets, but with nothing in them. A sourceless tile exports. */
-  const emptyTiles = useMemo(() => {
-    if (target === 'nuvio') {
-      return nuvioResult.output.reduce(
-        (sum, collection) => sum + collection.folders.filter(folder => folder.sources.length === 0).length,
-        0
-      );
-    }
-    return committedEntries.reduce(
-      (sum, entry) => sum + (entry.kind === 'collection'
-        ? entry.folders.filter(folder => folderSources(folder).every(isNativeSource)).length
-        : 0),
-      0
-    );
-  }, [target, nuvioResult, committedEntries]);
+  /** What the selected target would drop from the export or the design, for the warning. */
+  const losses = useMemo(() => {
+    const lost = exportOpen ? taggedEntries : committedEntries;
+    const tiles = lost.flatMap(entry => (entry.kind === 'collection' ? entry.folders : []));
+    return {
+      sources: lost.reduce((sum, entry) => sum + countStranded(entry), 0),
+      tiles: tiles.length,
+      emptyTiles: tiles.filter(folder => folderSources(folder).every(source => isStrandedNative(source, target))).length,
+    };
+  }, [exportOpen, taggedEntries, committedEntries, countStranded, target]);
 
   const strandedNative = useMemo(
     () => committedEntries.reduce((sum, entry) => sum + countStranded(entry), 0),
@@ -1427,7 +1447,7 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
   };
 
   // The layout file keeps every source as it is, so only the Nuvio export has anything to lose.
-  const exportLoses = target === 'nuvio' && strandedNative > 0;
+  const exportLoses = target === 'nuvio' && losses.sources > 0;
 
   const handleCopyUrl = async () => {
     if (exportLoses) {
@@ -1478,8 +1498,8 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
             </DialogTitle>
             <DialogDescription>
               {target === 'nuvio'
-                ? 'Every collection you have built, as Nuvio JSON.'
-                : 'Every collection and row you have built, folders inside folders included, for someone else to import into their AIOMetadata.'}
+                ? `${exportTags.length ? 'The collections with the tags you picked' : 'Every collection you have built'}, as Nuvio JSON.`
+                : `${exportTags.length ? 'The collections and rows with the tags you picked' : 'Every collection and row you have built'}, folders inside folders included, for someone else to import into their AIOMetadata.`}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 pt-2">
@@ -1513,6 +1533,37 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
                       )}
                     </div>
                   </div>
+
+                  {exportTagOptions.length > 0 && (
+                    <div className="space-y-1.5 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+                      <div role="group" aria-label="Tags to export" className="flex flex-wrap items-center gap-1.5">
+                        <span className="mr-1 text-xs font-medium">Only these tags</span>
+                        {exportTagOptions.map(tag => {
+                          const pressed = exportTags.includes(tag.name);
+                          return (
+                            <TagChip
+                              key={tag.name}
+                              name={tag.name}
+                              color={tag.color}
+                              suffix={tag.count}
+                              pressed={pressed}
+                              dimmed={exportTags.length > 0 && !pressed}
+                              onClick={() => setPickedExportTags(
+                                pressed ? exportTags.filter(name => name !== tag.name) : [...exportTags, tag.name]
+                              )}
+                            />
+                          );
+                        })}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {exportTags.length === 0
+                          ? 'Everything is exported. Pick tags to export only what carries one of them.'
+                          : 'Untagged entries are left out. The file and the link below both follow these tags.'}
+                        {target === 'nuvio' && exportTags.length > 0
+                          && ' Importing on Nuvio Mobile replaces every collection there, so pick all the tags you want at once. Nuvio TV keeps the ones it already has. If Nuvio has this addon installed with a tag, catalogs without that tag may not load.'}
+                      </p>
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge
@@ -2080,7 +2131,7 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
                       tagOptions={tagOptions}
                       onAddByTag={(folderId, tag) => addSourcesByTag(selected.id, folderId, tag)}
                       nativeCount={countNative(selected)}
-                      onConvertNative={folderId => convertNativeSources(selected.id, folderId)}
+                      onConvertNative={folderId => convertNativeSources([selected.id], folderId)}
                       selectedFolderId={selection.folderId}
                       onAddFolder={() => addFolderIn(selected.id)}
                       onRemoveFolder={() => {
@@ -2732,10 +2783,10 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
               <AlertTriangle className="h-4 w-4 text-amber-500" /> {strandedTarget.here} cannot serve most of this
             </DialogTitle>
             <DialogDescription>
-              {strandedNative} source{strandedNative === 1 ? '' : 's'} in this design{' '}
-              {strandedNative === 1 ? 'is' : 'are'} fetched by the app itself, and{' '}
-              {strandedTarget.here} has no equivalent. {emptyTiles > 0
-                ? `${emptyTiles} of ${tileTotal} tiles would come out empty.`
+              {losses.sources} source{losses.sources === 1 ? '' : 's'} in this {exportOpen ? 'export' : 'design'}{' '}
+              {losses.sources === 1 ? 'is' : 'are'} fetched by the app itself, and{' '}
+              {strandedTarget.here} has no equivalent. {losses.emptyTiles > 0
+                ? `${losses.emptyTiles} of ${losses.tiles} tiles would come out empty.`
                 : `Those sources are left out on ${strandedTarget.here}.`}
             </DialogDescription>
           </DialogHeader>
@@ -2756,7 +2807,7 @@ export function CollectionBuilderDialog({ isOpen, onClose, initialEntryId, start
                 <Tv className="mr-1.5 h-4 w-4" /> Build for {strandedTarget.other}
               </Button>
             )}
-            <Button onClick={() => { convertNativeSources(); setNativeBlockFor(null); }}>
+            <Button onClick={() => { convertNativeSources(exportOpen ? taggedEntries.map(entry => entry.id) : undefined); setNativeBlockFor(null); }}>
               <Replace className="mr-1.5 h-4 w-4" /> Route through AIOMetadata
             </Button>
           </div>
