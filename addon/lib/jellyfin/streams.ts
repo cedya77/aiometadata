@@ -657,12 +657,13 @@ function channelCount(value: unknown): number | undefined {
   return plain ? Number(plain[1]) : undefined;
 }
 
-const DV_BASE_RANGES: Record<number, string> = { 1: 'HDR10', 2: 'SDR', 4: 'HLG', 6: 'HDR10' };
+const DV_BASE_RANGES: Record<number, string> = { 1: 'HDR10', 2: 'SDR', 4: 'HLG' };
 
 const BASE_RANGES: Array<[RegExp, string]> = [
   [/hdr10\+/i, 'HDR10Plus'],
-  [/hdr10|\bhdr\b/i, 'HDR10'],
+  [/hdr10/i, 'HDR10'],
   [/hlg/i, 'HLG'],
+  [/\bhdr\b/i, 'HDR10'],
   [/\bsdr\b/i, 'SDR'],
 ];
 
@@ -670,6 +671,7 @@ function dolbyVisionType(tagged: string | undefined, profile?: number, compatibi
   if (profile === 5 || (profile === 10 && compatibilityId === 0)) return 'DOVI';
   if (profile === 7) return tagged === 'HDR10Plus' ? 'DOVIWithELHDR10Plus' : 'DOVIWithEL';
   const probed = compatibilityId === undefined ? undefined : DV_BASE_RANGES[compatibilityId];
+  if ((profile === 8 || profile === 10) && compatibilityId !== undefined && !probed) return 'DOVIInvalid';
   const base = probed === 'HDR10' && tagged === 'HDR10Plus' ? tagged : probed ?? tagged;
   return base ? `DOVIWith${base}` : 'DOVI';
 }
@@ -679,7 +681,8 @@ function videoRange(tags: string[], dvProfile?: number, dvCompatibilityId?: numb
   const tagged = BASE_RANGES.find(([re]) => re.test(joined))?.[1];
   const isDv = dvProfile !== undefined || /\bDV\b|dolby ?vision/i.test(joined);
   const type = isDv ? dolbyVisionType(tagged, dvProfile, dvCompatibilityId) : tagged ?? 'SDR';
-  return { VideoRange: type.endsWith('SDR') ? 'SDR' : 'HDR', VideoRangeType: type };
+  const base = type === 'DOVIInvalid' ? tagged : type;
+  return { VideoRange: base?.endsWith('SDR') ? 'SDR' : 'HDR', VideoRangeType: type };
 }
 
 const STREAM_FLAGS = {
@@ -706,7 +709,7 @@ function buildMediaStreams(playable: PlayableStream, original?: string | null): 
   const dvProfile = Number.isInteger(parsed.dvProfile) && parsed.dvProfile > 0 ? parsed.dvProfile : undefined;
   const dvCompatibilityId = dvProfile && Number.isInteger(parsed.dvCompatibilityId) && parsed.dvCompatibilityId >= 0 ? parsed.dvCompatibilityId : undefined;
   const range = videoRange(visual.length ? visual : [label], dvProfile, dvCompatibilityId);
-  const rangeTitle = range.VideoRangeType.replace('DOVIWith', 'DOVI ').replace('ELHDR', 'EL HDR');
+  const rangeTitle = range.VideoRangeType.replace('DOVIWith', 'DOVI ').replace('ELHDR', 'EL HDR').replace('Invalid', '');
 
   const streams: any[] = [{
     Type: 'Video',
