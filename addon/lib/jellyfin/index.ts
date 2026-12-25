@@ -328,6 +328,7 @@ async function playingSessions(userUUID: string, config: any, serverId: string, 
   });
   const sessions = await Promise.all(live.map(async (s) => {
     const viewer = profileById(config, userUUID, s.viewer ?? (s.profile || null));
+    if (!viewer) return null;
     const scoped = scopeConfigToProfile({ ...config }, userUUID, viewer.id);
     scoped.userUUID = userUUID;
     const item = await nowPlayingItem(userUUID, scoped, serverId, s.itemId, channel).catch(() => null);
@@ -362,7 +363,9 @@ function shelfConcurrency(): number {
 
 /** The profile a signed-in request belongs to, or the unrestricted user. */
 function sessionProfile(req: any, config: any): Profile {
-  return profileById(config, req.params.userUUID, req.jellyfin?.profileId ?? null);
+  const profile = profileById(config, req.params.userUUID, req.jellyfin?.profileId ?? null);
+  if (!profile) throw Object.assign(new Error('This user no longer exists'), { statusCode: 401 });
+  return profile;
 }
 
 /** The profile whose settings a request is for. The main user may name anyone; for the others any id but everyone's means their own. */
@@ -873,7 +876,13 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       return;
     }
 
-    await signIn(req, res, userUUID, config, profileById(config, userUUID, request.profileId));
+    const profile = profileById(config, userUUID, request.profileId);
+    if (!profile) {
+      res.status(401).json({ Message: 'Quick connect request is not approved' });
+      return;
+    }
+
+    await signIn(req, res, userUUID, config, profile);
   });
 
   router.post('/Sessions/Logout', async (req: any, res: any) => {
@@ -4856,7 +4865,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       const key = profileKey(scoped);
       if (keys.has(key)) continue;
       keys.add(key);
-      scopes.push({ key, profile: profileById(stored, userUUID, entry.id), config: scoped });
+      scopes.push({ key, profile: entry, config: scoped });
     }
     return scopes;
   };
@@ -5278,6 +5287,10 @@ export function register(addon: any, options: { loginRateLimit?: any; enabled?: 
 
     const config = verified ?? (await database.getUserConfig(userUUID).catch(() => null));
     const profile = profileById(config, userUUID, typeof req.body?.profile === 'string' ? req.body.profile : null);
+    if (!profile) {
+      res.status(404).json({ error: 'Save the configuration first, so this user exists on the server' });
+      return;
+    }
     const request = await authorizeQuickConnect(userUUID, String(req.body?.code ?? ''), profile.id);
     if (!request) {
       res.status(404).json({ error: 'No device is waiting with that code. Codes expire after a few minutes.' });
@@ -5328,7 +5341,7 @@ export function register(addon: any, options: { loginRateLimit?: any; enabled?: 
     const config = verified ?? (await database.getUserConfig(userUUID).catch(() => null));
     const wanted = typeof req.body?.profile === 'string' && req.body.profile ? req.body.profile : null;
     const profile = profileById(config, userUUID, wanted);
-    if (wanted && profile.id !== wanted) {
+    if (!profile) {
       res.status(404).json({ error: 'Save the configuration first, so this user exists on the server' });
       return;
     }
@@ -5349,6 +5362,10 @@ export function register(addon: any, options: { loginRateLimit?: any; enabled?: 
 
     const config = verified ?? (await database.getUserConfig(userUUID).catch(() => null));
     const requested = typeof req.body?.profile === 'string' && req.body.profile ? req.body.profile : null;
+    if (!profileById(config, userUUID, requested)) {
+      res.status(404).json({ error: 'Save the configuration first, so this user exists on the server' });
+      return;
+    }
     const scoped = scopeConfigToProfile(config, userUUID, requested);
     const { forgetImported } = require('./playstateSync');
     const removed = await forgetImported(userUUID, profileKey(scoped));
@@ -5374,6 +5391,10 @@ export function register(addon: any, options: { loginRateLimit?: any; enabled?: 
     }
     const config = verified ?? (await database.getUserConfig(userUUID).catch(() => null));
     const requested = typeof req.body?.profile === 'string' && req.body.profile ? req.body.profile : null;
+    if (!profileById(config, userUUID, requested)) {
+      res.status(404).json({ error: 'Save the configuration first, so this user exists on the server' });
+      return;
+    }
     const scoped = scopeConfigToProfile(config, userUUID, requested);
     const { importWatchlist } = require('./watchlist');
     const result = await importWatchlist(userUUID, scoped, services);
