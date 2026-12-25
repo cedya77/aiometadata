@@ -3,6 +3,7 @@
 import { createHash } from 'crypto';
 import { allowsUnrated, hasAgeRatingCap, passesAgeRating, resolveInstallFilters } from '../../utils/ageRating';
 import { normaliseJellyfinId } from './idsCodec';
+import { isPicturePath, pictureUploadsEnabled } from './pictures';
 import { isPinHash } from './pins';
 import { ACCOUNT_SERVICES, ACCOUNT_SERVICE_LIST, AccountService, accountOwner, credentialOf, trackerConfig, withAccountOwner } from '../accounts';
 import { liveTvPickOf } from './livetv/pick';
@@ -16,7 +17,7 @@ export interface Profile {
   id: string | null;
   name: string;
   userId: string;
-  /** An image address, or null when none is set. */
+  /** An image address or an uploaded picture's path, or null when none is set. */
   avatar: string | null;
   /** Profile tags this user is made of; none means every catalog. */
   tags: string[];
@@ -49,7 +50,7 @@ export function defaultUserName(config: any, userUUID: string): string {
 const IMAGE_URL = /^https?:\/\//i;
 
 function avatarOf(value: unknown): string | null {
-  return typeof value === 'string' && IMAGE_URL.test(value.trim()) ? value.trim() : null;
+  return typeof value === 'string' && (IMAGE_URL.test(value.trim()) || (isPicturePath(value) && pictureUploadsEnabled())) ? value.trim() : null;
 }
 
 /** Changes whenever the picture would, so a client drops its cached copy. */

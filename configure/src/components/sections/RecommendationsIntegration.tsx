@@ -19,6 +19,7 @@ import { useConfig } from '@/contexts/ConfigContext';
 import type { AppConfig, CatalogConfig } from '@/contexts/config';
 import { GEMINI_MODELS, isPresetModel, resolveCatalogModel, resolveGeminiModel } from '@/data/ai-models';
 import { useOpenRouterModels } from '@/hooks/useOpenRouterModels';
+import { isPicture } from '@/components/users/picture';
 
 /**
  * One catalog per kind. A mixed row is not offered on purpose: nothing in the
@@ -77,7 +78,6 @@ interface Viewer {
   note: string;
 }
 
-const IMAGE_URL = /^(https?:\/\/|data:image\/)/i;
 const TINTS = ['bg-sky-300', 'bg-amber-300', 'bg-violet-300', 'bg-emerald-300', 'bg-rose-300', 'bg-teal-300'];
 
 function segment(active: boolean): string {
@@ -87,7 +87,7 @@ function segment(active: boolean): string {
 }
 
 function Avatar({ viewer, index }: { viewer: Viewer; index: number }) {
-  if (viewer.avatar && IMAGE_URL.test(viewer.avatar)) {
+  if (isPicture(viewer.avatar)) {
     return <img src={viewer.avatar} alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" />;
   }
   return (

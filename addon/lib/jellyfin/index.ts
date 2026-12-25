@@ -65,6 +65,7 @@ import { keepsAnimeOnly, sourceFor } from './trackerSource';
 import { refreshSeriesIndex, seriesIndex, warmSeriesIndex } from './episodeIndex';
 import { authorizeQuickConnect, claimQuickConnect, initiateQuickConnect, quickConnectResult, readQuickConnect } from './quickConnect';
 import { playbackAllowed, viewingTimeZone } from './viewingHours';
+import { isPicturePath, sendPicture } from './pictures';
 import { avatarTag, everyoneUserId, keepsUnderProfileCap, listProfiles, profileById, profileByName, profileByUserId, profileKey, profileTags, scopeConfigToProfile, type Profile } from './profiles';
 import { itemSegments, segmentId, type SegmentType } from './segments';
 import { hasCreditDate, personByName, personCredits, resolvePerson, similarTitles } from './people';
@@ -354,6 +355,10 @@ function localAddress(req: any): string {
 
 function baseFor(req: any): string {
   return `${localAddress(req)}/jellyfin/${req.params.userUUID}`;
+}
+
+function avatarAddress(req: any, { avatar }: Profile): string | null {
+  return isPicturePath(avatar) ? `${localAddress(req)}${avatar}` : avatar;
 }
 
 /** Metas a shelf hydrates at once; each cold anime meta is several Jikan calls. */
@@ -794,6 +799,10 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       res.status(404).end();
       return;
     }
+    if (isPicturePath(profile.avatar)) {
+      await sendPicture(res, profile.avatar, 'no-cache');
+      return;
+    }
     res.redirect(302, profile.avatar);
   };
   router.get(['/Users/:userId/Images/Primary', '/Users/:userId/Images/Primary/:index'], (req: any, res: any) =>
@@ -943,7 +952,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     const serverId = serverIdFor(userUUID);
     res.json(await Promise.all(listProfiles(config, userUUID).map(async (profile) => ({
       user: await userFor(profile, serverId, undefined, { config, userUUID }),
-      avatar: profile.avatar,
+      avatar: avatarAddress(req, profile),
       hidden: false,
       needs: switchNeeds(req, profile),
     }))));
@@ -985,7 +994,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
         const row: any = byKey.get(user.key);
         return {
           user: await userFor(user.profile, serverId, undefined, { config, userUUID }),
-          avatar: user.profile.avatar,
+          avatar: avatarAddress(req, user.profile),
           hidden: false,
           locked: Boolean(user.profile.pin),
           historyOf: dashedGuid(user.key ? user.profile.userId : main.userId),

@@ -3239,6 +3239,15 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     default: false,
   },
   {
+    key: 'JELLYFIN_PICTURE_UPLOADS_ENABLED',
+    envVar: 'JELLYFIN_PICTURE_UPLOADS_ENABLED',
+    label: 'Profile Picture Uploads',
+    description: 'Let anyone with a configuration on this server upload profile pictures, which are kept in its database and served from its address. Leave it off on a public server. Switching it off hides the pictures already uploaded without deleting them; pictures set by link are not affected.',
+    category: 'Features',
+    type: 'boolean',
+    default: false,
+  },
+  {
     key: 'JELLYFIN_CATALOG_LENGTH_TTL',
     envVar: 'JELLYFIN_CATALOG_LENGTH_TTL',
     label: 'Catalog Length Memory (seconds)',

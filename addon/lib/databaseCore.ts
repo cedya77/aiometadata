@@ -1160,6 +1160,8 @@ export class DatabaseCore {
     const previousAppPassword = newAppPassword ? previousConfig?.jellyfinAppPassword : undefined;
     const pinChanged = hasUsers ? await require('./jellyfin/pins').securePins(normalizedConfig, previousConfig) : [];
 
+    await require('./jellyfin/pictures').securePictures(userUUID, normalizedConfig);
+
     if (normalizedConfig && Array.isArray(normalizedConfig.notificationLinks)) {
       normalizedConfig = { ...normalizedConfig, notificationLinks: require('./notifications/links').stampLinks(normalizedConfig.notificationLinks) };
     }
@@ -1206,6 +1208,8 @@ export class DatabaseCore {
     }
 
     await require('./configCache').del(userUUID).catch(() => undefined);
+
+    await require('./jellyfin/pictures').dropUnusedPictures(userUUID);
 
     // A replaced client password signs every client out.
     if (previousAppPassword && previousAppPassword !== newAppPassword) {

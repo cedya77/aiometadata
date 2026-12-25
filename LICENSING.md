@@ -69,6 +69,7 @@ whole folder):
 - `configure/src/components/users/Face.tsx`
 - `configure/src/components/users/HouseholdUsers.tsx`
 - `configure/src/components/users/InstallLinks.tsx`
+- `configure/src/components/users/picture.ts`
 - `configure/src/hooks/useDashboardQueries.ts`
 - `configure/src/hooks/useJellyfinServer.ts`
 - `configure/src/hooks/useMediaServerStatus.ts`

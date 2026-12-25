@@ -50,10 +50,13 @@ function withoutManagerSecrets(
   };
 }
 
+const withoutPhoto = (avatar?: string) => (avatar?.startsWith('data:') ? undefined : avatar);
+
 export function exportConfigFile(
   config: AppConfig,
   { addonVersion, excludeApiKeys }: ExportConfigOptions
 ): ExportConfigResult {
+  const jellyfinUsers = config.jellyfinUsers?.map((user) => ({ ...user, avatar: withoutPhoto(user.avatar) }));
   const configToExport: AppConfig = {
     ...config,
     apiKeys: excludeApiKeys ? emptyApiKeys : { ...config.apiKeys },
@@ -65,8 +68,10 @@ export function exportConfigFile(
     ...(excludeApiKeys && config.notificationLinks
       ? { notificationLinks: config.notificationLinks.map(({ url: _url, secret: _secret, voiceMonkey, ...link }) => ({ ...link, ...(voiceMonkey ? { voiceMonkey: { ...voiceMonkey, token: '' } } : {}) })) }
       : {}),
-    ...(excludeApiKeys && config.jellyfinUsers
-      ? { jellyfinUsers: config.jellyfinUsers.map(({ pin: _pin, ...user }) => (user.accounts ? { ...user, accounts: { ...user.accounts, apiKeys: {} } } : user)) }
+    jellyfinUserAvatar: withoutPhoto(config.jellyfinUserAvatar),
+    ...(jellyfinUsers ? { jellyfinUsers } : {}),
+    ...(excludeApiKeys && jellyfinUsers
+      ? { jellyfinUsers: jellyfinUsers.map(({ pin: _pin, ...user }) => (user.accounts ? { ...user, accounts: { ...user.accounts, apiKeys: {} } } : user)) }
       : {}),
   };
 

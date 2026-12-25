@@ -9,6 +9,7 @@ export interface JellyfinServer {
   loaded: boolean;
   enabled: boolean;
   liveTv: boolean;
+  pictureUploads: boolean;
   baseUrl: string;
   resolveOnOpen: ResolveOnOpenMode;
   upcomingMode: UpcomingMode;
@@ -45,6 +46,7 @@ export function useJellyfinServer(active = true): JellyfinServer {
     loaded: isSuccess,
     enabled: Boolean(data?.jellyfinEnabled),
     liveTv: Boolean(data?.jellyfinLiveTv),
+    pictureUploads: data?.jellyfinPictureUploads === true,
     baseUrl,
     resolveOnOpen: pick(data?.jellyfinResolveOnOpen, ['user', 'always', 'never'] as const, 'user'),
     upcomingMode: pick(data?.jellyfinUpcomingMode, ['user', 'caught-up', 'airing'] as const, 'user'),

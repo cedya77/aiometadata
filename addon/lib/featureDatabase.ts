@@ -9,9 +9,14 @@ import { DatabaseCore, PLAYSTATE_KEY_BATCH } from './databaseCore';
 
 const logger = consola.withTag('Database');
 
+const PICTURE_IN_USE = `EXISTS (
+  SELECT 1 FROM user_configs c WHERE c.user_uuid = profile_pictures.user_uuid AND CAST(c.config_data AS TEXT) LIKE '%' || profile_pictures.hash || '%'
+)`;
+
 export class FeatureDatabase extends DatabaseCore {
   protected async deleteFeatureData(userUUID: string): Promise<void> {
     await this.deleteCalendarFeed(userUUID, null).catch(() => undefined);
+    await this.deleteUnusedPictures(userUUID, Date.now() + 1).catch(() => undefined);
     await this.deletePushSubscriptions(userUUID).catch(() => undefined);
     await this.deleteTrackerMatches(userUUID).catch(() => undefined);
     await this.deleteLeftOut(userUUID).catch(() => undefined);
@@ -894,6 +899,37 @@ export class FeatureDatabase extends DatabaseCore {
     await this.runQuery(query, [userUUID, profile]);
   }
 
+  async savePicture(userUUID: string, hash: string, mime: string, data: string): Promise<void> {
+    const values = this.type === 'sqlite' ? '?, ?, ?, ?, ?' : '$1, $2, $3, $4, $5';
+    await this.runQuery(
+      `INSERT INTO profile_pictures (user_uuid, hash, mime, data, used_at) VALUES (${values})
+       ON CONFLICT (user_uuid, hash) DO UPDATE SET used_at = EXCLUDED.used_at`,
+      [userUUID, hash, mime, data, Date.now()]
+    );
+  }
+
+  async adoptPicture(userUUID: string, hash: string): Promise<boolean> {
+    const picture = await this.getPicture(hash);
+    if (!picture) return false;
+    await this.savePicture(userUUID, hash, picture.mime, picture.data);
+    return true;
+  }
+
+  async getPicture(hash: string): Promise<{ mime: string; data: string } | null> {
+    const [row] = await this.allPrimaryQuery(`SELECT mime, data FROM profile_pictures WHERE hash = ${this.type === 'sqlite' ? '?' : '$1'} LIMIT 1`, [hash]);
+    return row ?? null;
+  }
+
+  async notePicturesUsed(userUUID: string): Promise<void> {
+    const [time, uuid] = this.type === 'sqlite' ? ['?', '?'] : ['$1', '$2'];
+    await this.runQuery(`UPDATE profile_pictures SET used_at = ${time} WHERE user_uuid = ${uuid} AND ${PICTURE_IN_USE}`, [Date.now(), userUUID]);
+  }
+
+  async deleteUnusedPictures(userUUID: string, before: number): Promise<void> {
+    const [uuid, time] = this.type === 'sqlite' ? ['?', '?'] : ['$1', '$2'];
+    await this.runQuery(`DELETE FROM profile_pictures WHERE user_uuid = ${uuid} AND used_at < ${time} AND NOT ${PICTURE_IN_USE}`, [userUUID, before]);
+  }
+
   async getPushKeys(): Promise<{ publicKey: string; privateKey: string } | null> {
     const query = this.type === 'sqlite'
       ? 'SELECT public_key, private_key FROM jellyfin_push_keys WHERE id = ?'
@@ -1168,6 +1204,15 @@ const FEATURE_SQLITE_TABLES = [
         PRIMARY KEY (series_id, season, episode, kind)
       )`,
       `CREATE INDEX IF NOT EXISTS idx_jellyfin_fingerprints_updated ON jellyfin_fingerprints(updated_at)`,
+      `CREATE TABLE IF NOT EXISTS profile_pictures (
+        user_uuid TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        data TEXT NOT NULL,
+        used_at INTEGER NOT NULL,
+        PRIMARY KEY (user_uuid, hash)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_profile_pictures_hash ON profile_pictures(hash)`,
       `CREATE TABLE IF NOT EXISTS jellyfin_calendar_feeds (
         user_uuid TEXT NOT NULL,
         profile TEXT NOT NULL DEFAULT '',
@@ -1306,6 +1351,15 @@ const FEATURE_POSTGRES_TABLES = [
         PRIMARY KEY (series_id, season, episode, kind)
       )`,
       `CREATE INDEX IF NOT EXISTS idx_jellyfin_fingerprints_updated ON jellyfin_fingerprints(updated_at)`,
+      `CREATE TABLE IF NOT EXISTS profile_pictures (
+        user_uuid VARCHAR(64) NOT NULL,
+        hash VARCHAR(64) NOT NULL,
+        mime VARCHAR(32) NOT NULL,
+        data TEXT NOT NULL,
+        used_at BIGINT NOT NULL,
+        PRIMARY KEY (user_uuid, hash)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_profile_pictures_hash ON profile_pictures(hash)`,
       `CREATE TABLE IF NOT EXISTS jellyfin_calendar_feeds (
         user_uuid VARCHAR(64) NOT NULL,
         profile TEXT NOT NULL DEFAULT '',

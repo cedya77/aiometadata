@@ -46,7 +46,7 @@ The server shows a list of users on the sign-in screen, the way a household's Je
 - **Accounts.** A user who is someone else can connect their own Simkl, MDBList, PublicMetaDB, AniList and MyAnimeList. Once any is connected, everything they play, mark, drop or heart goes to those accounts alone, their shelves read from them, and your trackers are neither read nor written for them. Each account has its own **Watch tracking** switch and **Movies** and **Series** filters; **It counts as watched** in **Watch Tracking** applies to everyone. Simkl can be connected with a PIN typed on the user's own phone. **You, on fewer catalogs** can't be picked while accounts are connected.
 - **Continue Watching from**, **Watchlist** and **Skip intro and credits**, explained in the sections below. Each card carries its own copies, so a user who is you can still read a different watchlist shelf or a different skip source.
 - **Jellyfin.** The **Jellyfin** part of the card holds the user's PIN, a stream addon and skip source of their own, and when a title counts as watched for them. The stream addon and skip source in step 3 of the **Jellyfin** tab are everyone's, yours included, until a card sets its own.
-- **Picture.** Click the avatar to set an image URL.
+- **Picture.** Click the avatar to set an image URL, or to upload a picture where the server allows it (`JELLYFIN_PICTURE_UPLOADS_ENABLED`). An uploaded picture is cropped to a square and kept on this server, so an exported configuration does not carry it to another one.
 
 A user is stored in the configuration and reaches the client once the configuration is saved.
 
@@ -330,6 +330,7 @@ All of these are in the dashboard under **Server**, or as environment variables,
 | Setting | Default | What it does |
 |---|---|---|
 | `JELLYFIN_API_ENABLED` | `false` | Serve the Jellyfin API at `/jellyfin/<configuration>`. |
+| `JELLYFIN_PICTURE_UPLOADS_ENABLED` | `false` | Let people upload profile pictures, kept in this server's database. Leave it off on a public server. Switching it off hides pictures already uploaded without deleting them. |
 | `JELLYFIN_CUSTOM_CSS` | | CSS for Jellyfin web clients. |
 | `JELLYFIN_APP_CUSTOM_CSS` | | CSS for the AIOStreams apps. |
 | `JELLYFIN_TOKEN_TTL` (env) | `2592000` | How long a sign-in lasts unused, in seconds. |

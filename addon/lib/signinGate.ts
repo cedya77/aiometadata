@@ -19,7 +19,7 @@ const OPEN_API_PATHS = new Set([
 ]);
 
 /** Written into the meta we serve, so clients fetch these with no session. */
-const OPEN_API_PREFIXES = ['/api/image/'];
+const OPEN_API_PREFIXES = ['/api/image/', '/api/avatars/'];
 
 const PROTECTED_PATHS = new Set(['/mal/disconnect', '/anilist/disconnect']);
 
