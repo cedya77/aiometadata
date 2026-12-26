@@ -281,11 +281,14 @@ const ANILIST_STATUS_OPTIONS = [
 
 const ANILIST_SEASON_OPTIONS = [
   { value: 'CURRENT', label: 'This Season' },
+  { value: 'NEXT', label: 'Next Season' },
   { value: 'WINTER', label: 'Winter' },
   { value: 'SPRING', label: 'Spring' },
   { value: 'SUMMER', label: 'Summer' },
   { value: 'FALL', label: 'Fall' },
 ] as const;
+
+const isRelativeSeason = (season: string) => season === 'CURRENT' || season === 'NEXT';
 
 const MAL_SEASON_OPTIONS = [
   { value: 'CURRENT', label: 'This Season' },
@@ -3027,6 +3030,7 @@ export function DiscoverBuilderDialog({ isOpen, onClose, editingCatalog, customi
         ...(editingCatalog?.mergedInto && { mergedInto: editingCatalog.mergedInto }),
         ...(displayType && { displayType }),
         metadata: {
+          ...editingCatalog?.metadata,
           description: `${sourceLabel} Discover (${discoverMediaType})`,
           url: discoverUrl,
           discover: {
@@ -3340,7 +3344,7 @@ export function DiscoverBuilderDialog({ isOpen, onClose, editingCatalog, customi
                           onValueChange={(v) => {
                             const next = v === NONE_VALUE ? '' : v;
                             setAnilistSeason(next);
-                            if (next === 'CURRENT') setAnilistSeasonYear('');
+                            if (isRelativeSeason(next)) setAnilistSeasonYear('');
                           }}
                         >
                           <SelectTrigger><SelectValue /></SelectTrigger>
@@ -3357,9 +3361,9 @@ export function DiscoverBuilderDialog({ isOpen, onClose, editingCatalog, customi
                           type="number"
                           min={1900}
                           max={2100}
-                          placeholder={anilistSeason === 'CURRENT' ? 'Auto (current year)' : 'Any'}
-                          value={anilistSeason === 'CURRENT' ? '' : anilistSeasonYear}
-                          disabled={anilistSeason === 'CURRENT'}
+                          placeholder={isRelativeSeason(anilistSeason) ? 'Auto' : 'Any'}
+                          value={isRelativeSeason(anilistSeason) ? '' : anilistSeasonYear}
+                          disabled={isRelativeSeason(anilistSeason)}
                           onChange={(e) => setAnilistSeasonYear(e.target.value)}
                         />
                       </div>

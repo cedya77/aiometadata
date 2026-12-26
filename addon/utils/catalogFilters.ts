@@ -4,6 +4,7 @@ import consola from 'consola';
 import { createHash } from 'crypto';
 import { allowsUnrated, hasAgeRatingCap, passesAgeRating } from './ageRating';
 import { trackerConfig } from '../lib/accounts';
+import { getDiscoverParams } from '../lib/discoverCatalogSignature';
 import { keywordMatcher, type KeywordMatcher } from './keywordPatterns';
 const logger = consola.withTag('CatalogFilters');
 
@@ -21,6 +22,19 @@ function isHideWatchedExcluded(cleanId: string): boolean {
 const UNRELEASED_STATUSES = new Set([
   'not yet aired', 'upcoming', 'not_yet_released', 'planned', 'unreleased', 'tba',
 ]);
+
+/** Lists only titles still to come, so the global "hide unreleased" settings would empty it. */
+function listsOnlyUpcoming(cleanId: string, catalogConfig: any): boolean {
+  if (cleanId === 'mal.upcoming') return true;
+  const params = getDiscoverParams(catalogConfig);
+  return params?.season === 'NEXT' || params?.status === 'NOT_YET_RELEASED' || params?.status === 'upcoming';
+}
+
+function hidesUnreleased(setting: 'hideUnreleasedDigital' | 'hideUnreleasedShows', { config, catalogConfig, cleanId }: Omit<CatalogFilterOptions, 'type'>): boolean {
+  if (['search', 'people_search', 'gemini.search'].includes(cleanId)) return !!config[`${setting}Search`];
+  const own = catalogConfig?.metadata?.[setting];
+  return own !== undefined ? !!own : !!config[setting] && !listsOnlyUpcoming(cleanId, catalogConfig);
+}
 
 /** A show that has not aired, by its status or a first air date still ahead. */
 function isUnreleasedShow(meta: any, now: Date = new Date()): boolean {
@@ -67,21 +81,10 @@ function watchedConfig(config: any): any {
 }
 
 function catalogFiltersActive({ config, catalogConfig, cleanId }: Omit<CatalogFilterOptions, 'type'>): boolean {
-  const isSearch = ['search', 'people_search', 'gemini.search'].includes(cleanId);
-
   if (hasAgeRatingCap(config)) return true;
 
-  const catalogHideDigital = catalogConfig?.metadata?.hideUnreleasedDigital;
-  const hideUnreleasedDigital = isSearch
-    ? !!config.hideUnreleasedDigitalSearch
-    : (catalogHideDigital !== undefined ? catalogHideDigital : !!config.hideUnreleasedDigital);
-  if (hideUnreleasedDigital) return true;
-
-  const catalogHideShows = catalogConfig?.metadata?.hideUnreleasedShows;
-  const hideUnreleasedShows = isSearch
-    ? !!config.hideUnreleasedShowsSearch
-    : (catalogHideShows !== undefined ? catalogHideShows : !!config.hideUnreleasedShows);
-  if (hideUnreleasedShows) return true;
+  if (hidesUnreleased('hideUnreleasedDigital', { config, catalogConfig, cleanId })) return true;
+  if (hidesUnreleased('hideUnreleasedShows', { config, catalogConfig, cleanId })) return true;
 
   if (!isHideWatchedExcluded(cleanId)) {
     const tracked = watchedConfig(config);
@@ -142,12 +145,7 @@ async function applyCatalogFilters(metas: any[], { type, config, catalogConfig, 
   // A Jellyfin user with accounts of their own hides what they watched, not what you did.
   const tracked = watchedConfig(config);
 
-  const catalogHideDigital = catalogConfig?.metadata?.hideUnreleasedDigital;
-  const hideUnreleasedDigital = isSearch
-    ? !!config.hideUnreleasedDigitalSearch
-    : (catalogHideDigital !== undefined ? catalogHideDigital : !!config.hideUnreleasedDigital);
-
-  if (hideUnreleasedDigital) {
+  if (hidesUnreleased('hideUnreleasedDigital', { config, catalogConfig, cleanId })) {
     const { isReleasedDigitally } = require('./parseProps');
     const before = metas.length;
     metas = metas.filter(meta => meta.type !== 'movie' || isReleasedDigitally(meta));
@@ -156,12 +154,7 @@ async function applyCatalogFilters(metas: any[], { type, config, catalogConfig, 
     }
   }
 
-  const catalogHideShows = catalogConfig?.metadata?.hideUnreleasedShows;
-  const hideUnreleasedShows = isSearch
-    ? !!config.hideUnreleasedShowsSearch
-    : (catalogHideShows !== undefined ? catalogHideShows : !!config.hideUnreleasedShows);
-
-  if (hideUnreleasedShows) {
+  if (hidesUnreleased('hideUnreleasedShows', { config, catalogConfig, cleanId })) {
     const now = new Date();
     const before = metas.length;
     metas = metas.filter(meta => meta.type !== 'series' || !isUnreleasedShow(meta, now));

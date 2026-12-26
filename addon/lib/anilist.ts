@@ -2,6 +2,7 @@
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 const { httpPost } = require('../utils/httpClient');
 const { cacheWrapGlobal } = require('./getCache');
+const { withResolvedSeason } = require('./animeSeason');
 const { anilistRequiresAuth } = require('../utils/anilistAccess');
 
 /** Artwork cache keys carry no user, so an empty answer to a tokenless request
@@ -945,7 +946,7 @@ class AniListAPI {
    *   sort            - MediaSort enum value (e.g. TRENDING_DESC)
    *   format_in       - comma-separated MediaFormat values (e.g. "TV,ONA,MOVIE")
    *   status          - MediaStatus enum value
-   *   season          - MediaSeason enum value
+   *   season          - MediaSeason enum value, or CURRENT / NEXT
    *   seasonYear      - integer year
    *   countryOfOrigin - CountryCode (JP, KR, CN, TW)
    *   studios         - comma-separated AniList studio IDs
@@ -995,26 +996,16 @@ class AniListAPI {
       mediaFilters.push('status: $status');
     }
 
-    let resolvedSeason = params.season;
-    let resolvedSeasonYear = params.seasonYear;
-    if (resolvedSeason === 'CURRENT') {
-      const now = new Date();
-      const month = now.getUTCMonth() + 1;
-      if (month >= 4 && month <= 6) resolvedSeason = 'SPRING';
-      else if (month >= 7 && month <= 9) resolvedSeason = 'SUMMER';
-      else if (month >= 10 && month <= 12) resolvedSeason = 'FALL';
-      else resolvedSeason = 'WINTER';
-      resolvedSeasonYear = now.getUTCFullYear();
-    }
-    if (resolvedSeason) {
+    const { season, seasonYear } = withResolvedSeason(params);
+    if (season) {
       variableDeclarations.push('$season: MediaSeason');
-      variables.season = resolvedSeason;
+      variables.season = season;
       mediaFilters.push('season: $season');
     }
 
-    if (resolvedSeasonYear) {
+    if (seasonYear) {
       variableDeclarations.push('$seasonYear: Int');
-      variables.seasonYear = Number(resolvedSeasonYear);
+      variables.seasonYear = Number(seasonYear);
       mediaFilters.push('seasonYear: $seasonYear');
     }
 

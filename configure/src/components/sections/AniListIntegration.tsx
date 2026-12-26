@@ -11,7 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { ExternalLink, CheckCircle2, XCircle, Loader2, List, Download, Link2, KeyRound, Sparkles, TrendingUp, UserSearch, Bookmark } from 'lucide-react';
+import { ExternalLink, CheckCircle2, XCircle, Loader2, List, Download, Link2, KeyRound, Sparkles, TrendingUp, UserSearch, Bookmark, CalendarDays, CalendarClock } from 'lucide-react';
 import { toast } from "sonner";
 
 // Interface for AniList list data
@@ -20,6 +20,52 @@ interface AniListList {
   isCustomList: boolean;
   entryCount: number;
 }
+
+function seasonCatalog(id: string, name: string, season: 'CURRENT' | 'NEXT'): CatalogConfig {
+  return {
+    id: `anilist.discover.anime.${id}`,
+    name,
+    type: 'anime',
+    enabled: true,
+    showInHome: true,
+    source: 'anilist',
+    metadata: {
+      description: 'ANILIST Discover (anime)',
+      url: 'https://anilist.co/search/anime',
+      discover: {
+        version: 2,
+        source: 'anilist',
+        mediaType: 'anime',
+        params: { sort: 'POPULARITY_DESC', season, isAdult: false },
+        formState: { catalogName: name, discoverSource: 'anilist', sortBy: 'POPULARITY_DESC', anilistSeason: season, anilistIsAdult: false },
+      },
+    },
+  };
+}
+
+const READY_MADE_CATALOGS: { label: string; title: string; description: string; icon: typeof TrendingUp; catalog: CatalogConfig }[] = [
+  {
+    label: 'Trending',
+    title: 'Trending Anime',
+    description: 'Add a catalog of currently trending anime from AniList (no account required).',
+    icon: TrendingUp,
+    catalog: { id: 'anilist.trending', name: 'AniList Trending', type: 'anime', enabled: true, showInHome: true, source: 'anilist' },
+  },
+  {
+    label: 'This Season',
+    title: 'Popular This Season',
+    description: "Add a catalog of the current season's most popular anime. It moves to the new season by itself (no account required).",
+    icon: CalendarDays,
+    catalog: seasonCatalog('this_season', 'AniList This Season', 'CURRENT'),
+  },
+  {
+    label: 'Next Season',
+    title: 'Upcoming Next Season',
+    description: "Add a catalog of next season's most anticipated anime. It moves to the new season by itself (no account required).",
+    icon: CalendarClock,
+    catalog: seasonCatalog('next_season', 'AniList Next Season', 'NEXT'),
+  },
+];
 
 interface AniListIntegrationProps {
   isOpen: boolean;
@@ -661,64 +707,49 @@ export function AniListIntegration({ isOpen, onClose }: AniListIntegrationProps)
             </CardContent>
           </Card>
 
-          {/* Trending Anime Catalog */}
-          <Card className="bg-gradient-to-br from-sky-500/10 via-card/80 to-card/80 border-sky-400/20">
-            <CardHeader className="flex-row items-start gap-3 sm:gap-4 space-y-0 p-4 sm:p-6">
-              <div className="shrink-0 h-10 w-10 rounded-lg bg-sky-500/15 text-sky-300 flex items-center justify-center ring-1 ring-sky-400/20">
-                <TrendingUp className="h-5 w-5" />
-              </div>
-              <div className="flex-1 min-w-0 space-y-1.5">
-                <CardTitle>Trending Anime</CardTitle>
-                <CardDescription>
-                  Add a catalog of currently trending anime from AniList (no account required).
-                </CardDescription>
-              </div>
-            </CardHeader>
-            <CardContent>
-              {config.catalogs.some(c => c.id === 'anilist.trending') ? (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-green-600">
-                    <CheckCircle2 className="h-5 w-5" />
-                    <span className="font-medium">Trending catalog is already added</span>
-                  </div>
-                  <Button
-                    variant="destructive"
-                    onClick={() => {
-                      setConfig(prev => ({
-                        ...prev,
-                        catalogs: prev.catalogs.filter(c => c.id !== 'anilist.trending')
-                      }));
-                      toast.success("Trending catalog removed");
-                    }}
-                  >
-                    Remove Trending Catalog
-                  </Button>
+          {READY_MADE_CATALOGS.map(({ label, title, description, icon: Icon, catalog }) => (
+            <Card key={catalog.id} className="bg-gradient-to-br from-sky-500/10 via-card/80 to-card/80 border-sky-400/20">
+              <CardHeader className="flex-row items-start gap-3 sm:gap-4 space-y-0 p-4 sm:p-6">
+                <div className="shrink-0 h-10 w-10 rounded-lg bg-sky-500/15 text-sky-300 flex items-center justify-center ring-1 ring-sky-400/20">
+                  <Icon className="h-5 w-5" />
                 </div>
-              ) : (
-                <Button
-                  onClick={() => {
-                    const newCatalog: CatalogConfig = {
-                      id: 'anilist.trending',
-                      name: 'AniList Trending',
-                      type: 'anime',
-                      enabled: true,
-                      showInHome: true,
-                      source: 'anilist',
-                    };
-                    setConfig(prev => ({
-                      ...prev,
-                      catalogs: [...prev.catalogs, newCatalog]
-                    }));
-                    toast.success("Trending catalog added");
-                  }}
-                  className="w-full sm:w-auto"
-                >
-                  <Download className="h-4 w-4 mr-2" />
-                  Add Trending Catalog
-                </Button>
-              )}
-            </CardContent>
-          </Card>
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <CardTitle>{title}</CardTitle>
+                  <CardDescription>{description}</CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {config.catalogs.some(c => c.id === catalog.id) ? (
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2 text-green-600">
+                      <CheckCircle2 className="h-5 w-5" />
+                      <span className="font-medium">{label} catalog is already added</span>
+                    </div>
+                    <Button
+                      variant="destructive"
+                      onClick={() => {
+                        setConfig(prev => ({ ...prev, catalogs: prev.catalogs.filter(c => c.id !== catalog.id) }));
+                        toast.success(`${label} catalog removed`);
+                      }}
+                    >
+                      Remove {label} Catalog
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    onClick={() => {
+                      setConfig(prev => ({ ...prev, catalogs: [...prev.catalogs, structuredClone(catalog)] }));
+                      toast.success(`${label} catalog added`);
+                    }}
+                    className="w-full sm:w-auto"
+                  >
+                    <Download className="h-4 w-4 mr-2" />
+                    Add {label} Catalog
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          ))}
 
           {/* Import Public User Lists Section */}
           <Card className="bg-gradient-to-br from-sky-500/10 via-card/80 to-card/80 border-sky-400/20">

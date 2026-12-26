@@ -141,7 +141,7 @@ Static params:
 - genre_in / genre_not_in: comma-separated strings from: ${listValues(SCHEMA.anilist.anime.genres)}
 - tag_in / tag_not_in: comma-separated AniList tag names. Common examples: ${listValues(SCHEMA.anilist.anime.tags)}
 - format_in: comma-separated from: ${listValues(SCHEMA.anilist.anime.formats)}
-- season: ${listValues(SCHEMA.anilist.anime.seasons)}
+- season: ${listValues(SCHEMA.anilist.anime.seasons)}. CURRENT and NEXT follow the calendar; omit seasonYear with them.
 - seasonYear: integer (e.g. 2024)
 - For decade/year ranges, do NOT repeat seasonYear. Use startDate_greater/startDate_lesser instead. Example: "2010s anime movies" -> startDate_greater: "20100101", startDate_lesser: "20191231", format_in: "MOVIE".
 - status: single value from ${listValues(SCHEMA.anilist.anime.statuses)}. Omit for broad requests like "best" or "must watch" unless the user explicitly asks for airing/finished/upcoming.
