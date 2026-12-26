@@ -16,7 +16,7 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       version: ${{ steps.release.outputs.version }}
     steps:
-      - uses: googleapis/release-please-action@v4
+      - uses: googleapis/release-please-action@v5
         id: release
         with:
           # Optional: customize the release type (node for Node.js projects)
@@ -27,7 +27,7 @@ jobs:
       # The logic below will be executed when a release is created
       - name: Checkout code
         if: ${{ steps.release.outputs.release_created }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         
       - name: Tag major and minor versions
         if: ${{ steps.release.outputs.release_created }}
