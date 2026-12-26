@@ -44,7 +44,7 @@ export function extensionInfo(origin: string): any {
     pinSignIn: false,
     features: require('../criticRatings').criticRatingsEnabled() ? { ...EXTENSIONS, criticRatings: 1 } : EXTENSIONS,
     version: { tag: `v${buildInfo.version}` },
-    css: require('../settingsService').getSetting('JELLYFIN_APP_CUSTOM_CSS') || null,
+    css: require('../settingsService').getSetting('JELLYFIN_CUSTOM_CSS') || null,
   };
 }
 

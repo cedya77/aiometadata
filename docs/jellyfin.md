@@ -314,12 +314,9 @@ Stremio sends add-ons the plays, pauses and stops of its player, and the watched
 
 Posters, backdrops and logos are the ones the configuration already serves. With the [image cache](image-cache.md) on, **Bring Posters to 2:3** (`POSTER_CACHE_SHAPE_POSTERS`, on by default) brings a poster that is not roughly 2:3 to shape before it is stored: a slightly off one is cropped, a landscape one is placed over a blurred fill. This matters in clients that lay posters on a fixed grid, where one wide image otherwise overlaps its neighbours. Without the cache the same shaping is done as the poster is served.
 
-Custom CSS has two settings, because Jellyfin's web client and the AIOStreams apps are built differently and CSS written for one does not suit the other:
+`JELLYFIN_CUSTOM_CSS` is the server's custom CSS, applied by Jellyfin web clients and by the AIOStreams apps. A theme is one line, an `@import` of its stylesheet.
 
-- `JELLYFIN_CUSTOM_CSS` is handed to Jellyfin web clients as the server's custom CSS. A theme is one line, an `@import` of its stylesheet. The AIOStreams apps do not use it.
-- `JELLYFIN_APP_CUSTOM_CSS` is applied by the AIOStreams apps for everyone who uses this server, like `APP_CUSTOM_CSS` on an AIOStreams server. Jellyfin clients do not use it. Jellyfin themes do not work here; the [AIOStreams CSS reference](https://aiostreams.org/reference/web-app-css/) lists what can be styled. Each person's own CSS applies on top, and anyone can turn the server's off under **Settings → Theme** in the app.
-
-Neither falls back to the other. To style both, set both.
+The two are built differently, so a theme made for one can look wrong in the other. To style both, put the rules for each in this one setting; the [AIOStreams CSS reference](https://aiostreams.org/reference/web-app-css/) lists what its apps can style. In those apps each person's own CSS applies on top, and anyone can turn the server's off under **Settings → Theme**.
 
 ## Settings
 
@@ -331,8 +328,7 @@ All of these are in the dashboard under **Server**, or as environment variables,
 |---|---|---|
 | `JELLYFIN_API_ENABLED` | `false` | Serve the Jellyfin API at `/jellyfin/<configuration>`. |
 | `JELLYFIN_PICTURE_UPLOADS_ENABLED` | `false` | Let people upload profile pictures, kept in this server's database. Leave it off on a public server. Switching it off hides pictures already uploaded without deleting them. |
-| `JELLYFIN_CUSTOM_CSS` | | CSS for Jellyfin web clients. |
-| `JELLYFIN_APP_CUSTOM_CSS` | | CSS for the AIOStreams apps. |
+| `JELLYFIN_CUSTOM_CSS` | | CSS for Jellyfin web clients and the AIOStreams apps. |
 | `JELLYFIN_TOKEN_TTL` (env) | `2592000` | How long a sign-in lasts unused, in seconds. |
 | `JELLYFIN_QUICK_CONNECT_TTL` (env) | `600` | How long a Quick Connect code is valid. |
 | `JELLYFIN_LIBRARY_DESCENDANTS_ENABLED` | `false` | List every aired season and episode of a series library when an app asks for them across the whole library, as Infuse's Library Mode does. The first such request reads the details of every show in the library, so leave it off on a public instance. |
