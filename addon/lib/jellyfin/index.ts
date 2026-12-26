@@ -62,7 +62,7 @@ import { animeSequels } from './sequels';
 import { listSeasonFingerprints, saveSeasonFingerprint } from './fingerprints';
 import { isAnimeTitle, showIdentity } from './canonicalIds';
 import { keepsAnimeOnly, sourceFor } from './trackerSource';
-import { refreshSeriesIndex, seriesIndex, warmSeriesIndex } from './episodeIndex';
+import { refreshSeriesIndex, seriesIndex, warmSeriesIndex, libraryDescendantsOn } from './episodeIndex';
 import { authorizeQuickConnect, claimQuickConnect, initiateQuickConnect, quickConnectResult, readQuickConnect } from './quickConnect';
 import { playbackAllowed, viewingTimeZone } from './viewingHours';
 import { isPicturePath, sendPicture } from './pictures';
@@ -74,6 +74,7 @@ import { allBoxSets, boxSetGenres, boxSetMembers, boxSetsDeep, boxSetsFor, boxSe
 import { applyWatchlistState, entryItemType, orderWatchlist, setWatchlisted, watchlistEntries, watchlistItems } from './watchlist';
 import { asksForFavourites, asksForResumable, carriesProviderId, chainPicks, excludedKey, excludedTitles, facetsOf, imdbKindsOf, listTotal, oneTitlePerNumber, providerIdsAsked, studioFilterOf, titleIdsFor, withoutTitles, yearItems } from './libraryFilters';
 import { studioListing, yearListing } from './discoverPages';
+import { DESCENDANTS_PAGE_MAX, LibraryUnavailable, descendantKindsAsked, holdsShows, libraryDescendants } from './libraryDescendants';
 import { filmKeys, oneDatePerFilm, popularReleases, popularReleasesKey } from './popularReleases';
 import { hasTmdbKey } from '../getTmdb';
 import { applyRatings, applyWatchedState, finishedSeries, ownNextUpRows, seriesCountsAmong, upcomingFollowed, watchedAmong, watchedHistory, watchedSnapshot, type NextUpRow, type UpcomingRow } from './watched';
@@ -1877,6 +1878,29 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     // A library that needs a genre lists nothing until one is picked.
     if (!extras.genre && requiresGenre(catalog)) {
       res.json(itemList([], 0, startIndex));
+      return;
+    }
+
+    const descendantKinds = libraryDescendantsOn() && holdsShows(catalog) ? descendantKindsAsked(req.query) : null;
+    if (descendantKinds) {
+      try {
+        const { items, total } = await libraryDescendants(
+          { userUUID, config, serverId, catalog, extras, excluded: excludedTitleIds },
+          {
+            kinds: descendantKinds,
+            sortBy: req.query.SortBy ?? req.query.sortBy,
+            sortOrder: req.query.SortOrder ?? req.query.sortOrder,
+            startIndex,
+            limit: Math.min(Math.max(0, qInt(req, 'Limit', DESCENDANTS_PAGE_MAX)), DESCENDANTS_PAGE_MAX),
+          }
+        );
+        await applyWatchedState(items, await watchedSnapshot(userUUID, config), userUUID, profileKey(config), config);
+        res.json(itemList(items, total, startIndex));
+      } catch (error: any) {
+        if (!(error instanceof LibraryUnavailable)) throw error;
+        logger.warn(`Seasons and episodes of a library failed: ${error.message}`);
+        res.status(503).json({ Message: 'Service Unavailable' });
+      }
       return;
     }
 

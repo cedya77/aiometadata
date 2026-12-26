@@ -26,7 +26,7 @@ export interface SeriesIndex {
   background?: string | null;
   logo?: string | null;
   landscapePoster?: string | null;
-  app_extras?: { certification?: string | null };
+  app_extras?: { certification?: string | null; seasonPosters?: Record<string, string> };
   /** Missing on an index stored before genres were kept. */
   genres?: string[];
   videos: Array<{
@@ -79,10 +79,14 @@ function memoryKey(userUUID: string, config: any, metaId: string): string {
   return `${userUUID}:${metaHash(config, metaId)}:${metaId}`;
 }
 
+export const libraryDescendantsOn = (): boolean => String(process.env.JELLYFIN_LIBRARY_DESCENDANTS_ENABLED ?? '').toLowerCase() === 'true';
+
 function trim(meta: any): SeriesIndex {
   const videos = Array.isArray(meta?.videos) ? meta.videos : [];
   const ids: Record<string, string | number> = {};
   for (const field of ID_FIELDS) if (meta?.[field]) ids[field] = meta[field];
+  const posters = libraryDescendantsOn() ? meta?.app_extras?.seasonPosters : undefined;
+  const seasonPosters = posters && !Array.isArray(posters) && Object.keys(posters).length ? posters : undefined;
   return {
     id: String(meta.id),
     name: meta.name,
@@ -93,7 +97,9 @@ function trim(meta: any): SeriesIndex {
     ...(meta.background ? { background: String(meta.background) } : {}),
     ...(meta.logo ? { logo: String(meta.logo) } : {}),
     ...(meta.landscapePoster ? { landscapePoster: String(meta.landscapePoster) } : {}),
-    ...(meta.app_extras?.certification ? { app_extras: { certification: meta.app_extras.certification } } : {}),
+    ...(meta.app_extras?.certification || seasonPosters
+      ? { app_extras: { ...(meta.app_extras.certification ? { certification: meta.app_extras.certification } : {}), ...(seasonPosters ? { seasonPosters } : {}) } }
+      : {}),
     genres: Array.isArray(meta.genres) ? meta.genres.map(String) : [],
     videos: videos.map((video: any) => ({
       id: String(video?.id ?? ''),
