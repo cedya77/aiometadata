@@ -1437,7 +1437,8 @@ async function readMeta(
   id: string,
   beforeArt: boolean
 ): Promise<any | null> {
-  const key = `${userUUID}|${stremioType}|${id}${beforeArt ? '|raw' : ''}`;
+  const config = await require('../configApi').loadSharedConfig(userUUID).catch(() => null);
+  const key = `${userUUID}|${config?.configHash ?? ''}|${stremioType}|${id}${beforeArt ? '|raw' : ''}`;
   const held = metaMemo.get(key);
   if (held === NO_META) return null;
   if (held) return held;
@@ -1457,7 +1458,7 @@ async function readMeta(
       const meta = body?.meta ?? null;
       if (meta) {
         metaMemo.set(key, meta);
-        if (stremioType === 'series' && !beforeArt) require('./episodeIndex').rememberSeriesIndex(userUUID, id, meta);
+        if (stremioType === 'series' && !beforeArt) require('./episodeIndex').rememberSeriesIndex(userUUID, config, id, meta);
       } else {
         metaMemo.set(key, NO_META);
       }
