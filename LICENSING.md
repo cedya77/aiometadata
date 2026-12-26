@@ -37,6 +37,7 @@ whole folder):
 - `configure/src/components/jellyfin/**`
 - `configure/src/components/notifications/**`
 - `addon/lib/catalogKeyArgs.ts`
+- `addon/lib/collectionBuilder/catalogCopy.ts`
 - `addon/lib/collectionBuilder/homeOrder.ts`
 - `addon/lib/collectionBuilder/introFormats.ts`
 - `addon/lib/collectionBuilder/mergeModes.ts`

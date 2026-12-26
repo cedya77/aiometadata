@@ -7,6 +7,9 @@
 
 import { CatalogConfig } from '@/contexts/ConfigContext';
 import { GenreSelection } from '@/data/genres';
+import { originalIdOf } from '@shared/catalogCopy';
+
+const isMdblistFavorites = (id: string): boolean => /^mdblist\.favorites(\.(movies|series|anime))?$/.test(originalIdOf(id));
 
 export function supportsMdblistScoreFilters(catalog: { id?: string } | null | undefined): boolean {
   const id = catalog?.id;
@@ -14,12 +17,11 @@ export function supportsMdblistScoreFilters(catalog: { id?: string } | null | un
   return id !== 'mdblist.upnext'
     && !id.startsWith('mdblist.discover.')
     && !id.startsWith('mdblist.recommended.')
-    && !/^mdblist\.favorites(\.(movies|series|anime))?$/.test(id);
+    && !isMdblistFavorites(id);
 }
 
-/** A watchlist copy would not be recognised as the viewer's own list, so it has no Duplicate. */
 export function isDuplicableMdblist(catalog: { id: string }): boolean {
-  return supportsMdblistScoreFilters(catalog) && !catalog.id.startsWith('mdblist.watchlist');
+  return supportsMdblistScoreFilters(catalog) || isMdblistFavorites(catalog.id);
 }
 
 /**

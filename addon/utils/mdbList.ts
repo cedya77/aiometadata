@@ -11,6 +11,7 @@ import { UserConfig } from "../types/index.js";
 import { getSetting } from "../lib/settingsService.js";
 import { envInt } from "./envNumber.js";
 import { noteTrackerCall } from "./trackerCalls";
+import { originalIdOf } from '../lib/collectionBuilder/catalogCopy';
 const consola = require('consola');
 const crypto = require('crypto');
 const { socksProxyDispatcher } = require('./socksProxy');
@@ -358,7 +359,7 @@ const OWN_LISTS: Record<string, { path: string; changedAt: string }> = {
 
 /** Which of the account's own lists a catalog shows, and the part of it a split catalog takes; null for any other catalog. */
 function ownListOf(catalogId: string): { listId: string; mediaType?: 'movie' | 'show'; onlyAnime?: boolean } | null {
-  const [source, listId, part, ...rest] = catalogId.split('.');
+  const [source, listId, part, ...rest] = originalIdOf(catalogId).split('.');
   if (source !== 'mdblist' || !Object.hasOwn(OWN_LISTS, listId ?? '') || rest.length) return null;
   if (part === undefined) return { listId };
   if (part === 'movies') return { listId, mediaType: 'movie' };

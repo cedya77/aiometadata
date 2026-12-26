@@ -2,6 +2,7 @@
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { envInt } from '../../utils/envNumber';
 import { MARK_KINDS, type Mark, type Tracker } from './types';
+import { originalIdOf } from '../collectionBuilder/catalogCopy';
 import { TITLE_KEYS, cleanIds, dateOf, iso, markItem, mirrored, notFoundCount, scoreOf, titleIds, type MarkItem, type MarkOutcome } from './marks';
 import { sharesId, targetsFor, type CopyItem, type TmdbWatch, type WatchOutcome } from './watches';
 import { tmdbSeasons, type MatchCandidate, type TargetSeason } from './match';
@@ -127,7 +128,7 @@ export const mdblist: Tracker = {
   name: 'MDBList',
   color: '#4a86d0',
   account: { key: 'mdblist', master: 'mdblistWatchTracking' },
-  ownList: (id) => /^mdblist\.(watchlist(\.(movies|series))?|favorites(\.(movies|series|anime))?|upnext|recommended\..+)$/.test(id),
+  ownList: (id) => /^mdblist\.(watchlist(\.(movies|series))?|favorites(\.(movies|series|anime))?|upnext|recommended\..+)$/.test(originalIdOf(id)),
   resumeRank: 1,
   animeOnly: false,
   scrobbles: true,

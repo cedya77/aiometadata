@@ -5,6 +5,7 @@ import { episodeOrdersProfile, readsBySeason, seasonNumberingProfile, withEpisod
 import { applyContentRatingProjection, ratingLinkNames, stripRatingLinks } from '../utils/contentRating';
 import { applySeasonNumberingProjection, predatesSeasonNumbering } from './seasonNumberingProjection';
 import type { MetaHashEntry } from './metaHashStore';
+import { originalIdOf } from './collectionBuilder/catalogCopy';
 const redis: any = require('./redisClient');
 const { loadConfigFromDatabase }: any = require('./configApi');
 const consola: any = require('consola');
@@ -852,7 +853,7 @@ function getCatalogContentScope(idOnly: string, catalogType: string, config: any
   if (idOnly.startsWith('simkl.watchlist.all.')) return 'mixed';
 
   if (idOnly === 'mdblist.upnext') return 'series';
-  if (idOnly === 'mdblist.watchlist' || idOnly === 'mdblist.favorites' || idOnly === 'mdblist.favorites.anime') return 'mixed';
+  if (['mdblist.watchlist', 'mdblist.favorites', 'mdblist.favorites.anime'].includes(originalIdOf(idOnly))) return 'mixed';
 
   if (idOnly.startsWith('letterboxd.')) return 'mixed';
   if (idOnly === 'publicmetadb.upnext') return 'series';

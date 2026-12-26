@@ -366,6 +366,7 @@ import { isDuplicableMdblist, supportsMdblistScoreFilters } from '@/utils/catalo
 import { MERGE_MODES, MERGED_CATALOG_MODE, type MergeMode } from '@shared/mergeModes';
 import { MergeModePicker } from '@/components/MergeModePicker';
 import { sourceFilterOptions } from '@shared/mergeSourceFilter';
+import { copyIdOf, originalIdOf } from '@shared/catalogCopy';
 
 
 
@@ -407,7 +408,7 @@ const MDBListSettingsDialog = ({ catalog, isOpen, onClose }: { catalog: CatalogC
   const [excludeAnime, setExcludeAnime] = useState<boolean>(catalog.metadata?.excludeAnime || false);
   const isUpNext = catalog.id === 'mdblist.upnext';
   const isWatchlist = catalog.id.startsWith('mdblist.watchlist');
-  const canExcludeAnime = ['mdblist.favorites', 'mdblist.favorites.movies', 'mdblist.favorites.series'].includes(catalog.id);
+  const canExcludeAnime = ['mdblist.favorites', 'mdblist.favorites.movies', 'mdblist.favorites.series'].includes(originalIdOf(catalog.id));
   const isDiscover = catalog.id.startsWith('mdblist.discover.');
   const minCacheTTL = minCacheTTLFor(catalog.id);
   const showSortOptions = !isUpNext && !isDiscover && !catalog.id.startsWith('mdblist.official.');
@@ -4494,7 +4495,7 @@ function CatalogsSettingsContent({
     const newId = catalog.source === 'movielens'
       ? `movielens.explore.${sanitizedName}.${uniqueSuffix}`
       : isDuplicableMdblist(catalog)
-        ? `${catalog.id}.copy.${uniqueSuffix}`
+        ? copyIdOf(catalog.id, uniqueSuffix)
         : `${sourcePrefix}.${catalogType}.${sanitizedName}.${uniqueSuffix}`;
 
     const { mergedInto, ...settings } = catalog;
