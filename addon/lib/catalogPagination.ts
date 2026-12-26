@@ -30,6 +30,9 @@ export function isEndOfList(metas: unknown): boolean {
 // the page stays a plain array of metas: JSON.stringify skips symbol keys.
 const LISTED_TOTAL = Symbol('listedTotal');
 
+/** A whole list's count, or its films and shows counted apart. */
+export type ListedTotal = number | { Movie: number; Series: number };
+
 /** Notes the source's own count of the whole list on a page. Anything but a finite number of 0 or more is ignored. */
 export function withListedTotal<T extends any[]>(metas: T, total: unknown): T {
   if (!Array.isArray(metas)) return metas;
@@ -38,11 +41,33 @@ export function withListedTotal<T extends any[]>(metas: T, total: unknown): T {
   return metas;
 }
 
+export function withListedByType<T extends any[]>(metas: T, total: { Movie: number; Series: number }): T {
+  (metas as any)[LISTED_TOTAL] = total;
+  return metas;
+}
+
 /** The count a source attached to this page, if it attached one. */
-export function listedTotalOf(metas: unknown): number | undefined {
-  if (!Array.isArray(metas)) return undefined;
-  const total = (metas as any)[LISTED_TOTAL];
-  return typeof total === 'number' ? total : undefined;
+export function listedTotalOf(metas: unknown): ListedTotal | undefined {
+  return Array.isArray(metas) ? (metas as any)[LISTED_TOTAL] : undefined;
+}
+
+// Set on a page cut from a list its source is still reading.
+export const PARTIAL_LIST_TTL = 5 * 60;
+const PARTIAL_LIST = Symbol('partialList');
+
+export function ofPartialList<T extends any[]>(metas: T): T {
+  (metas as any)[PARTIAL_LIST] = true;
+  return metas;
+}
+
+/** What a page's array was marked with, as fields to cache beside it: JSON drops the marks. */
+export function pageMarks(metas: any): { endOfList?: true; listed?: ListedTotal; partial?: true } {
+  const listed = listedTotalOf(metas);
+  return {
+    ...(isEndOfList(metas) ? { endOfList: true } : {}),
+    ...(listed !== undefined ? { listed } : {}),
+    ...(metas?.[PARTIAL_LIST] ? { partial: true } : {}),
+  };
 }
 
 export function endPageTtlSeconds(): number {
