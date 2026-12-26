@@ -659,6 +659,7 @@ const respond = function (req, res, data, opts?) {
       anilistRequiresAuth: require('./utils/anilistAccess').anilistRequiresAuth(),
       jellyfinEnabled: String(getSetting('JELLYFIN_API_ENABLED') || '').trim().toLowerCase() === 'true',
       jellyfinLiveTv: require('./lib/jellyfin/livetv/gate').liveTvEnabled(),
+      jellyfinPictureUploads: require('./lib/jellyfin/pictures').pictureUploadsEnabled(),
       mediaServerWebhooks: require('./lib/mediaServers').mediaServerWebhooksOffered(),
       notificationLinks: require('./lib/notifications/links').notificationLinksOffered(),
       notificationEpisodes: require('./lib/notifications/links').episodeLinksOffered(),
@@ -6773,6 +6774,8 @@ addon.get("/poster-cache/proxy/landscape/:type/:id", streamArtWithFallback('land
 
 
 // --- Image Processing Routes ---
+addon.get("/api/avatars/:hash", (req, res) => require("./lib/jellyfin/pictures").sendPicture(res, req.path, "public, max-age=31536000, immutable"));
+
 addon.get("/api/image/blur", async function (req, res) {
   const imageUrl = req.query.url;
   if (!imageUrl) { return res.status(400).send('Image URL not provided'); }

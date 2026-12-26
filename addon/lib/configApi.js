@@ -375,6 +375,11 @@ class ConfigApi {
         });
       }
 
+      const pictureError = await require('./jellyfin/pictures').pictureProblem(config);
+      if (pictureError) {
+        return res.status(400).json({ error: pictureError });
+      }
+
       const aiKeywordCheck = this.validateAiTriggerKeyword(config);
       if (!aiKeywordCheck.valid) {
         return res.status(400).json({
@@ -841,6 +846,11 @@ class ConfigApi {
 
       const newerInUpdate = this.newerThanBase(req, oldConfig);
       if (newerInUpdate) return this.rejectStaleSave(res, newerInUpdate);
+
+      const pictureError = await require('./jellyfin/pictures').pictureProblem(config, oldConfig);
+      if (pictureError) {
+        return res.status(400).json({ error: pictureError });
+      }
 
       // Add timestamp to track config changes
       // Use a slightly higher timestamp to ensure it's always different

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Activity, ArrowRight, Camera, LayoutGrid, Loader2, MoreHorizontal, Pencil, Plus, UserRound } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Activity, ArrowRight, Camera, LayoutGrid, Link2, Loader2, MoreHorizontal, Pencil, Plus, Trash2, Upload, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useSave } from '@/contexts/SaveContext';
@@ -28,6 +28,7 @@ import { SkipSourcePicker } from '@/components/jellyfin/SkipSourcePicker';
 import { StreamAddonField } from '@/components/jellyfin/StreamAddonField';
 import { LiveTvGroups } from '@/components/jellyfin/LiveTvGroups';
 import { Face } from '@/components/users/Face';
+import { isPictureLink, isUploadedPicture, pictureFromFile } from '@/components/users/picture';
 import { JellyfinGlyph } from '@/components/settings/JellyfinGlyph';
 import { CARD_SERVICES, connectedServices, handoffNameClash, isHolder, mainConnectedServices, mainPersonName, newPersonId, personNameTaken, pinInvalid, showsAlsoKnownAs, trackerOptionsFor, watchlistOptionsFor } from '@/lib/cardAccounts';
 import { disconnectCardAccount } from '@/lib/integrationCredentials';
@@ -40,27 +41,108 @@ import { scrobblesStremio } from '@/lib/watchTracking';
 import { tagsAllow } from '@shared/tagScope';
 import { Segmented } from '@/components/settings/Segmented';
 
-const IMAGE_URL = /^https?:\/\//i;
-
 const AVATAR_SIZES = { sm: 'h-8 w-8 text-xs', md: 'h-10 w-10 text-sm', lg: 'h-14 w-14 text-xl' } as const;
 
-function Avatar({ src, name, size = 'md', onClick, title, expanded }: { src?: string; name?: string; size?: keyof typeof AVATAR_SIZES; onClick?: () => void; title?: string; expanded?: boolean }) {
-  const face = <Face name={name ?? ''} avatar={src} className={cn(AVATAR_SIZES[size], 'border-0')} />;
-  if (!onClick) return <div className="shrink-0">{face}</div>;
+function Avatar({ src, name, size = 'md' }: { src?: string; name?: string; size?: keyof typeof AVATAR_SIZES }) {
+  return <div className="shrink-0"><Face name={name ?? ''} avatar={src} className={cn(AVATAR_SIZES[size], 'border-0')} /></div>;
+}
+
+function PictureMenu({ avatar, name, triggerRef, onChange, onLink }: { avatar?: string; name: string; triggerRef: RefObject<HTMLButtonElement>; onChange: (avatar?: string) => void; onLink: () => void }) {
+  const file = useRef<HTMLInputElement>(null);
+  const linkPicked = useRef(false);
+  const { pictureUploads } = useJellyfinServer();
+  const [reading, setReading] = useState(false);
+  const label = `Change the picture of ${name || 'this person'}`;
+  const upload = async (picked: File | undefined) => {
+    if (!picked) return;
+    setReading(true);
+    try {
+      onChange(await pictureFromFile(picked));
+    } catch {
+      toast.error('That picture could not be read', { description: 'Pick a JPEG, PNG or WebP image.' });
+    } finally {
+      setReading(false);
+    }
+  };
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      aria-label={title}
-      aria-expanded={expanded}
-      className="group relative shrink-0 rounded-full ring-offset-background transition hover:ring-2 hover:ring-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            ref={triggerRef}
+            type="button"
+            title={label}
+            aria-label={label}
+            disabled={reading}
+            className="group relative shrink-0 rounded-full ring-offset-background transition hover:ring-2 hover:ring-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:ring-2 data-[state=open]:ring-ring"
+          >
+            <Face name={name} avatar={avatar} className={cn(AVATAR_SIZES.lg, 'border-0')} />
+            <span className="absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full border bg-card text-muted-foreground transition-colors group-hover:text-foreground" aria-hidden="true">
+              {reading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Camera className="h-3 w-3" />}
+            </span>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          className="w-52"
+          onCloseAutoFocus={(event) => {
+            if (!linkPicked.current) return;
+            linkPicked.current = false;
+            event.preventDefault();
+            onLink();
+          }}
+        >
+          {pictureUploads ? <DropdownMenuItem className="gap-2" onSelect={() => file.current?.click()}><Upload className="h-4 w-4" /> Upload a picture</DropdownMenuItem> : null}
+          <DropdownMenuItem className="gap-2" onSelect={() => { linkPicked.current = true; }}><Link2 className="h-4 w-4" /> {isPictureLink(avatar) ? 'Edit the link' : 'Use a link'}</DropdownMenuItem>
+          {avatar ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="gap-2 text-red-400 focus:text-red-400" onSelect={() => onChange(undefined)}><Trash2 className="h-4 w-4" /> Remove picture</DropdownMenuItem>
+            </>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <input
+        ref={file}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        aria-label={`Upload a picture of ${name}`}
+        onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }}
+      />
+    </>
+  );
+}
+
+function PictureLink({ avatar, name, onUse, onCancel }: { avatar?: string; name: string; onUse: (avatar: string) => void; onCancel: () => void }) {
+  const [draft, setDraft] = useState(isUploadedPicture(avatar) ? '' : avatar ?? '');
+  const address = draft.trim();
+  const valid = isPictureLink(address);
+  const hintId = useId();
+  return (
+    <form
+      className="border-b px-4 py-3 sm:px-6"
+      onSubmit={(e) => { e.preventDefault(); if (valid) onUse(address); }}
     >
-      {face}
-      <span className="absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full border bg-card text-muted-foreground transition-colors group-hover:text-foreground" aria-hidden="true">
-        <Camera className="h-3 w-3" />
-      </span>
-    </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          value={draft}
+          placeholder="https://example.com/picture.jpg"
+          className="h-9 w-full text-sm sm:w-auto sm:flex-1"
+          aria-label={`Picture address of ${name}`}
+          aria-invalid={Boolean(address) && !valid}
+          aria-describedby={hintId}
+          autoFocus
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Escape') onCancel(); }}
+        />
+        <Button type="submit" size="sm" className="h-9 shrink-0" disabled={!valid}>Use link</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-9 shrink-0" onClick={onCancel}>Cancel</Button>
+      </div>
+      <p id={hintId} className="mt-1.5 text-xs text-muted-foreground">
+        {address && !valid ? 'The address has to start with http:// or https://' : 'Each device loads the picture from this address.'}
+      </p>
+    </form>
   );
 }
 
@@ -403,7 +485,12 @@ function PersonDetail({ person, allTags, hasPmdb, mainSkipSource, mainContinueWa
     .map((t) => t.ageRating as string);
   const samePerson = main || user.trackers === true;
   const holder = !main && isHolder(user);
-  const [pictureOpen, setPictureOpen] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const pictureButton = useRef<HTMLButtonElement>(null);
+  const closeLink = () => {
+    setLinking(false);
+    pictureButton.current?.focus();
+  };
 
   // A holder that has lost the service its pick named (e.g. disconnected it) falls back to Automatic.
   const rawTrackerSource = user.trackerSource;
@@ -419,7 +506,13 @@ function PersonDetail({ person, allTags, hasPmdb, mainSkipSource, mainContinueWa
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b px-4 py-5 sm:px-6">
-        <Avatar src={avatar} name={name} size="lg" onClick={() => setPictureOpen((v) => !v)} title={`Change the picture of ${name || 'this person'}`} expanded={pictureOpen} />
+        <PictureMenu
+          avatar={avatar}
+          name={name}
+          triggerRef={pictureButton}
+          onChange={(next) => { setLinking(false); onChange({ avatar: next }); }}
+          onLink={() => setLinking(true)}
+        />
         <div className="min-w-0 flex-1">
           <EditableName key={name} name={name} main={main} onChange={(next) => onChange({ name: next })} />
           <PersonSummary person={person} className="mt-0.5 text-sm" />
@@ -446,20 +539,8 @@ function PersonDetail({ person, allTags, hasPmdb, mainSkipSource, mainContinueWa
           ) : null}
         </div>
       </div>
-      {pictureOpen || (avatar && !IMAGE_URL.test(avatar)) ? (
-        <div className="flex items-center gap-2 border-b px-4 py-3 sm:px-6">
-          <Input
-            value={avatar ?? ''}
-            placeholder="Picture address (https://...)"
-            className="h-8 font-mono text-xs"
-            aria-label={`Picture of ${name}`}
-            autoFocus={pictureOpen}
-            onChange={(e) => onChange({ avatar: e.target.value || undefined })}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') setPictureOpen(false); }}
-          />
-          {avatar ? <Button variant="ghost" size="sm" className="h-8 shrink-0 text-xs" onClick={() => onChange({ avatar: undefined })}>Remove</Button> : null}
-          <Button variant="outline" size="sm" className="h-8 shrink-0 text-xs" onClick={() => setPictureOpen(false)}>Done</Button>
-        </div>
+      {linking ? (
+        <PictureLink avatar={avatar} name={name} onUse={(next) => { onChange({ avatar: next }); closeLink(); }} onCancel={closeLink} />
       ) : null}
 
       <div className="space-y-8 px-4 py-6 sm:px-6">
