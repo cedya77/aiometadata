@@ -1031,13 +1031,19 @@ function hashProfile(profile: any): string {
 function getMetaSmartLockContextHash(config: any, metaId: string, type: string | null, includeVideos: boolean, useShowPoster: boolean): string {
   const seasonNumbering = seasonNumberingProfile(config);
   const episodeOrders = episodeOrdersProfile(config);
+  const cacheContext = getMetaCacheContext(config, metaId, type, useShowPoster);
+  // A show under any id can map to an anime; where the context holds these settings already, its keys stay.
+  const { skipFiller, skipRecap, allowEpisodeMarking } = type === 'movie' || cacheContext.videoOptions.mal ? {} as any : config.mal ?? {};
   return hashConfig({
-    cacheContext: getMetaCacheContext(config, metaId, type, useShowPoster),
+    cacheContext,
     projection: {
       blurThumbs: config.blurThumbs || false,
       displayAgeRating: config.displayAgeRating || false,
       ...(config.animeEpisodeDates && config.animeEpisodeDates !== 'provider' ? { animeEpisodeDates: config.animeEpisodeDates } : {}),
       ...(config.mal?.skipMixedFiller ? { skipMixedFiller: true } : {}),
+      ...(skipFiller ? { skipFiller: true } : {}),
+      ...(skipRecap ? { skipRecap: true } : {}),
+      ...(allowEpisodeMarking ? { allowEpisodeMarking: true } : {}),
       ...(seasonNumbering ? { seasonNumbering } : {}),
       ...(episodeOrders ? { episodeOrders } : {}),
     },
