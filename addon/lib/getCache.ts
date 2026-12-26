@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { LRUCache } from 'lru-cache';
-import { readsBySeason, seasonNumberingProfile, withEpisodeOrder } from '../utils/episodeOrder';
+import { episodeOrdersProfile, readsBySeason, seasonNumberingProfile, withEpisodeOrder } from '../utils/episodeOrder';
 import { applyContentRatingProjection, ratingLinkNames, stripRatingLinks } from '../utils/contentRating';
 import { applySeasonNumberingProjection, predatesSeasonNumbering } from './seasonNumberingProjection';
 import type { MetaHashEntry } from './metaHashStore';
@@ -1030,14 +1030,22 @@ function hashProfile(profile: any): string {
 
 function getMetaSmartLockContextHash(config: any, metaId: string, type: string | null, includeVideos: boolean, useShowPoster: boolean): string {
   const seasonNumbering = seasonNumberingProfile(config);
+  const episodeOrders = episodeOrdersProfile(config);
+  const cacheContext = getMetaCacheContext(config, metaId, type, useShowPoster);
+  // A show under any id can map to an anime; where the context holds these settings already, its keys stay.
+  const { skipFiller, skipRecap, allowEpisodeMarking } = type === 'movie' || cacheContext.videoOptions.mal ? {} as any : config.mal ?? {};
   return hashConfig({
-    cacheContext: getMetaCacheContext(config, metaId, type, useShowPoster),
+    cacheContext,
     projection: {
       blurThumbs: config.blurThumbs || false,
       displayAgeRating: config.displayAgeRating || false,
       ...(config.animeEpisodeDates && config.animeEpisodeDates !== 'provider' ? { animeEpisodeDates: config.animeEpisodeDates } : {}),
       ...(config.mal?.skipMixedFiller ? { skipMixedFiller: true } : {}),
+      ...(skipFiller ? { skipFiller: true } : {}),
+      ...(skipRecap ? { skipRecap: true } : {}),
+      ...(allowEpisodeMarking ? { allowEpisodeMarking: true } : {}),
       ...(seasonNumbering ? { seasonNumbering } : {}),
+      ...(episodeOrders ? { episodeOrders } : {}),
     },
     includeVideos: !!includeVideos,
   });

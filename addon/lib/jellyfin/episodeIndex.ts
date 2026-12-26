@@ -122,16 +122,16 @@ function withArt(shared: SeriesIndex, config: any): SeriesIndex {
 }
 
 /** Keeps the index of a series meta read for another reason, so a listing finds it held. */
-export function rememberSeriesIndex(userUUID: string, metaId: string, meta: any): void {
-  if (!meta || !Array.isArray(meta.videos)) return;
-  void configFor(userUUID).then((config) => {
-    if (!config) return;
-    const key = memoryKey(userUUID, config, metaId);
-    if (!memory.has(key)) memory.set(key, trim(meta));
-  });
+export function rememberSeriesIndex(userUUID: string, config: any, metaId: string, meta: any): void {
+  if (!config || !meta || !Array.isArray(meta.videos)) return;
+  const key = memoryKey(userUUID, config, metaId);
+  if (!memory.has(key)) memory.set(key, trim(meta));
 }
 
-async function build(userUUID: string, config: any, metaId: string): Promise<SeriesIndex | null> {
+// Loads the configuration per show: a batch can outlast a save.
+async function build(userUUID: string, metaId: string): Promise<SeriesIndex | null> {
+  const config = await configFor(userUUID);
+  if (!config) return null;
   const { fetchMetaBeforeArt } = require('./items');
   const meta = await fetchMetaBeforeArt(userUUID, 'series', metaId);
   if (!meta) return null;
@@ -164,7 +164,7 @@ export async function seriesIndex(userUUID: string, metaId: string, opts: { held
     }
   }
   if (opts.held) return null;
-  return build(userUUID, config, metaId);
+  return build(userUUID, metaId);
 }
 
 /** Warms the memory copy for many shows in one Redis read; misses are left for seriesIndex to build. */
@@ -191,8 +191,7 @@ export async function warmSeriesIndex(userUUID: string, metaIds: string[]): Prom
 
 /** The same, read again from the meta: for an episode the tracker names that the held index lacks. */
 export async function refreshSeriesIndex(userUUID: string, metaId: string): Promise<SeriesIndex | null> {
-  const config = await configFor(userUUID);
-  return config ? build(userUUID, config, metaId) : null;
+  return build(userUUID, metaId);
 }
 
 const queued = new Set<string>();
@@ -219,7 +218,7 @@ export function queueSeriesIndex(userUUID: string, metaIds: string[]): void {
     queued.add(key);
     waiting.push(async () => {
       const config = await configFor(userUUID);
-      if (config && !memory.has(memoryKey(userUUID, config, metaId))) await build(userUUID, config, metaId).catch(() => null);
+      if (config && !memory.has(memoryKey(userUUID, config, metaId))) await build(userUUID, metaId).catch(() => null);
       queued.delete(key);
     });
   }
@@ -234,7 +233,7 @@ export async function indexSeriesWithin(userUUID: string, metaIds: string[], wai
   const wanted = metaIds.filter((metaId) => !queued.has(`${userUUID}:${metaId}`) && !memory.has(memoryKey(userUUID, config, metaId)));
   for (const metaId of wanted) queued.add(`${userUUID}:${metaId}`);
   const builds = mapWithConcurrency(wanted, envInt('JELLYFIN_SHELF_META_CONCURRENCY', 4, 1), (metaId: string) =>
-    build(userUUID, config, metaId).catch(() => null).finally(() => queued.delete(`${userUUID}:${metaId}`))
+    build(userUUID, metaId).catch(() => null).finally(() => queued.delete(`${userUUID}:${metaId}`))
   );
   let timer: NodeJS.Timeout | undefined;
   await Promise.race([builds, new Promise((resolve) => { timer = setTimeout(resolve, waitMs); })]);
@@ -272,6 +271,6 @@ export async function warmNextUpIndex(userUUID: string, config: any): Promise<nu
   const stored = await configFor(userUUID);
   if (!stored) return 0;
   const missing = metaIds.filter((id) => !memory.has(memoryKey(userUUID, stored, id)));
-  await mapWithConcurrency(missing, envInt('JELLYFIN_SHELF_META_CONCURRENCY', 4, 1), (id: string) => build(userUUID, stored, id).catch(() => null));
+  await mapWithConcurrency(missing, envInt('JELLYFIN_SHELF_META_CONCURRENCY', 4, 1), (id: string) => build(userUUID, id).catch(() => null));
   return missing.length;
 }
