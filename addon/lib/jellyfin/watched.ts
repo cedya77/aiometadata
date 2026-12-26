@@ -1655,19 +1655,20 @@ export async function forgetTrackerReads(service: string, credential: string): P
  * item's own guid, so this stays one pass over a finished list rather than a
  * parameter threaded through every builder.
  */
-function airedFrom(videos: any[], season?: number): string[] {
+export function airedVideos<T extends { season?: any; released?: any; firstAired?: any }>(videos: T[], season?: number): T[] {
   const now = Date.now();
   const counted = (v: any) => (season === undefined ? Number(v?.season) !== 0 : Number(v?.season) === season);
   const dates = videos.some((v: any) => counted(v) && Number.isFinite(Date.parse(v?.released ?? v?.firstAired ?? '')));
-  return videos
-    .filter((v: any) => {
-      if (!counted(v)) return false;
-      const at = Date.parse(v?.released ?? v?.firstAired ?? '');
-      if (!Number.isFinite(at)) return !dates;
-      return at <= now;
-    })
-    .map((v: any) => String(v?.id ?? ''))
-    .filter(Boolean);
+  return videos.filter((v: any) => {
+    if (!counted(v)) return false;
+    const at = Date.parse(v?.released ?? v?.firstAired ?? '');
+    if (!Number.isFinite(at)) return !dates;
+    return at <= now;
+  });
+}
+
+function airedFrom(videos: any[], season?: number): string[] {
+  return airedVideos(videos, season).map((v: any) => String(v?.id ?? '')).filter(Boolean);
 }
 
 /**
