@@ -47,6 +47,14 @@ export function seasonNumberingProfile(config: any): { years: boolean; shows: Ar
   return years || shows.length ? { years, shows } : null;
 }
 
+// Null when no show has its own order, so those keys stay where they are.
+export function episodeOrdersProfile(config: any): Array<[string, string]> | null {
+  const shows = Object.entries(mapAt(config, 'tvdbEpisodeOrders') ?? {})
+    .filter(([key, value]) => key.startsWith('tvdb:') && ORDERS.has(value))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return shows.length ? shows : null;
+}
+
 export function countShowSettings(config: any): number {
   const shows = new Set<string>();
   for (const [key, value] of Object.entries(mapAt(config, 'tvdbEpisodeOrders') ?? {})) {

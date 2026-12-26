@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { LRUCache } from 'lru-cache';
-import { readsBySeason, seasonNumberingProfile, withEpisodeOrder } from '../utils/episodeOrder';
+import { episodeOrdersProfile, readsBySeason, seasonNumberingProfile, withEpisodeOrder } from '../utils/episodeOrder';
 import { applyContentRatingProjection, ratingLinkNames, stripRatingLinks } from '../utils/contentRating';
 import { applySeasonNumberingProjection, predatesSeasonNumbering } from './seasonNumberingProjection';
 import type { MetaHashEntry } from './metaHashStore';
@@ -1030,6 +1030,7 @@ function hashProfile(profile: any): string {
 
 function getMetaSmartLockContextHash(config: any, metaId: string, type: string | null, includeVideos: boolean, useShowPoster: boolean): string {
   const seasonNumbering = seasonNumberingProfile(config);
+  const episodeOrders = episodeOrdersProfile(config);
   return hashConfig({
     cacheContext: getMetaCacheContext(config, metaId, type, useShowPoster),
     projection: {
@@ -1038,6 +1039,7 @@ function getMetaSmartLockContextHash(config: any, metaId: string, type: string |
       ...(config.animeEpisodeDates && config.animeEpisodeDates !== 'provider' ? { animeEpisodeDates: config.animeEpisodeDates } : {}),
       ...(config.mal?.skipMixedFiller ? { skipMixedFiller: true } : {}),
       ...(seasonNumbering ? { seasonNumbering } : {}),
+      ...(episodeOrders ? { episodeOrders } : {}),
     },
     includeVideos: !!includeVideos,
   });
