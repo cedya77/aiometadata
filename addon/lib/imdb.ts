@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 const axios: any = require('axios');
-const cheerio: any = require('cheerio');
+const { parseDocument }: any = require('htmlparser2');
+const { selectAll, selectOne, is }: any = require('css-select');
+const { textContent, nextElementSibling }: any = require('domutils');
 const { httpGet, httpHead }: any = require('../utils/httpClient');
 const { cacheWrapGlobal }: any = require('./getCache');
 
@@ -313,7 +315,7 @@ function getMatchScore(
     return { score: currentScore, nameLength: resultNameFromLink.length, type: matchType };
 }
 
-function processSearchResults($: any, searchResults: any, originalSearchTitle: string): ImdbResult | null {
+function processSearchResults(searchResults: any[], originalSearchTitle: string): ImdbResult | null {
     let bestFoundResult: ImdbResult | null = null;
     let highestScore = 0;
     let shortestNameLengthAtHighestScore = Infinity;
@@ -323,13 +325,13 @@ function processSearchResults($: any, searchResults: any, originalSearchTitle: s
     );
 
     for (let i = 0; i < searchResults.length; i++) {
-        const listItem = $(searchResults[i]);
-        const linkElement = listItem.find('a.ipc-metadata-list-summary-item__t').first();
+        const listItem = searchResults[i];
+        const linkElement = selectOne('a.ipc-metadata-list-summary-item__t', listItem);
 
-        if (linkElement && linkElement.length) {
-            const href = linkElement.attr('href');
-            const nameFromLink = linkElement.text().trim();
-            const nameWithContext = listItem.text().trim();
+        if (linkElement) {
+            const href = linkElement.attribs.href;
+            const nameFromLink = textContent(linkElement).trim();
+            const nameWithContext = textContent(listItem).trim();
 
             if (nameFromLink && href) {
                 const currentResult = createImdbResult(nameFromLink, href);
@@ -392,14 +394,15 @@ async function scrapeSingleImdbResultByTitle(title: string, type: string): Promi
 
     try {
         const html = await fetchHtml(searchUrl);
-        const $ = cheerio.load(html);
+        const document = parseDocument(html);
 
         let foundResult: ImdbResult | null = null;
 
-        const topCandidates = $(
+        const topCandidates: any[] = selectAll(
             'section[data-testid="find-results-section-all-results"] a.ipc-metadata-list-summary-item__t[href^="/title/tt"], ' +
             'section[data-testid="find-results-section-title"] a.ipc-metadata-list-summary-item__t[href^="/title/tt"], ' +
-            'a.ipc-metadata-list-summary-item__t[href^="/title/tt"]'
+            'a.ipc-metadata-list-summary-item__t[href^="/title/tt"]',
+            document
         );
 
         console.log(
@@ -408,9 +411,9 @@ async function scrapeSingleImdbResultByTitle(title: string, type: string): Promi
 
         if (topCandidates.length > 0) {
             for (let i = 0; i < topCandidates.length; i++) {
-                const linkElement = $(topCandidates[i]);
-                const href = linkElement.attr('href');
-                const nameFromLink = linkElement.text().trim();
+                const linkElement = topCandidates[i];
+                const href = linkElement.attribs.href;
+                const nameFromLink = textContent(linkElement).trim();
                 const normalizedResultFromLink = nameFromLink
                     .toLowerCase()
                     .replace(/[^a-z0-9]/g, '');
@@ -430,7 +433,7 @@ async function scrapeSingleImdbResultByTitle(title: string, type: string): Promi
                     if (!foundResult) {
                         const { score, type } = getMatchScore(
                             nameFromLink,
-                            linkElement.parent().text().trim(),
+                            textContent(linkElement.parent).trim(),
                             title
                         );
                         if (score >= 800) {
@@ -447,27 +450,27 @@ async function scrapeSingleImdbResultByTitle(title: string, type: string): Promi
         }
 
 
-        let searchResultListItems = $();
+        let searchResultListItems: any[] = [];
 
-        const titleResultsSection = $('section[data-testid="find-results-section-title"]').first();
+        const titleResultsSection = selectOne('section[data-testid="find-results-section-title"]', document);
 
-        if (titleResultsSection.length) {
-            searchResultListItems = titleResultsSection.find('ul.ipc-metadata-list li.ipc-metadata-list-summary-item');
+        if (titleResultsSection) {
+            searchResultListItems = selectAll('ul.ipc-metadata-list li.ipc-metadata-list-summary-item', titleResultsSection);
         } else {
             console.log(
                 `[imdb-scraper] Could not find the main 'Titles' result section (data-testid). Attempting fallback method for list items.`
             );
-            const titlesHeading = $('h3.ipc-title:contains("Titles")').first();
-            if (titlesHeading.length) {
-                const siblingList = titlesHeading.next('ul.ipc-metadata-list');
-                if (siblingList.length) {
-                    searchResultListItems = siblingList.find('li.ipc-metadata-list-summary-item');
+            const titlesHeading = selectOne('h3.ipc-title:contains("Titles")', document);
+            if (titlesHeading) {
+                const siblingList = nextElementSibling(titlesHeading);
+                if (siblingList && is(siblingList, 'ul.ipc-metadata-list')) {
+                    searchResultListItems = selectAll('li.ipc-metadata-list-summary-item', siblingList);
                 }
             }
         }
 
         if (searchResultListItems.length > 0) {
-            const resultFromList = processSearchResults($, searchResultListItems, title);
+            const resultFromList = processSearchResults(searchResultListItems, title);
             if (resultFromList) {
                 const listScore = getMatchScore(resultFromList.name, resultFromList.name, title)
                     .score;
