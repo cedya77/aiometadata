@@ -51,6 +51,7 @@ import { cacheWrapMetaSmart, readCatalogItemsPage } from './getCache.js';
 // @ts-ignore
 import { anilistListAccess, getAnilistAccessToken } from '../utils/anilistUtils';
 import { anilistRequiresAuth } from '../utils/anilistAccess';
+import { withResolvedSeason } from './animeSeason';
 import { UserConfig } from '../types/index.js';
 
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w500';
@@ -461,21 +462,9 @@ async function getAniListDiscoverCatalog(
 
     const catalogConfig = config.catalogs?.find((c: any) => c.id === catalogId);
     const discoverMetadata = catalogConfig?.metadata?.discover || {};
-    const rawParams = { ...(discoverMetadata?.params || {}) };
+    const rawParams = { ...withResolvedSeason(discoverMetadata?.params || {}) };
     const customCacheTTL = catalogConfig?.cacheTTL ?? null;
     const pageSize = 50;
-
-    if (rawParams.season === 'CURRENT') {
-      const now = new Date();
-      const month = now.getUTCMonth() + 1;
-      let resolvedSeason = 'WINTER';
-      if (month >= 4 && month <= 6) resolvedSeason = 'SPRING';
-      else if (month >= 7 && month <= 9) resolvedSeason = 'SUMMER';
-      else if (month >= 10 && month <= 12) resolvedSeason = 'FALL';
-      rawParams.season = resolvedSeason;
-      rawParams.seasonYear = now.getUTCFullYear();
-      logger.info(`[AniList Discover] Resolved CURRENT → ${resolvedSeason} ${rawParams.seasonYear} for ${catalogId}`);
-    }
 
     if (genre && genre.toLowerCase() !== 'none') {
       if (rawParams.genre_in) {
@@ -493,13 +482,14 @@ async function getAniListDiscoverCatalog(
 
     // Fetch from AniList API with caching
     const cacheKeySuffix = `${catalogId}:${stableStringify(rawParams)}`;
+    const accessToken = await getAnilistAccessToken(config);
     const response = await cacheWrapAniListCatalog(
       'discover',
       cacheKeySuffix,
       page,
-      async () => anilist.fetchDiscover(rawParams, page, pageSize, await getAnilistAccessToken(config)),
+      async () => anilist.fetchDiscover(rawParams, page, pageSize, accessToken),
       customCacheTTL,
-      { enableErrorCaching: true }
+      { enableErrorCaching: anilistRequiresAuth() ? !!accessToken : true }
     );
 
     // Handle cached error responses

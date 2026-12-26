@@ -810,8 +810,8 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   {
     id: 'catalogs.anilist', section: 'catalogs', anchor: null,
     label: 'AniList Catalogs',
-    description: 'Watchlists, trending anime, and imported user lists from AniList.',
-    keywords: ['anilist', 'anime', 'watchlist', 'trending'],
+    description: 'Watchlists, trending and seasonal anime, and imported user lists from AniList.',
+    keywords: ['anilist', 'anime', 'watchlist', 'trending', 'season', 'upcoming'],
   },
   {
     id: 'catalogs.tmdbDiscover', section: 'catalogs', anchor: null,

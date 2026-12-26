@@ -3,7 +3,8 @@
 import { createHash } from 'crypto';
 import { LRUCache } from 'lru-cache';
 import consola from 'consola';
-import { isDiscoverCatalogId, applyDiscoverSignature } from './discoverCatalogSignature';
+import { isDiscoverCatalogId, applyDiscoverSignature, getDiscoverParams } from './discoverCatalogSignature';
+import { withResolvedSeason } from './animeSeason';
 import { defaultsToNoneGenre } from './genreNoneDefault';
 import { isMovieLensExploreId } from './movielensCatalogIds';
 import { envInt } from '../utils/envNumber';
@@ -20,6 +21,9 @@ export function applyCatalogKeyArgs(args: Record<string, any>, catalogId: string
 
   if (isDiscoverCatalogId(catalogId)) {
     applyDiscoverSignature(args, catalogConfig);
+    const params = getDiscoverParams(catalogConfig) || {};
+    const resolved = withResolvedSeason(params);
+    if (resolved !== params) args.season = `${resolved.season}${resolved.seasonYear}`;
   } else if (catalogId.startsWith('trakt.') || catalogId.startsWith('anilist.') || catalogId.startsWith('streaming.') || catalogId.startsWith('tmdb.year') || catalogId.startsWith('tmdb.language')) {
     if (catalogConfig?.sort) args.sort = catalogConfig.sort;
     if (catalogConfig?.sortDirection) args.sortDirection = catalogConfig.sortDirection;
