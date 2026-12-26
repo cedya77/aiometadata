@@ -5,6 +5,7 @@ import { createHash } from 'crypto';
 import { countryName } from '../metaDetails';
 import { imageTag, wideTag } from './imageTags';
 import { LRUCache } from 'lru-cache';
+import type { ListedTotal } from '../catalogPagination';
 import { envInt } from '../../utils/envNumber';
 import { encodeJellyfinId, jellyfinIdQueued, parseStremioId } from './ids';
 import { isLiveJellyfinId, normaliseJellyfinId } from './idsCodec';
@@ -386,8 +387,10 @@ export async function fetchCatalogPage(
     if (typeof body?.rawLength === 'number') rawLengths.set(metas, body.rawLength);
     if (typeof body?.pageSize === 'number' && body.pageSize > 0) pageSizes.set(metas, body.pageSize);
     if (typeof body?.listed === 'number' && Number.isFinite(body.listed) && body.listed >= 0) listedCounts.set(metas, Math.floor(body.listed));
+    else if (body?.listed && typeof body.listed === 'object') listedCounts.set(metas, body.listed);
     if (body?.served === true) servedPages.add(metas);
     if (body?.randomize === true) randomizedPages.add(metas);
+    if (body?.partial === true) partialPages.add(metas);
     return metas;
   } catch (error: any) {
     failedPages.set(memo, true);
@@ -399,9 +402,11 @@ export async function fetchCatalogPage(
 const rawLengths = new WeakMap<any[], number>();
 const pageSizes = new WeakMap<any[], number>();
 // What the source said the whole list holds, on the pages that came with a count.
-const listedCounts = new WeakMap<any[], number>();
+const listedCounts = new WeakMap<any[], ListedTotal>();
 const servedPages = new WeakSet<any[]>();
 const randomizedPages = new WeakSet<any[]>();
+// Pages of a list its source is still reading, whose end is not yet the list's end.
+const partialPages = new WeakSet<any[]>();
 const servedCatalogs = new LRUCache<string, true>({
   max: envInt('JELLYFIN_PAGE_LENGTH_CACHE_MAX', 2000, 1),
   ttl: envInt('JELLYFIN_CATALOG_LENGTH_TTL', 3600, 60) * 1000,
@@ -487,7 +492,7 @@ export function knownCatalogLength(userUUID: string, catalog: CatalogRef, extras
 
 // The count a source gave for a whole catalog, held under the catalog's page key, and the catalogs whose first
 // page came without one.
-const sourceCounts = new LRUCache<string, number>({
+const sourceCounts = new LRUCache<string, ListedTotal>({
   max: envInt('JELLYFIN_PAGE_LENGTH_CACHE_MAX', 2000, 1),
   ttl: envInt('JELLYFIN_CATALOG_LENGTH_TTL', 3600, 60) * 1000,
 });
@@ -503,29 +508,47 @@ function noteSourceCount(pageKey: string, page: any[] | null): void {
   countless.delete(pageKey);
 }
 
+// Counts films and shows apart, and after the genre, where other sources may count the whole list.
+const COUNTED_AS_ASKED = /^letterboxd\./;
+
 /**
  * Whether the source's count of a catalog is the length of the list asked for: it is when nothing narrows the
- * list, or only item types do and every type the catalog serves is among them. A box set is not asked of it.
+ * list, or only item types do and every type the catalog serves is among them or is counted apart. A box set is not
+ * asked of it.
  */
 function sourceCountStands(catalog: { id: string; type: string }, extras: Record<string, string>, keepKey: string): boolean {
-  if (extras.genre || extras.search) return false;
+  if (extras.search || (extras.genre && !COUNTED_AS_ASKED.test(catalog.id))) return false;
   if (!keepKey) return true;
   // A key holds the item types first; anything after a separator is another filter.
   if (/[|#]/.test(keepKey)) return false;
   const wanted = wantedTypes(keepKey);
-  if (!wanted) return true;
+  if (!wanted || COUNTED_AS_ASKED.test(catalog.id)) return true;
   // A catalog not held to one type may hold films and shows alike.
   const serves = (!EXTERNAL_CATALOG.test(catalog.id) && CATALOG_SERVES[catalog.type]) || ['Movie', 'Series'];
   return serves.every((type) => type === 'BoxSet' || wanted.has(type));
 }
 
-function listLengthOf(lengthKey: string, pageKey: string, stands: boolean): number | undefined {
-  return catalogLengths.get(lengthKey) ?? (stands ? sourceCounts.get(pageKey) : undefined);
+function listLengthOf(lengthKey: string, pageKey: string, stands: boolean, keepKey: string): number | undefined {
+  const held = catalogLengths.get(lengthKey);
+  if (held !== undefined) return held;
+  const count = stands ? sourceCounts.get(pageKey) : undefined;
+  if (typeof count !== 'object') return count;
+  const wanted = wantedTypes(keepKey);
+  return (!wanted || wanted.has('Movie') ? count.Movie : 0) + (!wanted || wanted.has('Series') ? count.Series : 0);
+}
+
+/** Whether a catalog saved as one type turns out to hold films and shows. Only a source that counts them apart can tell. */
+export async function holdsFilmsAndShows(userUUID: string, catalog: CatalogRef, extras: Record<string, string> = {}, tags: string[] = []): Promise<boolean> {
+  if (!COUNTED_AS_ASKED.test(catalog.id)) return false;
+  const pageKey = lengthKeyFor(userUUID, catalog, extras, tags);
+  if (!sourceCounts.has(pageKey)) noteSourceCount(pageKey, await fetchCatalogPage(userUUID, catalog.type, catalog.id, extras, tags, catalog.unreleased));
+  const count = sourceCounts.get(pageKey);
+  return typeof count === 'object' && count.Movie > 0 && count.Series > 0;
 }
 
 /** How long a list is known to be: measured by a walk to its end, or else counted by its source where that count stands. */
 export function knownListLength(userUUID: string, catalog: CatalogRef, extras: Record<string, string> = {}, tags: string[] = [], keepKey = ''): number | undefined {
-  return listLengthOf(lengthKeyFor(userUUID, catalog, extras, tags, keepKey), lengthKeyFor(userUUID, catalog, extras, tags), sourceCountStands(catalog, extras, keepKey));
+  return listLengthOf(lengthKeyFor(userUUID, catalog, extras, tags, keepKey), lengthKeyFor(userUUID, catalog, extras, tags), sourceCountStands(catalog, extras, keepKey), keepKey);
 }
 
 /**
@@ -537,12 +560,12 @@ export async function learnListLength(userUUID: string, catalog: CatalogRef, ext
   const lengthKey = lengthKeyFor(userUUID, catalog, extras, tags, keepKey);
   const pageKey = lengthKeyFor(userUUID, catalog, extras, tags);
   const stands = sourceCountStands(catalog, extras, keepKey);
-  const held = listLengthOf(lengthKey, pageKey, stands);
+  const held = listLengthOf(lengthKey, pageKey, stands, keepKey);
   if (held !== undefined || !stands || countless.has(pageKey)) return held;
 
   const first = await fetchWindow(userUUID, catalog, 0, 1, extras, undefined, tags)
     .catch((): Window => ({ items: [], hasMore: false, failed: true }));
-  const learned = listLengthOf(lengthKey, pageKey, stands);
+  const learned = listLengthOf(lengthKey, pageKey, stands, keepKey);
   if (learned === undefined && !first.failed) countless.set(pageKey, true);
   return learned;
 }
@@ -668,6 +691,7 @@ export async function fetchWindow(
   let exhausted = false;
   let failed = false;
   let randomize = false;
+  let partial = false;
 
   // A length counts what a client was shown, which runs behind the catalog's own
   // positions a cursor walks by, so it would end that walk early.
@@ -726,6 +750,7 @@ export async function fetchWindow(
       }
       noteSourceCount(pageKey, page);
       if (randomizedPages.has(page)) randomize = true;
+      if (partialPages.has(page)) partial = true;
       if (servedPages.has(page) && !sequential) {
         sequential = true;
         servedCatalogs.set(pageKey, true);
@@ -784,10 +809,10 @@ export async function fetchWindow(
   const exact = filtering || startIndex === 0 || !!cursor;
   const ended = exhausted && !failed;
   const reached = startIndex - offset + collected.length;
-  if (ended && exact) rememberLength('catalog', lengthKey, reached);
+  if (ended && exact && !partial) rememberLength('catalog', lengthKey, reached);
   else if (outgrown()) forgetCatalogLength(lengthKey);
   // A filter known only by its function, or a pick on the viewer's own state, keeps less than the source counted.
-  const listLength = listLengthOf(lengthKey, pageKey, !pick && (!keep || !!keepKey) && sourceCountStands(catalog, extras, keepKey));
+  const listLength = listLengthOf(lengthKey, pageKey, !pick && (!keep || !!keepKey) && sourceCountStands(catalog, extras, keepKey), keepKey);
 
   // Duplicates are dropped above, so trimming by count would cut into the window
   // itself; the offset only ever covers items that came before startIndex.

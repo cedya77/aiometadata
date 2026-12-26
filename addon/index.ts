@@ -13,7 +13,7 @@ const addon = express();
 
 const { getCatalog } = require("./lib/getCatalog");
 const { applyCatalogFilters, catalogFiltersActive, withUnreleased } = require("./utils/catalogFilters");
-const { cursorKey, cursorAudience, resolveStartPage, fillFilteredPage, fillOnce, isEndOfList, listedTotalOf } = require("./lib/catalogPagination");
+const { cursorKey, cursorAudience, resolveStartPage, fillFilteredPage, fillOnce, pageMarks } = require("./lib/catalogPagination");
 const { registerInProcessRoute } = require("./lib/inProcessRoutes");
 const anilist = require("./lib/anilist");
 const { getSearch } = require("./lib/getSearch");
@@ -5360,7 +5360,6 @@ const catalogRoute = async function (req, res) {
       const { genre: genreName, type_filter } = extraArgs;
       const runCatalogPage = async (page, skipOverride) => {
         let metas = [];
-        let ended = false;
         const args = [actualType, language, page];
         switch (cleanId) {
           case "tmdb.trending":
@@ -5409,13 +5408,10 @@ const catalogRoute = async function (req, res) {
           }
           default: {
             metas = (await getCatalog(actualType, language, page, cleanId, genreName, config, userUUID, false, skipOverride)).metas;
-            ended = isEndOfList(metas);
             break;
           }
       }
-      // Copied out of the array here because the page is cached as JSON, which drops it.
-      const listed = listedTotalOf(metas);
-      return { metas: metas || [], ...(ended ? { endOfList: true } : {}), ...(listed !== undefined ? { listed } : {}) };
+      return { metas: metas || [], ...pageMarks(metas) };
     };
 
     const keyForPage = (page) => {
@@ -5429,8 +5425,9 @@ const catalogRoute = async function (req, res) {
       cacheWrapper(userUUID, keyForPage(page), () => runCatalogPage(page, skipOverride), cacheOptions);
 
     if (catalogFiltersActive({ config, catalogConfig, cleanId }) && req.params.forJellyfin === '1') {
-      const raw = (await readPage(catalogPage, legacySkip))?.metas || [];
-      responseData = { metas: await applyCatalogFilters(raw, { type: actualType, config, catalogConfig, cleanId }), rawLength: raw.length };
+      const read = await readPage(catalogPage, legacySkip);
+      const raw = read?.metas || [];
+      responseData = { metas: await applyCatalogFilters(raw, { type: actualType, config, catalogConfig, cleanId }), rawLength: raw.length, ...(read?.partial ? { partial: true } : {}) };
       filtersAlreadyApplied = true;
     } else if (catalogFiltersActive({ config, catalogConfig, cleanId })) {
       const { accountOwner } = require('./lib/accounts');
@@ -5651,10 +5648,10 @@ const catalogRoute = async function (req, res) {
         : rest;
     }
 
-    // The source's count of the whole list is for Jellyfin reads only.
-    if (req.params.forJellyfin !== '1' && responseData && typeof responseData === 'object' && 'listed' in responseData) {
-      const { listed: _listed, ...withoutListed } = responseData as any;
-      responseData = withoutListed;
+    // What the source said of the whole list is for Jellyfin reads only.
+    if (req.params.forJellyfin !== '1' && responseData && typeof responseData === 'object' && ('listed' in responseData || 'partial' in responseData)) {
+      const { listed: _listed, partial: _partial, ...page } = responseData as any;
+      responseData = page;
     }
 
     if (req.params.forJellyfin !== '1' && Array.isArray(responseData?.metas)) {

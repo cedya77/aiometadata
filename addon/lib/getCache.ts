@@ -69,7 +69,7 @@ function parsePositiveIntEnv(envValue: any, defaultValue: number, minValue: numb
 
 const { withEpoch, withGlobalEpoch }: any = require('./cacheEpoch');
 const { clampTtlToWarmWindow }: any = require('./catalogWarmWindow');
-const { endPageTtlSeconds }: any = require('./catalogPagination');
+const { endPageTtlSeconds, PARTIAL_LIST_TTL }: any = require('./catalogPagination');
 const { clampMetaTtlToAirWindow }: any = require('./metaAirWindow');
 const {
   isRefreshAheadEnabled,
@@ -1801,6 +1801,7 @@ async function cacheWrapCatalog(userUUID: string, catalogKey: string, method: ()
       if (!error && result?.endOfList === true && Array.isArray(result.metas) && result.metas.length === 0) {
         return { type: 'EMPTY_RESULT', ttl: endTtl };
       }
+      if (!error && result?.partial === true) return { type: 'PARTIAL_LIST', ttl: Math.min(writeTTL, PARTIAL_LIST_TTL) };
       return classifyPage(result, error, cacheKey);
     },
   };

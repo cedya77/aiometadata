@@ -259,6 +259,20 @@ export async function fetchLetterboxdList(
   }
 }
 
+// StremThru answers a list it has not held before with its first 200 items and reads the rest within minutes. Some
+// lists stay short for good, so one synced longer ago than this is taken as it is.
+const LIST_SYNC_MS = 60 * 60 * 1000;
+
+/** Whether StremThru may still be reading the rest of the list. */
+export function isPartialLetterboxdList(listData: any): boolean {
+  const { items, item_count: count, updated_at: syncedAt } = listData?.data ?? {};
+  return Array.isArray(items) && items.length < Number(count) && Date.now() - Date.parse(syncedAt) < LIST_SYNC_MS;
+}
+
+export function hasUsableId(item: any): boolean {
+  return Boolean(item?.id_map?.imdb || item?.id_map?.tmdb || item?.id_map?.anime?.mal);
+}
+
 /**
  * Parse Letterboxd items and convert to Stremio meta format
  * @param items - Array of Letterboxd items from StremThru
@@ -288,7 +302,7 @@ export async function parseLetterboxdItems(
         const tmdbId = idMap.tmdb;
         const malId = idMap.anime?.mal; // For anime titles
 
-        if (!imdbId && !tmdbId && !malId) {
+        if (!hasUsableId(item)) {
           logger.warn(`Letterboxd item missing both IMDB, TMDB and MAL IDs: ${item.title}`);
           return null;
         }

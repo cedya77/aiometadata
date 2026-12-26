@@ -26,7 +26,7 @@ const { runWithRequestContext } = require('./logBuffer.js');
 const posterCacheConfig = require('./posterCache/config.js');
 const { collectWarmupTargets, extractIdsFromWarmerMeta } = require('./warmupTargets.js');
 const imageWarmQueue = require('./posterCache/warmQueue.js');
-const { isEndOfList, listedTotalOf } = require('./catalogPagination');
+const { pageMarks } = require('./catalogPagination');
 const { usesTrailerAddon, queueTrailerWarm, trailerWarmStats, resetTrailerWarm } = require('./trailerProjection');
 
 function pinnedCollectionTasks(config, enabledCatalogs) {
@@ -384,10 +384,7 @@ class ComprehensiveCatalogWarmer {
   // full, when the catalog was built.
   projectCatalogResult(result) {
     const projected = projectCatalogPayloadForCache(result);
-    if (isEndOfList(result?.metas) && projected && typeof projected === 'object') projected.endOfList = true;
-    // The page is cached as JSON, which would drop the count the source attached to the array.
-    const listed = listedTotalOf(result?.metas);
-    if (listed !== undefined && projected && typeof projected === 'object') projected.listed = listed;
+    if (projected && typeof projected === 'object') Object.assign(projected, pageMarks(result?.metas));
     return projected;
   }
 
