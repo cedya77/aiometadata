@@ -97,9 +97,9 @@ let malDispatcher: any;
 if (MAL_SOCKS_PROXY_URL) {
   try {
     const proxyUrlObj = new URL(MAL_SOCKS_PROXY_URL);
-    if (proxyUrlObj.protocol === 'socks5:' || proxyUrlObj.protocol === 'socks4:') {
+    if (proxyUrlObj.protocol === 'socks5:') {
       malDispatcher = socksProxyDispatcher(proxyUrlObj);
-      logger.info(`SOCKS proxy is enabled for Jikan API via fetch-socks.`);
+      logger.info(`SOCKS proxy is enabled for Jikan API.`);
     } else {
       logger.warn(`Unsupported proxy protocol: ${proxyUrlObj.protocol}. Falling back.`);
       malDispatcher = null;

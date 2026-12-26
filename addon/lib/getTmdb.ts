@@ -95,9 +95,9 @@ let dispatcher: any;
 if (SOCKS_PROXY_URL) {
   try {
     const proxyUrlObj = new URL(SOCKS_PROXY_URL);
-    if (proxyUrlObj.protocol === 'socks5:' || proxyUrlObj.protocol === 'socks4:') {
+    if (proxyUrlObj.protocol === 'socks5:') {
       dispatcher = socksProxyDispatcher(proxyUrlObj);
-      consola.info(`[TMDB] SOCKS proxy is enabled for undici via fetch-socks.`);
+      consola.info(`[TMDB] SOCKS proxy is enabled for undici.`);
     } else {
       console.error(`[TMDB] Unsupported proxy protocol: ${proxyUrlObj.protocol}. Falling back.`);
       dispatcher = null;

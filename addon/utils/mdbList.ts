@@ -39,9 +39,9 @@ let mdblistDispatcher: any;
 if (MDBLIST_SOCKS_PROXY_URL) {
   try {
     const proxyUrlObj = new URL(MDBLIST_SOCKS_PROXY_URL);
-    if (proxyUrlObj.protocol === 'socks5:' || proxyUrlObj.protocol === 'socks4:') {
+    if (proxyUrlObj.protocol === 'socks5:') {
       mdblistDispatcher = socksProxyDispatcher(proxyUrlObj);
-      logger.info(`[MDBList] SOCKS proxy is enabled for MDBList API via fetch-socks.`);
+      logger.info(`[MDBList] SOCKS proxy is enabled for MDBList API.`);
     } else {
       logger.error(`[MDBList] Unsupported proxy protocol: ${proxyUrlObj.protocol}. Falling back.`);
       mdblistDispatcher = null; // Will be set below
