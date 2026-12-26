@@ -71,7 +71,7 @@
     "@tanstack/react-virtual": "^3.15.4",
     "axios": "^1.23.0",
     "bcrypt": "^6.0.0",
-    "better-sqlite3": "^12.11.1",
+    "better-sqlite3": "^13.2.0",
     "busboy": "^1.6.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -138,5 +138,8 @@
     "nodemon": {
       "minimatch": "^11.0.27"
     }
+  },
+  "allowScripts": {
+    "better-sqlite3": false
   }
 }
