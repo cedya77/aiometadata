@@ -127,7 +127,7 @@ export const mdblist: Tracker = {
   name: 'MDBList',
   color: '#4a86d0',
   account: { key: 'mdblist', master: 'mdblistWatchTracking' },
-  ownList: (id) => /^mdblist\.(watchlist(\.(movies|series))?|upnext|recommended\..+)$/.test(id),
+  ownList: (id) => /^mdblist\.(watchlist(\.(movies|series))?|favorites(\.(movies|series|anime))?|upnext|recommended\..+)$/.test(id),
   resumeRank: 1,
   animeOnly: false,
   scrobbles: true,

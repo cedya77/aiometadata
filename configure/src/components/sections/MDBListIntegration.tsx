@@ -10,7 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
-import { ChevronDown, Loader2, Plus, Trash2, KeyRound, BarChart3, Settings, PlayCircle, UserSearch, Link2, Bookmark, Sparkles, TrendingUp, Download, Eye, EyeOff, CheckCircle2, ThumbsUp, Search, BadgeCheck } from 'lucide-react';
+import { ChevronDown, Loader2, Plus, Trash2, KeyRound, BarChart3, Settings, PlayCircle, UserSearch, Link2, Bookmark, Heart, Sparkles, TrendingUp, Download, Eye, EyeOff, CheckCircle2, ThumbsUp, Search, BadgeCheck } from 'lucide-react';
 
 const MDBLIST_RECOMMENDED_SECTIONS = [
   { section: 'recommended', label: 'Recommended For You', description: 'Personalised picks based on your ratings and taste' },
@@ -47,6 +47,28 @@ const popularUsers = [
   { username: 'snoak', name: 'Snoak', description: 'Quality content collections' },
   { username: 'garycrawfordgc', name: 'Gary Crawford', description: 'Expert curated lists' },
   { username: 'danaramapyjama', name: 'Dan Pyjama', description: 'Curated film lists for Pyjama wearers' }
+];
+
+interface OwnList {
+  id: 'watchlist' | 'favorites';
+  title: string;
+  label: string;
+  catalogName: string;
+  description: string;
+  icon: typeof Bookmark;
+  /** Whether anime can be given a catalog of its own and left out of the others. */
+  separatesAnime?: boolean;
+}
+
+const OWN_LISTS: OwnList[] = [
+  {
+    id: 'watchlist', title: 'Watchlist', label: 'watchlist', catalogName: 'Watchlist', icon: Bookmark,
+    description: 'Import your personal MDBList watchlist as a catalog. This will create a catalog that shows items from your watchlist.',
+  },
+  {
+    id: 'favorites', title: 'Favorites', label: 'favorites', catalogName: 'MDBList Favorites', icon: Heart, separatesAnime: true,
+    description: 'Import the movies and shows you marked with a heart on MDBList as a catalog.',
+  },
 ];
 
 interface MDBListIntegrationProps {
@@ -87,7 +109,8 @@ export function MDBListIntegration({ isOpen, onClose }: MDBListIntegrationProps)
   const [externalUnifiedSettings, setExternalUnifiedSettings] = useState<Record<string, boolean>>({});
 
   const [userListSort, setUserListSort] = useState<'ranked' | 'name' | 'created'>('ranked');
-  const [watchlistUnified, setWatchlistUnified] = useState<boolean>(true);
+  const [ownListUnified, setOwnListUnified] = useState<Record<OwnList['id'], boolean>>({ watchlist: true, favorites: true });
+  const [separateAnime, setSeparateAnime] = useState<boolean>(false);
 
   // Public lists resolve against the instance key, so browsing needs no key of your own.
   // Anything tied to an MDBList account still does, or it would return the instance owner's.
@@ -1039,123 +1062,58 @@ export function MDBListIntegration({ isOpen, onClose }: MDBListIntegrationProps)
     }
   };
 
-  const handleImportWatchlist = async () => {
+  const handleImportOwnList = (list: OwnList) => {
     if (!tempKey) {
       toast.error("Please enter your MDBList API key first.");
       return;
     }
 
-    try {
-      if (watchlistUnified) {
-        // Unified format: create single catalog
-        const newCatalog: CatalogConfig = {
-          id: 'mdblist.watchlist',
-          type: 'all', // Unified watchlist shows both movies and series
-          name: 'Watchlist',
-          enabled: true,
-          showInHome: true,
-          source: 'mdblist',
-          sourceUrl: `https://api.mdblist.com/watchlist/items?unified=true`,
-          sort: defaultSort,
-          order: defaultOrder,
-          cacheTTL: defaultCacheTTL ?? undefined,
-          genreSelection: defaultGenreSelection,
-          enableRatingPosters: true,
-          metadata: {}
-        };
-
-        setConfig(prev => {
-          // Prevent duplicates
-          if (prev.catalogs.some(c => c.id === newCatalog.id)) {
-            toast.info("Your MDBList watchlist is already in your catalog list.");
-            return prev;
-          }
-          
-          return { 
-            ...prev, 
-            catalogs: [...prev.catalogs, newCatalog],
-          };
-        });
-
-        toast.success("Watchlist Added", { 
-          description: "Your MDBList watchlist has been added to your catalogs." 
-        });
-      } else {
-        // Non-unified format: create separate catalogs for movies and series
-        setConfig(prev => {
-          // Apply display type overrides if configured
-          let movieDisplayType = undefined;
-          let seriesDisplayType = undefined;
-          if (prev.displayTypeOverrides) {
-            if (prev.displayTypeOverrides.movie) {
-              movieDisplayType = prev.displayTypeOverrides.movie;
-            }
-            if (prev.displayTypeOverrides.series) {
-              seriesDisplayType = prev.displayTypeOverrides.series;
-            }
-          }
-
-          const movieCatalog: CatalogConfig = {
-            id: 'mdblist.watchlist.movies',
-            type: 'movie',
-            name: 'Watchlist (Movies)',
-            enabled: true,
-            showInHome: true,
-            source: 'mdblist',
-            sourceUrl: `https://api.mdblist.com/watchlist/items?unified=false`,
-            sort: defaultSort,
-            order: defaultOrder,
-            cacheTTL: defaultCacheTTL ?? undefined,
-            genreSelection: defaultGenreSelection,
-            enableRatingPosters: true,
-            ...(movieDisplayType && { displayType: movieDisplayType }),
-            metadata: {}
-          };
-
-          const seriesCatalog: CatalogConfig = {
-            id: 'mdblist.watchlist.series',
-            type: 'series',
-            name: 'Watchlist (Series)',
-            enabled: true,
-            showInHome: true,
-            source: 'mdblist',
-            sourceUrl: `https://api.mdblist.com/watchlist/items?unified=false`,
-            sort: defaultSort,
-            order: defaultOrder,
-            cacheTTL: defaultCacheTTL ?? undefined,
-            genreSelection: defaultGenreSelection,
-            enableRatingPosters: true,
-            ...(seriesDisplayType && { displayType: seriesDisplayType }),
-            metadata: {}
-          };
-
-          // Check for existing catalogs
-          const hasMovies = prev.catalogs.some(c => c.id === movieCatalog.id);
-          const hasSeries = prev.catalogs.some(c => c.id === seriesCatalog.id);
-          
-          if (hasMovies && hasSeries) {
-            toast.info("Your MDBList watchlist catalogs are already in your catalog list.");
-            return prev;
-          }
-          
-          const newCatalogs = [];
-          if (!hasMovies) newCatalogs.push(movieCatalog);
-          if (!hasSeries) newCatalogs.push(seriesCatalog);
-          
-          return { 
-            ...prev, 
-            catalogs: [...prev.catalogs, ...newCatalogs],
-          };
-        });
-
-        toast.success("Watchlist Catalogs Added", { 
-          description: "Your MDBList watchlist has been added as separate movie and series catalogs." 
-        });
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "An unknown error occurred.";
-      toast.error("Error Adding Watchlist", { description: message });
+    const unified = ownListUnified[list.id];
+    const withoutAnime = Boolean(list.separatesAnime && separateAnime);
+    const main: Array<Pick<CatalogConfig, 'id' | 'type' | 'name'>> = unified
+      ? [{ id: `mdblist.${list.id}`, type: 'all', name: list.catalogName }]
+      : [
+          { id: `mdblist.${list.id}.movies`, type: 'movie', name: `${list.catalogName} (Movies)` },
+          { id: `mdblist.${list.id}.series`, type: 'series', name: `${list.catalogName} (Series)` },
+        ];
+    const parts = withoutAnime ? [...main, { id: `mdblist.${list.id}.anime`, type: 'all' as const, name: `${list.catalogName} (Anime)` }] : main;
+    const isMain = (id: string) => main.some(part => part.id === id);
+    const missing = parts.filter(part => !config.catalogs.some(c => c.id === part.id));
+    if (missing.length === 0) {
+      toast.info(`${list.title} already added`, { description: `Your MDBList ${list.label} can already be found in your catalogs.` });
+      return;
     }
+
+    setConfig(prev => ({
+      ...prev,
+      catalogs: [
+        ...(withoutAnime
+          ? prev.catalogs.map(c => isMain(c.id) ? { ...c, metadata: { ...c.metadata, excludeAnime: true } } : c)
+          : prev.catalogs),
+        ...missing.filter(part => !prev.catalogs.some(c => c.id === part.id)).map((part): CatalogConfig => {
+          const displayType = part.type === 'movie' || part.type === 'series' ? prev.displayTypeOverrides?.[part.type] : undefined;
+          return {
+            ...part,
+            enabled: true,
+            showInHome: true,
+            source: 'mdblist',
+            sourceUrl: `https://api.mdblist.com/${list.id}/items?unified=${unified}`,
+            sort: defaultSort,
+            order: defaultOrder,
+            cacheTTL: defaultCacheTTL ?? undefined,
+            genreSelection: defaultGenreSelection,
+            enableRatingPosters: true,
+            ...(displayType && { displayType }),
+            metadata: withoutAnime && isMain(part.id) ? { excludeAnime: true } : {}
+          };
+        }),
+      ],
+    }));
+    toast.success(`${list.title} added`, {
+      description: parts.length === 1
+        ? `Added your MDBList ${list.label} to your catalogs.`
+        : `Added your MDBList ${list.label} as ${parts.length} separate catalogs.`
+    });
   };
 
   const handleAddUpNext = () => {
@@ -1896,56 +1854,70 @@ export function MDBListIntegration({ isOpen, onClose }: MDBListIntegrationProps)
             </Card>
           )}
 
-          {/* Import My Watchlist Section */}
-          {isValid && (
-            <Card className="bg-gradient-to-br from-sky-500/10 via-card/80 to-card/80 border-sky-400/20">
+          {/* The account's own lists */}
+          {isValid && OWN_LISTS.map(list => (
+            <Card key={list.id} className="bg-gradient-to-br from-sky-500/10 via-card/80 to-card/80 border-sky-400/20">
               <CardHeader className="flex-row items-start gap-3 sm:gap-4 space-y-0 p-4 sm:p-6">
                 <div className="shrink-0 h-10 w-10 rounded-lg bg-sky-500/15 text-sky-300 flex items-center justify-center ring-1 ring-sky-400/20">
-                  <Bookmark className="h-5 w-5" />
+                  <list.icon className="h-5 w-5" />
                 </div>
                 <div className="flex-1 min-w-0 space-y-1.5">
-                  <CardTitle>Import My Watchlist</CardTitle>
-                  <CardDescription>
-                    Import your personal MDBList watchlist as a catalog. This will create a catalog that shows items from your watchlist.
-                  </CardDescription>
+                  <CardTitle>Import My {list.title}</CardTitle>
+                  <CardDescription>{list.description}</CardDescription>
                 </div>
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div className="space-y-0.5">
-                      <Label htmlFor="watchlist-unified" className="text-sm font-medium">
+                      <Label htmlFor={`${list.id}-unified`} className="text-sm font-medium">
                         Unified Format
                       </Label>
                       <p className="text-xs text-muted-foreground">
-                        {watchlistUnified 
+                        {ownListUnified[list.id]
                           ? "Creates one catalog with all items (movies and shows mixed)"
                           : "Creates separate catalogs for movies and series"
                         }
                       </p>
                     </div>
                     <Switch
-                      id="watchlist-unified"
-                      checked={watchlistUnified}
-                      onCheckedChange={setWatchlistUnified}
+                      id={`${list.id}-unified`}
+                      checked={ownListUnified[list.id]}
+                      onCheckedChange={(unified) => setOwnListUnified(prev => ({ ...prev, [list.id]: unified }))}
                     />
                   </div>
+                  {list.separatesAnime && (
+                    <div className="flex items-center justify-between">
+                      <div className="space-y-0.5">
+                        <Label htmlFor={`${list.id}-anime`} className="text-sm font-medium">
+                          Separate Anime
+                        </Label>
+                        <p className="text-xs text-muted-foreground">
+                          {separateAnime
+                            ? "Anime gets its own catalog and is left out of the others"
+                            : "Anime is mixed in with the other movies and shows"
+                          }
+                        </p>
+                      </div>
+                      <Switch id={`${list.id}-anime`} checked={separateAnime} onCheckedChange={setSeparateAnime} />
+                    </div>
+                  )}
                   <div className="flex items-center space-x-2">
-                    <Button 
-                      onClick={handleImportWatchlist} 
+                    <Button
+                      onClick={() => handleImportOwnList(list)}
                       disabled={!tempKey}
                       className="w-full"
                     >
-                      Import My Watchlist
+                      Import My {list.title}
                     </Button>
                   </div>
                   <div className="text-sm text-muted-foreground">
-                    This will create a catalog showing items from your personal MDBList watchlist.
+                    This will create a catalog showing items from your personal MDBList {list.label}.
                   </div>
                 </div>
               </CardContent>
             </Card>
-          )}
+          ))}
 
           {/* Recommendations Section */}
           {isValid && (

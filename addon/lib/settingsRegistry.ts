@@ -3911,8 +3911,8 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     key: 'MDBLIST_ACTIVITY_STAMP_TTL',
     envVar: 'MDBLIST_ACTIVITY_STAMP_TTL',
-    label: 'MDBList Watchlist Stamp Life (seconds)',
-    description: 'How long this server reuses the time an MDBList watchlist last changed, which its cached pages are keyed by, before asking for it again.',
+    label: 'MDBList List Stamp Life (seconds)',
+    description: 'How long this server reuses the times an MDBList watchlist and favorites last changed, which their cached pages are keyed by, before asking again.',
     category: 'Cache',
     type: 'number',
     default: 30,
@@ -3921,8 +3921,8 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     key: 'MDBLIST_ACTIVITY_STAMP_BACKOFF',
     envVar: 'MDBLIST_ACTIVITY_STAMP_BACKOFF',
-    label: 'MDBList Watchlist Stamp Retry (seconds)',
-    description: 'How long to wait after a failed MDBList activity check before asking again. Watchlist reads keep the last stamp, or their plain cache key, meanwhile.',
+    label: 'MDBList List Stamp Retry (seconds)',
+    description: 'How long to wait after a failed MDBList activity check before asking again. Watchlist and favorites reads keep the last stamp, or their plain cache key, meanwhile.',
     category: 'Cache',
     type: 'number',
     default: 60,
@@ -3931,7 +3931,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     key: 'MDBLIST_ACTIVITY_STAMP_GIVE_UP',
     envVar: 'MDBLIST_ACTIVITY_STAMP_GIVE_UP',
-    label: 'MDBList Watchlist Stamp Give Up (seconds)',
+    label: 'MDBList List Stamp Give Up (seconds)',
     description: 'How long an MDBList activity check may go unanswered before it is given up on and may be asked again.',
     category: 'Cache',
     type: 'number',
@@ -3941,8 +3941,8 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     key: 'MDBLIST_ACTIVITY_STAMP_WAIT_MS',
     envVar: 'MDBLIST_ACTIVITY_STAMP_WAIT_MS',
-    label: 'MDBList Watchlist Stamp Wait (ms)',
-    description: 'How long a watchlist read waits for its first MDBList activity check before reading under its plain cache key.',
+    label: 'MDBList List Stamp Wait (ms)',
+    description: 'How long a watchlist or favorites read waits for its first MDBList activity check before reading under its plain cache key.',
     category: 'Cache',
     type: 'number',
     default: 1500,

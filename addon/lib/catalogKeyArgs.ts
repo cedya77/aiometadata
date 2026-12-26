@@ -31,6 +31,7 @@ export function applyCatalogKeyArgs(args: Record<string, any>, catalogId: string
   } else if (catalogId.startsWith('mdblist.')) {
     if (catalogConfig?.sort) args.sort = catalogConfig.sort;
     if (catalogConfig?.order) args.order = catalogConfig.order;
+    if (catalogConfig?.metadata?.excludeAnime) args.excludeAnime = true;
     if (supportsMdblistScoreFilters(catalogConfig)) {
       if (typeof catalogConfig.filter_score_min === 'number') args.filter_score_min = catalogConfig.filter_score_min;
       if (typeof catalogConfig.filter_score_max === 'number') args.filter_score_max = catalogConfig.filter_score_max;
@@ -111,11 +112,12 @@ export async function applyCatalogKeyStamps(args: Record<string, any>, catalogId
     }
   }
 
-  if (catalogId.startsWith('mdblist.watchlist') && config.apiKeys?.mdblist) {
+  const ownList = catalogId.startsWith('mdblist.') ? require('../utils/mdbList').ownListOf(catalogId) : null;
+  if (ownList && config.apiKeys?.mdblist) {
     try {
-      const { watchlistActivityStamp } = require('../utils/mdbList');
-      const watchlistedAt = await watchlistActivityStamp(config.apiKeys.mdblist);
-      if (watchlistedAt) args._mdblistAct = watchlistedAt;
+      const { ownListActivityStamp } = require('../utils/mdbList');
+      const changedAt = await ownListActivityStamp(config.apiKeys.mdblist, ownList.listId);
+      if (changedAt) args._mdblistAct = changedAt;
     } catch (e: any) {
       logger.warn(`MDBList activity stamp failed for ${catalogId}: ${e.message}`);
     }

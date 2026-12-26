@@ -78,7 +78,7 @@ const SAFE_METADATA = [
   'discover', 'discoverParams', 'interval', 'pageSize', 'useShowPosterForUpNext',
   'airingSoonDays', 'status', 'description', 'itemCount', 'url', 'identifier',
   'isWatchlist', 'isCustomList', 'mediatype', 'username', 'listName', 'author',
-  'listId', 'listDescription', 'isPublic', 'listType',
+  'listId', 'listDescription', 'isPublic', 'listType', 'excludeAnime',
   'mergeMode', 'mergedSources', 'filterBySource',
 ];
 

@@ -404,8 +404,10 @@ const MDBListSettingsDialog = ({ catalog, isOpen, onClose }: { catalog: CatalogC
   const [hideWatchedSimkl, setHideWatchedSimkl] = useState<string>(catalog.metadata?.hideWatchedSimkl === true ? 'on' : catalog.metadata?.hideWatchedSimkl === false ? 'off' : 'global');
   const [hideUnreleasedDigital, setHideUnreleasedDigital] = useState<string>(catalog.metadata?.hideUnreleasedDigital === true ? 'on' : catalog.metadata?.hideUnreleasedDigital === false ? 'off' : 'global');
   const [hideUnreleasedShows, setHideUnreleasedShows] = useState<string>(catalog.metadata?.hideUnreleasedShows === true ? 'on' : catalog.metadata?.hideUnreleasedShows === false ? 'off' : 'global');
+  const [excludeAnime, setExcludeAnime] = useState<boolean>(catalog.metadata?.excludeAnime || false);
   const isUpNext = catalog.id === 'mdblist.upnext';
   const isWatchlist = catalog.id.startsWith('mdblist.watchlist');
+  const canExcludeAnime = ['mdblist.favorites', 'mdblist.favorites.movies', 'mdblist.favorites.series'].includes(catalog.id);
   const isDiscover = catalog.id.startsWith('mdblist.discover.');
   const minCacheTTL = minCacheTTLFor(catalog.id);
   const showSortOptions = !isUpNext && !isDiscover && !catalog.id.startsWith('mdblist.official.');
@@ -439,6 +441,7 @@ const MDBListSettingsDialog = ({ catalog, isOpen, onClose }: { catalog: CatalogC
                 useShowPosterForUpNext: useShowPoster,
                 hideUnreleased
               }),
+              ...(canExcludeAnime && { excludeAnime: excludeAnime || undefined }),
               hideWatchedTrakt: hideTraktValue,
               hideWatchedAnilist: hideAnilistValue,
               hideWatchedMdblist: hideMdblistValue,
@@ -531,6 +534,15 @@ const MDBListSettingsDialog = ({ catalog, isOpen, onClose }: { catalog: CatalogC
                 <Switch checked={hideUnreleased} onCheckedChange={setHideUnreleased} />
               </div>
             </>
+          )}
+          {canExcludeAnime && (
+            <div className="flex items-center justify-between">
+              <div className="space-y-0.5">
+                <Label htmlFor="exclude-anime">Leave Out Anime</Label>
+                <p className="text-xs text-muted-foreground">Hide titles MDBList lists as anime</p>
+              </div>
+              <Switch id="exclude-anime" checked={excludeAnime} onCheckedChange={setExcludeAnime} />
+            </div>
           )}
           {showScoreFilters && (
             <>

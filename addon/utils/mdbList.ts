@@ -350,16 +350,37 @@ function listBlockSize(pageSize: number): number {
   return Math.max(pageSize, Math.min(size, 1000));
 }
 
-function buildListItemsUrl(opts: { listId: string; apiKey: string; limit: number; offset: number; sort?: string; order?: string; genre?: string; unified?: boolean; filterScoreMin?: number; filterScoreMax?: number; mediaTypeFilter?: string }): string {
+/** The account's own lists MDBList serves outside /lists: where each is read, and the activity time that moves when it changes. */
+const OWN_LISTS: Record<string, { path: string; changedAt: string }> = {
+  watchlist: { path: '/watchlist/items', changedAt: 'watchlisted_at' },
+  favorites: { path: '/favorites/items', changedAt: 'favorites_updated_at' },
+};
+
+/** Which of the account's own lists a catalog shows, and the part of it a split catalog takes; null for any other catalog. */
+function ownListOf(catalogId: string): { listId: string; mediaType?: 'movie' | 'show'; onlyAnime?: boolean } | null {
+  const [source, listId, part, ...rest] = catalogId.split('.');
+  if (source !== 'mdblist' || !Object.hasOwn(OWN_LISTS, listId ?? '') || rest.length) return null;
+  if (part === undefined) return { listId };
+  if (part === 'movies') return { listId, mediaType: 'movie' };
+  if (part === 'series') return { listId, mediaType: 'show' };
+  return part === 'anime' && listId === 'favorites' ? { listId, onlyAnime: true } : null;
+}
+
+type AnimeFilter = 'only' | 'exclude';
+
+function buildListItemsUrl(opts: { listId: string; apiKey: string; limit: number; offset: number; sort?: string; order?: string; genre?: string; unified?: boolean; filterScoreMin?: number; filterScoreMax?: number; mediaTypeFilter?: string; anime?: AnimeFilter }): string {
   const { listId, apiKey, limit, offset } = opts;
-  const base = listId === 'watchlist'
-    ? 'https://api.mdblist.com/watchlist/items'
+  const base = OWN_LISTS[listId]
+    ? `https://api.mdblist.com${OWN_LISTS[listId].path}`
     : `https://api.mdblist.com/lists/${listId}/items`;
   let url = `${base}?limit=${limit}&offset=${offset}&apikey=${apiKey}&append_to_response=genres,poster&unified=${opts.unified !== false}`;
 
   if (opts.sort && opts.sort.trim() !== '') url += `&sort=${opts.sort}`;
   if (opts.order && opts.order.trim() !== '') url += `&order=${opts.order}`;
-  if (opts.genre && opts.genre.toLowerCase() !== 'none') url += `&filter_genre=${encodeURIComponent(opts.genre)}`;
+  const genres = [opts.anime === 'only' ? 'anime' : '', opts.genre && opts.genre.toLowerCase() !== 'none' ? opts.genre : ''].filter(Boolean);
+  if (genres.length) url += `&filter_genre=${encodeURIComponent(genres.join(','))}`;
+  if (genres.length > 1) url += '&genre_operator=and';
+  if (opts.anime === 'exclude') url += '&filter_genre_exclude=anime';
   if (typeof opts.filterScoreMin === 'number') url += `&filter_score_min=${opts.filterScoreMin}`;
   if (typeof opts.filterScoreMax === 'number') url += `&filter_score_max=${opts.filterScoreMax}`;
   // MDBList spells series "show".
@@ -382,7 +403,7 @@ function splitWindowByType(window: any[], catalogType?: string): any[] {
   ];
 }
 
-async function fetchListBlock(opts: { listId: string; apiKey: string; keyScope: string; blockOffset: number; blockSize: number; sort?: string; order?: string; genre?: string; filterScoreMin?: number; filterScoreMax?: number; mediaTypeFilter?: string; ttl: number; ttlSegment: string }): Promise<{ rows: any[]; totalItems?: number; hasMore: boolean }> {
+async function fetchListBlock(opts: { listId: string; apiKey: string; keyScope: string; blockOffset: number; blockSize: number; sort?: string; order?: string; genre?: string; filterScoreMin?: number; filterScoreMax?: number; mediaTypeFilter?: string; anime?: AnimeFilter; ttl: number; ttlSegment: string }): Promise<{ rows: any[]; totalItems?: number; hasMore: boolean }> {
   const { listId, keyScope, blockOffset, blockSize } = opts;
   const cacheKey = `mdblist-api:block:${keyScope}:${listId}:${blockOffset}:${blockSize}:${opts.sort || ''}:${opts.order || ''}:${opts.genre || ''}:${opts.filterScoreMin ?? ''}:${opts.filterScoreMax ?? ''}:${opts.mediaTypeFilter || ''}${opts.ttlSegment}`;
 
@@ -405,19 +426,19 @@ async function fetchListBlock(opts: { listId: string; apiKey: string; keyScope: 
   }, opts.ttl, { upstream: true, sourceList: true });
 }
 
-async function fetchMDBListItems(listId: string, apiKey: string, language: string, page: number, sort?: string, order?: string, genre?: string, unified?: boolean, catalogType?: string, cacheTTL?: number, filterScoreMin?: number, filterScoreMax?: number, mediaTypeFilter?: string): Promise<{items: any[], totalItems?: number, hasMore?: boolean, totalPages?: number}> {
+async function fetchMDBListItems(listId: string, apiKey: string, language: string, page: number, sort?: string, order?: string, genre?: string, unified?: boolean, catalogType?: string, cacheTTL?: number, filterScoreMin?: number, filterScoreMax?: number, mediaTypeFilter?: string, anime?: AnimeFilter): Promise<{items: any[], totalItems?: number, hasMore?: boolean, totalPages?: number}> {
   // Use configurable page size (supports CATALOG_LIST_ITEMS_SIZE env var)
   const pageSize = parseInt(process.env.CATALOG_LIST_ITEMS_SIZE as string) || 20;
 
-  const keyScope = (listId === 'watchlist' || listId.startsWith('recommended/'))
+  const keyScope = (OWN_LISTS[listId] || listId.startsWith('recommended/'))
     ? crypto.createHash('sha256').update(apiKey).digest('hex').substring(0, 16)
     : 'shared';
 
   const ttlSegment = cacheTTL !== undefined ? `:ttl:${cacheTTL}` : '';
-  // A watchlist is read again once MDBList reports it changed, rather than held for the whole TTL.
-  const watchlistedAt = listId === 'watchlist' ? await watchlistActivityStamp(apiKey) : undefined;
-  const activitySegment = watchlistedAt ? `:act:${watchlistedAt}` : '';
-  const cacheKey = `mdblist-api:items:${keyScope}:${listId}:${page}:${sort || ''}:${order || ''}:${genre || ''}:${unified !== false}:${catalogType || ''}:${filterScoreMin ?? ''}:${filterScoreMax ?? ''}:${mediaTypeFilter || ''}:${pageSize}${ttlSegment}${activitySegment}`;
+  // An own list is read again once MDBList reports it changed, rather than held for the whole TTL.
+  const changedAt = OWN_LISTS[listId] ? await ownListActivityStamp(apiKey, listId) : undefined;
+  const keySuffix = `${changedAt ? `:act:${changedAt}` : ''}${anime ? `:anime:${anime}` : ''}`;
+  const cacheKey = `mdblist-api:items:${keyScope}:${listId}:${page}:${sort || ''}:${order || ''}:${genre || ''}:${unified !== false}:${catalogType || ''}:${filterScoreMin ?? ''}:${filterScoreMax ?? ''}:${mediaTypeFilter || ''}:${pageSize}${ttlSegment}${keySuffix}`;
 
   const ttl = cacheTTL !== undefined ? cacheTTL : parseInt(process.env.CATALOG_TTL || String(1 * 24 * 60 * 60), 10);
 
@@ -431,6 +452,7 @@ async function fetchMDBListItems(listId: string, apiKey: string, language: strin
 
       // x-total-items counts the whole list, ignoring these.
       const filtered = !!mediaTypeFilter
+        || !!anime
         || (!!genre && genre.toLowerCase() !== 'none')
         || typeof filterScoreMin === 'number'
         || typeof filterScoreMax === 'number';
@@ -440,8 +462,8 @@ async function fetchMDBListItems(listId: string, apiKey: string, language: strin
         const blockOffset = Math.floor(offset / blockSize) * blockSize;
         const block = await fetchListBlock({
           listId, apiKey, keyScope, blockOffset, blockSize,
-          sort, order, genre, filterScoreMin, filterScoreMax, mediaTypeFilter,
-          ttl, ttlSegment: `${ttlSegment}${activitySegment}`,
+          sort, order, genre, filterScoreMin, filterScoreMax, mediaTypeFilter, anime,
+          ttl, ttlSegment: `${ttlSegment}${keySuffix}`,
         });
         const within = offset - blockOffset;
         const window = block.rows.slice(within, within + pageSize);
@@ -456,7 +478,7 @@ async function fetchMDBListItems(listId: string, apiKey: string, language: strin
       } else {
         const url = buildListItemsUrl({
           listId, apiKey, limit: pageSize, offset,
-          sort, order, genre, unified, filterScoreMin, filterScoreMax, mediaTypeFilter,
+          sort, order, genre, unified, filterScoreMin, filterScoreMax, mediaTypeFilter, anime,
         });
         logger.debug(`MDBList request URL: ${sanitizeUrlForLogging(url)}`);
 
@@ -739,7 +761,8 @@ function supportsMdblistScoreFilters(catalogConfig: any): boolean {
   if (typeof id !== 'string' || !id.startsWith('mdblist.')) return false;
   return id !== 'mdblist.upnext'
     && !id.startsWith('mdblist.discover.')
-    && !id.startsWith('mdblist.recommended.');
+    && !id.startsWith('mdblist.recommended.')
+    && ownListOf(id)?.listId !== 'favorites';
 }
 
 async function fetchCursorBlock(opts: { baseUrl: string; apiKey: string; blockIndex: number; blockSize: number; sort?: string; order?: string; genre?: string; filterScoreMin?: number; filterScoreMax?: number; mediaTypeFilter?: string; ttl: number; ttlSegment: string }): Promise<{ rows: any[]; hasMore: boolean; nextCursor: string | null }> {
@@ -1812,16 +1835,16 @@ async function fetchMdblistLastActivities(apiKey: string, fresh = false, attempt
   );
 }
 
-interface ActivityStamp { value?: string; checkedAt: number; failedAt?: number; inFlight?: Promise<void>; askedAt?: number }
+interface ActivityStamp { activities?: Record<string, any>; checkedAt: number; failedAt?: number; inFlight?: Promise<void>; askedAt?: number }
 const activityStamps = new Map<string, ActivityStamp>();
 const ACTIVITY_STAMPS_MAX = 5000;
 
 /**
- * When the key's watchlist last changed, which a watchlist read is keyed by so a change is read again. It never holds
+ * When one of the key's own lists last changed, which its reads are keyed by so a change is read again. It never holds
  * a read up for long: the last stamp is kept while a newer one is asked for in one attempt, a first one is waited on
  * only briefly, and a failed ask is not repeated for a while. Unknown, the read keeps its plain key.
  */
-async function watchlistActivityStamp(apiKey: string): Promise<string | undefined> {
+async function ownListActivityStamp(apiKey: string, listId: string): Promise<string | undefined> {
   const keyHash = crypto.createHash('sha256').update(apiKey).digest('hex').substring(0, 16);
   let entry = activityStamps.get(keyHash);
   if (!entry) {
@@ -1837,34 +1860,39 @@ async function watchlistActivityStamp(apiKey: string): Promise<string | undefine
   }
   const stale = now - entry.checkedAt >= envInt('MDBLIST_ACTIVITY_STAMP_TTL', 30, 1) * 1000;
   const resting = entry.failedAt !== undefined && now - entry.failedAt < envInt('MDBLIST_ACTIVITY_STAMP_BACKOFF', 60, 1) * 1000;
+  const held = entry;
   if (stale && !resting && !entry.inFlight) {
-    const held = entry;
     held.askedAt = now;
     const asked: Promise<void> = fetchMdblistLastActivities(apiKey, false, 1)
       .then((activities) => {
-        held.value = activities?.watchlisted_at ? String(activities.watchlisted_at) : undefined;
+        held.activities = activities;
         held.checkedAt = Date.now();
         held.failedAt = undefined;
       })
       .catch((error: any) => {
         held.failedAt = Date.now();
-        logger.debug(`[MDBList] Watchlist activity stamp unavailable: ${error?.message || error}`);
+        logger.debug(`[MDBList] Activity stamp unavailable: ${error?.message || error}`);
       })
       .finally(() => { if (held.inFlight === asked) held.inFlight = undefined; });
     held.inFlight = asked;
   }
-  if (entry.inFlight && entry.value === undefined) {
+  const stamp = (): string | undefined => {
+    const at = held.activities?.[OWN_LISTS[listId].changedAt];
+    return at ? String(at) : undefined;
+  };
+  if (held.inFlight && stamp() === undefined) {
     let timer: NodeJS.Timeout | undefined;
     const wait = new Promise<void>((resolve) => { timer = setTimeout(resolve, envInt('MDBLIST_ACTIVITY_STAMP_WAIT_MS', 1500, 0)); });
-    await Promise.race([entry.inFlight, wait]);
+    await Promise.race([held.inFlight, wait]);
     clearTimeout(timer);
   }
-  return entry.value;
+  return stamp();
 }
 
 export {
   fetchMdblistLastActivities,
-  watchlistActivityStamp,
+  ownListActivityStamp,
+  ownListOf,
   fetchMDBListItems,
   fetchMDBListExternalItems,
   usesMdblistExternalItemsEndpoint,

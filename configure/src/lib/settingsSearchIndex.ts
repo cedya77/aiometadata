@@ -785,7 +785,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     id: 'catalogs.mdblist', section: 'catalogs', anchor: null,
     label: 'MDBList Catalogs',
     description: 'Import your public and private lists from MDBList.com to use as catalogs.',
-    keywords: ['mdblist', 'list', 'catalog'],
+    keywords: ['mdblist', 'list', 'catalog', 'watchlist', 'favorites'],
   },
   {
     id: 'catalogs.simkl', section: 'catalogs', anchor: null,

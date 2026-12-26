@@ -146,6 +146,7 @@ export interface CatalogConfig {
     isPublic?: boolean;
     listType?: string;
     hideUnreleased?: boolean;
+    excludeAnime?: boolean;
     hideWatchedTrakt?: boolean;
     hideWatchedAnilist?: boolean;
     hideWatchedMdblist?: boolean;

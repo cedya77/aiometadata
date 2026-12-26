@@ -4,7 +4,7 @@ require("dotenv").config();
 import { getGenreList } from "./getGenreList.js";
 import { stampListedAt } from "../utils/listedAt";
 import { getLanguages } from "./getLanguages.js";
-import { fetchMDBListItems, parseMDBListItems, fetchMDBListBatchMediaInfo, fetchMDBListUpNext, parseMDBListUpNextItems, usesMdblistExternalItemsEndpoint, supportsMdblistScoreFilters } from "../utils/mdbList.js";
+import { fetchMDBListItems, parseMDBListItems, fetchMDBListBatchMediaInfo, fetchMDBListUpNext, parseMDBListUpNextItems, usesMdblistExternalItemsEndpoint, supportsMdblistScoreFilters, ownListOf } from "../utils/mdbList.js";
 import { fetchStremThruCatalog, parseStremThruItems } from "../utils/stremthru.js";
 import { fetchTraktWatchlistItems, fetchTraktFavoritesItems, fetchTraktRecommendationsItems, fetchTraktListItems, fetchTraktListItemsById, parseTraktItems, fetchTraktMostFavoritedItems, fetchTraktCalendarShows, fetchTraktSearchItems, getTraktAccessToken, fetchTraktUpNextEpisodes, fetchTraktUnwatchedEpisodes, fetchTraktTrendingItems, fetchTraktPopularItems, fetchTraktAnticipatedItems } from "../utils/traktUtils.js";
 import { fetchSimklTrendingItems, fetchSimklRecipeItems, fetchSimklWatchlistItems, sortSimklItemsByRelease, sortSimklItemsByActivity, fetchSimklUpNextItems, parseSimklItems, parseSimklUpNextItems, getSimklToken, fetchSimklCalendarItems, fetchSimklGenreItems, fetchSimklDvdReleases, fetchSimklListPage } from "../utils/simklUtils.js";
@@ -989,20 +989,17 @@ async function getTmdbAndMdbListCatalog(type: string, id: string, genre: string,
       logger.debug(`Converted genre "${genre}" to slug "${genreSlug}"`);
     }
     
-    // Handle different watchlist catalog IDs
     let listId: string;
     let unified: boolean | undefined;
     let mediaTypeFilter: string | undefined;
     
-    if (id === 'mdblist.watchlist') {
-      // Unified watchlist
-      listId = 'watchlist';
-      unified = true;
-    } else if (id === 'mdblist.watchlist.movies' || id === 'mdblist.watchlist.series') {
-      // Non-unified watchlist (separate movies/series catalogs)
-      listId = 'watchlist';
-      unified = false;
-      mediaTypeFilter = id === 'mdblist.watchlist.movies' ? 'movie' : 'show';
+    const ownList = ownListOf(id);
+    // The server's own key would answer with the operator's favorites.
+    if (ownList?.listId === 'favorites' && !config.apiKeys?.mdblist) return endOfList();
+    if (ownList) {
+      listId = ownList.listId;
+      unified = !ownList.mediaType;
+      mediaTypeFilter = ownList.mediaType;
     } else if (id.startsWith('mdblist.recommended.')) {
       const parts = id.split('.');
       listId = `recommended/${parts[2]}`;
@@ -1039,7 +1036,8 @@ async function getTmdbAndMdbListCatalog(type: string, id: string, genre: string,
       catalogConfig?.cacheTTL,
       scoreFiltersAllowed ? catalogConfig?.filter_score_min : undefined,
       scoreFiltersAllowed ? catalogConfig?.filter_score_max : undefined,
-      mediaTypeFilter
+      mediaTypeFilter,
+      ownList?.onlyAnime ? 'only' : ownList?.listId === 'favorites' && catalogConfig?.metadata?.excludeAnime ? 'exclude' : undefined
     );
     
     // Smart pagination handling

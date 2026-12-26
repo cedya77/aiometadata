@@ -852,7 +852,7 @@ function getCatalogContentScope(idOnly: string, catalogType: string, config: any
   if (idOnly.startsWith('simkl.watchlist.all.')) return 'mixed';
 
   if (idOnly === 'mdblist.upnext') return 'series';
-  if (idOnly === 'mdblist.watchlist') return 'mixed';
+  if (idOnly === 'mdblist.watchlist' || idOnly === 'mdblist.favorites' || idOnly === 'mdblist.favorites.anime') return 'mixed';
 
   if (idOnly.startsWith('letterboxd.')) return 'mixed';
   if (idOnly === 'publicmetadb.upnext') return 'series';
@@ -1556,8 +1556,8 @@ async function cacheWrapCatalog(userUUID: string, catalogKey: string, method: ()
     showMetaProviderAttribution: config.showMetaProviderAttribution || false,
   };
 
-  const isMDBListWatchlistOrUpNext = idOnly.startsWith('mdblist.watchlist') || idOnly === 'mdblist.upnext' || idOnly.startsWith('mdblist.recommended.');
-  if (isMDBListCatalog && isMDBListWatchlistOrUpNext) {
+  const isMDBListAccountCatalog = idOnly.startsWith('mdblist.watchlist') || idOnly.startsWith('mdblist.favorites') || idOnly === 'mdblist.upnext' || idOnly.startsWith('mdblist.recommended.');
+  if (isMDBListCatalog && isMDBListAccountCatalog) {
     catalogConfig.apiKeys = {
       mdblist: config.apiKeys?.mdblist || process.env.MDBLIST_API_KEY || process.env.BUILT_IN_MDBLIST_API_KEY || ''
     };

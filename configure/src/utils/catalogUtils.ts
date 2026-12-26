@@ -13,7 +13,8 @@ export function supportsMdblistScoreFilters(catalog: { id?: string } | null | un
   if (typeof id !== 'string' || !id.startsWith('mdblist.')) return false;
   return id !== 'mdblist.upnext'
     && !id.startsWith('mdblist.discover.')
-    && !id.startsWith('mdblist.recommended.');
+    && !id.startsWith('mdblist.recommended.')
+    && !/^mdblist\.favorites(\.(movies|series|anime))?$/.test(id);
 }
 
 /** A watchlist copy would not be recognised as the viewer's own list, so it has no Duplicate. */
