@@ -90,6 +90,11 @@ const LARGE_LIST_THRESHOLD = 150;
 /** Starting guess only: every mounted row reports its real height back. */
 const ESTIMATED_ROW_HEIGHT = 76;
 
+// Kept out of render: new sensor options re-render every sortable row.
+const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 8 } };
+const TOUCH_SENSOR_OPTIONS = { activationConstraint: { delay: 200, tolerance: 5 } };
+const KEYBOARD_SENSOR_OPTIONS = { coordinateGetter: sortableKeyboardCoordinates };
+
 const DEFAULT_CATALOG_TEMPLATES: Record<string, (catalog: any) => CustomizeTemplate> = {
   'tmdb.top': (c) => ({
     source: 'tmdb',
@@ -4460,9 +4465,9 @@ function CatalogsSettingsContent({
     | null
   >(null);
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+    useSensor(PointerSensor, POINTER_SENSOR_OPTIONS),
+    useSensor(TouchSensor, TOUCH_SENSOR_OPTIONS),
+    useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS)
   );
   // Stable so a memoized row is not re-rendered by a new function identity.
   const handleEditDiscover = useCallback((catalog: CatalogConfig) => {
@@ -4721,6 +4726,7 @@ function CatalogsSettingsContent({
   }, [isLargeList, listItems.length]);
 
   const rowVirtualizer = useWindowVirtualizer({
+    enabled: isLargeList,
     count: listItems.length,
     estimateSize: () => ESTIMATED_ROW_HEIGHT,
     overscan: 8,
