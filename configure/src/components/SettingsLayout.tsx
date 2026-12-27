@@ -53,8 +53,10 @@ const SECTION_IMPORTS: Record<SettingsSectionId, () => Promise<{ default: Compon
   'configuration': () => import('./ConfigurationManager').then((m) => ({ default: m.ConfigurationManager as ComponentType })),
 };
 
+const preloadedSections: Partial<Record<SettingsSectionId, ComponentType>> = {};
+
 function preloadSection(id: SettingsSectionId): void {
-  void SECTION_IMPORTS[id]().catch(() => {});
+  void SECTION_IMPORTS[id]().then((m) => { preloadedSections[id] = m.default; }).catch(() => {});
 }
 
 const LazyDashboard = lazy(() =>
@@ -116,6 +118,9 @@ export function SettingsLayout() {
   // Reads the flag live so a config arriving from sign-in dismisses the takeover.
   const isFirstRun =
     !setupDismissed && (setupEngaged || (eligibleForSetup && config.catalogSetupComplete === false));
+  // React holds a lazy fallback for 300 ms even when the chunk is ready, so a preloaded
+  // section skips lazy. Fixed per visit, or the section would remount.
+  const Component = useMemo(() => preloadedSections[section] ?? SECTION_VIEWS[section].Component, [section]);
   const isFirstRender = useRef(true);
   const mainRef = useRef<HTMLElement | null>(null);
   useAnchorFocus(anchor, focusNonce, mainRef);
@@ -218,7 +223,6 @@ export function SettingsLayout() {
   }
 
   const current = SETTINGS_SECTIONS.find(s => s.id === section)!;
-  const { Component } = SECTION_VIEWS[section];
   const { prev, next } = adjacentSections(section, sections);
 
   const sectionSkeleton = <SectionSkeleton spec={SECTION_SKELETONS[section]} label={current.title} />;
