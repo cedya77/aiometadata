@@ -4,6 +4,14 @@ require('dotenv').config();
 const moviedb: any = require("./getTmdb");
 const { getAllGenres }: any = require('./tvdb');
 const { cacheWrapGlobal }: any = require('./getCache');
+const { cleanGenreList, shouldFallbackToEnglish } = require('./genreList');
+
+async function fetchTmdbGenres(type: string, language: string, config: any): Promise<any> {
+  const res = type === "movie"
+    ? await moviedb.genreMovieList({ language }, config)
+    : await moviedb.genreTvList({ language }, config);
+  return res?.genres;
+}
 
 async function getGenreList(catalogType: string, language: string, type: string, config: any): Promise<Array<{ id: number; name: string }>> {
   const cacheKey = `genre:${catalogType}:${language}:${type}`;
@@ -11,16 +19,15 @@ async function getGenreList(catalogType: string, language: string, type: string,
   return cacheWrapGlobal(cacheKey, async () => {
     try {
       if (catalogType === 'tmdb') {
-        if (type === "movie") {
-          const res = await moviedb.genreMovieList({ language }, config);
-          return res.genres || [];
-        } else {
-          const res = await moviedb.genreTvList({ language }, config);
-          return res.genres || [];
+        const localized = await fetchTmdbGenres(type, language, config);
+        if (shouldFallbackToEnglish(localized, language)) {
+          const english = await fetchTmdbGenres(type, 'en-US', config);
+          return cleanGenreList(english);
         }
+        return cleanGenreList(localized);
       } else if (catalogType === 'tvdb') {
         const genres = await getAllGenres(config);
-        return genres || [];
+        return cleanGenreList(genres);
       }
     } catch (error: any) {
       console.error(`Error fetching ${type} genres from ${catalogType}:`, error.message);

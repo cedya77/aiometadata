@@ -2,6 +2,7 @@
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 require("dotenv").config();
 import { getGenreList } from "./getGenreList";
+import { genreNames } from "./genreList";
 import { getLanguages } from "./getLanguages";
 import { fetchMDBListGenres } from "../utils/mdbList";
 import { getGenresFromStremThruCatalog, fetchStremThruCatalog } from "../utils/stremthru";
@@ -371,7 +372,7 @@ function createTMDBCollectionCatalog(userCatalog: any, movieGenres: string[] = [
 function createTMDBDiscoverCatalog(userCatalog: any, movieGenres: string[] = [], seriesGenres: string[] = [], showPrefix: boolean = false, prefixName: string = "AIOMetadata"): any {
   try {
     logger.debug(`Creating TMDB Discover catalog: ${userCatalog.id} (${userCatalog.type})`);
-    let genres: string[] = ['None'];
+    let genres: string[] = [];
     if (userCatalog.type === 'movie' && movieGenres.length > 0) {
       genres = movieGenres;
       logger.debug(`TMDB List using ${genres.length} movie genres`);
@@ -1089,9 +1090,9 @@ async function getManifest(config: any, opts: { tags?: string[]; hiddenTags?: st
     }
   }
 
-  const genres_movie_names = genres_movie.map((g: any) => g.name).sort();
-  const genres_series_names = genres_series.map((g: any) => g.name).sort();
-  const genres_tvdb_all_names = genres_tvdb_all.map((g: any) => g.name).sort();
+  const genres_movie_names = genreNames(genres_movie);
+  const genres_series_names = genreNames(genres_series);
+  const genres_tvdb_all_names = genreNames(genres_tvdb_all);
   const filterLanguages = setOrderLanguage(language, languagesArray);
   const isMDBList = (id: string) => id.startsWith("mdblist.");
   const isTrakt = (id: string) => id.startsWith("trakt.");
