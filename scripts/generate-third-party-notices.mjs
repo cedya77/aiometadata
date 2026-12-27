@@ -3,7 +3,7 @@
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
 //
 // Writes THIRD_PARTY_NOTICES.txt: the name, version, license and license text
-// of every production dependency in package-lock.json, read from node_modules.
+// of every package the product ships, read from node_modules.
 // Runs before every build (npm run prebuild) and in the container build.
 //
 // Usage: node scripts/generate-third-party-notices.mjs [output]
@@ -11,17 +11,16 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { shippedPackages } from './shipped-packages.mjs';
 
 // The container build has no git; the working directory is the project root there.
 let ROOT = process.cwd();
 try { ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch {}
 const out = process.argv[2] || join(ROOT, 'THIRD_PARTY_NOTICES.txt');
-const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'));
 const LICENSE_FILE = /^(licen[cs]e|copying|notice)(\.|-|$)/i;
 
 const seen = new Map();
-for (const [path, pkg] of Object.entries(lock.packages || {})) {
-  if (!path || pkg.dev) continue;
+for (const [path, pkg] of shippedPackages(ROOT)) {
   const name = path.replace(/^.*node_modules\//, '');
   const key = `${name}@${pkg.version}`;
   if (seen.has(key)) continue;

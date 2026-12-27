@@ -6,7 +6,7 @@
 //   1. Every source file starts with the SPDX header its path calls for:
 //      FSL-1.1-ALv2 for the paths LICENSING.md lists between the fsl-paths
 //      markers, the AGPL core expression for everything else.
-//   2. Every production dependency in package-lock.json has a license on the
+//   2. Every package the product ships (shipped-packages.mjs) has a license on the
 //      allowlist below.
 //
 // Usage: node scripts/check-licenses.mjs [--fix] [--headers-only] [--deps-only]
@@ -15,6 +15,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { shippedPackages } from './shipped-packages.mjs';
 
 const ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 const args = new Set(process.argv.slice(2));
@@ -98,10 +99,8 @@ function allowedExpression(expr, name) {
 }
 
 function checkDependencies() {
-  const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'));
   const problems = [];
-  for (const [path, pkg] of Object.entries(lock.packages || {})) {
-    if (!path || pkg.dev) continue;
+  for (const [path, pkg] of shippedPackages(ROOT)) {
     const name = path.replace(/^.*node_modules\//, '');
     const license = typeof pkg.license === 'string' ? pkg.license : DECLARED[name] ?? null;
     if (!license) problems.push(`${name}@${pkg.version}: no license in package-lock.json`);
