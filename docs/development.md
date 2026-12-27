@@ -4,7 +4,7 @@ This guide will help you set up your development environment and understand the 
 
 ## Prerequisites
 
-- Node.js 22.x
+- Node.js 26.x
 - npm 9.x or higher
 - Git
 - MongoDB (local or Atlas)

@@ -367,7 +367,7 @@ to every visitor, so which one you reach for depends on who uses the instance.
 ### `MAL_SOCKS_PROXY_URL`
 - **Optional**: Yes
 - **Description**: SOCKS proxy for Jikan API requests (if your IP is rate-limited)
-- **Format**: `socks5://user:pass@host:port` or `socks4://host:port`
+- **Format**: `socks5://user:pass@host:port`
 - **Example**: `MAL_SOCKS_PROXY_URL=socks5://user:pass@proxy.example.com:1080`
 
 ---

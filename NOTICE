@@ -53,6 +53,13 @@ Jellyfin icon (public/jellyfin_icon.svg)
   Attribution-ShareAlike 4.0 International License, LICENSES/CC-BY-SA-4.0.txt.
   It is not covered by AIOMetadata's licenses.
 
+GitHub mark (configure/src/components/ChangelogBox.tsx)
+  The icon is from Font Awesome Free 5 by Fonticons, Inc.
+  (https://fontawesome.com), unmodified. Licensed under the Creative Commons
+  Attribution 4.0 International License,
+  https://creativecommons.org/licenses/by/4.0/. GitHub's logo is a trademark of
+  GitHub, Inc.
+
 libvips (in container images, through the sharp package)
   libvips is distributed under the GNU Lesser General Public License,
   version 3 or later (LICENSES/LGPL-3.0.txt, which refers to

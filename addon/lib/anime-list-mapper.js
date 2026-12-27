@@ -4,7 +4,7 @@ const fs = require('fs').promises;
 const path = require('path');
 const axios = require('axios');
 const redis = require('./redisClient');
-const xml2js = require('xml2js');
+const { parseXml } = require('../utils/parseXml');
 const consola = require('consola');
 
 
@@ -29,7 +29,7 @@ let updateInterval = null;
 /**
  * Parses the XML data and builds indexed maps for fast lookups
  */
-function processAndIndexXmlData(xmlData) {
+async function processAndIndexXmlData(xmlData) {
   animeListMap.clear();
   tvdbToAnimeMap.clear();
   tmdbToAnimeMap.clear();
@@ -37,66 +37,51 @@ function processAndIndexXmlData(xmlData) {
   sameSeasonEntryGroupCache.clear();
   episodeMappingStringCache.clear();
 
-  const parser = new xml2js.Parser({ explicitArray: true });
-  
-  return new Promise((resolve, reject) => {
-    parser.parseString(xmlData, (err, result) => {
-      if (err) {
-        reject(err);
-        return;
+  const result = parseXml(xmlData);
+  const animeList = result['anime-list'].anime || [];
+
+  for (const anime of animeList) {
+    const anidbid = parseInt(anime.$.anidbid);
+    if (!anidbid) continue;
+
+    // Store by AniDB ID
+    animeListMap.set(anidbid, anime);
+
+    // Index by TVDB ID
+    if (anime.$.tvdbid && anime.$.tvdbid !== 'unknown' && anime.$.tvdbid !== 'hentai') {
+      const tvdbId = parseInt(anime.$.tvdbid);
+      if (!tvdbToAnimeMap.has(tvdbId)) {
+        tvdbToAnimeMap.set(tvdbId, []);
       }
+      tvdbToAnimeMap.get(tvdbId).push(anime);
+    }
 
-      try {
-        const animeList = result['anime-list'].anime || [];
-        
-        for (const anime of animeList) {
-          const anidbid = parseInt(anime.$.anidbid);
-          if (!anidbid) continue;
+    // Index by TMDB TV ID
+    if (anime.$.tmdbtv) {
+      const tmdbId = parseInt(anime.$.tmdbtv);
+      if (!tmdbToAnimeMap.has(tmdbId)) {
+        tmdbToAnimeMap.set(tmdbId, []);
+      }
+      tmdbToAnimeMap.get(tmdbId).push(anime);
+    }
 
-          // Store by AniDB ID
-          animeListMap.set(anidbid, anime);
-
-          // Index by TVDB ID
-          if (anime.$.tvdbid && anime.$.tvdbid !== 'unknown' && anime.$.tvdbid !== 'hentai') {
-            const tvdbId = parseInt(anime.$.tvdbid);
-            if (!tvdbToAnimeMap.has(tvdbId)) {
-              tvdbToAnimeMap.set(tvdbId, []);
-            }
-            tvdbToAnimeMap.get(tvdbId).push(anime);
+    // Index by IMDB ID (for movies/standalone content)
+    if (anime.$.imdbid) {
+      const imdbIds = anime.$.imdbid.split(',').map(id => id.trim());
+      for (const imdbId of imdbIds) {
+        if (imdbId && imdbId !== 'unknown') {
+          if (!imdbToAnimeMap.has(imdbId)) {
+            imdbToAnimeMap.set(imdbId, []);
           }
-
-          // Index by TMDB TV ID
-          if (anime.$.tmdbtv) {
-            const tmdbId = parseInt(anime.$.tmdbtv);
-            if (!tmdbToAnimeMap.has(tmdbId)) {
-              tmdbToAnimeMap.set(tmdbId, []);
-            }
-            tmdbToAnimeMap.get(tmdbId).push(anime);
-          }
-
-          // Index by IMDB ID (for movies/standalone content)
-          if (anime.$.imdbid) {
-            const imdbIds = anime.$.imdbid.split(',').map(id => id.trim());
-            for (const imdbId of imdbIds) {
-              if (imdbId && imdbId !== 'unknown') {
-                if (!imdbToAnimeMap.has(imdbId)) {
-                  imdbToAnimeMap.set(imdbId, []);
-                }
-                imdbToAnimeMap.get(imdbId).push(anime);
-              }
-            }
-          }
+          imdbToAnimeMap.get(imdbId).push(anime);
         }
-
-        isInitialized = true;
-        logger.info(`Successfully loaded and indexed ${animeListMap.size} anime mappings.`);
-        logger.info(`TVDB mappings: ${tvdbToAnimeMap.size}, TMDB mappings: ${tmdbToAnimeMap.size}, IMDB mappings: ${imdbToAnimeMap.size}`);
-        resolve();
-      } catch (error) {
-        reject(error);
       }
-    });
-  });
+    }
+  }
+
+  isInitialized = true;
+  logger.info(`Successfully loaded and indexed ${animeListMap.size} anime mappings.`);
+  logger.info(`TVDB mappings: ${tvdbToAnimeMap.size}, TMDB mappings: ${tmdbToAnimeMap.size}, IMDB mappings: ${imdbToAnimeMap.size}`);
 }
 
 /**
