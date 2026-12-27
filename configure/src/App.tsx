@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import { lazy, Suspense } from 'react';
 import { Header } from './components/layout/Header';
 import { SettingsLayout } from './components/SettingsLayout';
 import { AdminProvider } from './contexts/AdminContext';
 import { SaveProvider } from './contexts/SaveContext';
 import { Toaster } from "@/components/ui/sonner";
 import { useConfig } from './contexts/ConfigContext';
+import { SectionErrorBoundary } from './components/settings/SectionErrorBoundary';
 import { isOwnPage } from './lib/ownPage';
-import OwnPage from './components/dashboard/OwnPage';
+
+const LazyOwnPage = lazy(() => import('./components/dashboard/OwnPage'));
 
 function AppContent() {
   const { config } = useConfig();
@@ -44,7 +47,16 @@ function AppContent() {
 }
 
 function App() {
-  if (isOwnPage()) return <OwnPage />;
+  if (isOwnPage()) {
+    const blank = <main className="min-h-screen w-full bg-[#0a0b0d]" />;
+    return (
+      <SectionErrorBoundary label="Your viewing page" fallback={blank}>
+        <Suspense fallback={blank}>
+          <LazyOwnPage />
+        </Suspense>
+      </SectionErrorBoundary>
+    );
+  }
   return (
     <AdminProvider>
       <AppContent />
