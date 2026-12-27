@@ -76,3 +76,34 @@ export function extractCanonicalIdFromDynamicUpNextId(type: string, stremioId: s
 
   return isSupportedCanonicalId && isSupportedEpisodePart ? canonicalId : null;
 }
+
+const CALENDAR_VIDEO_ID_PREFIXES = [
+  'anilist:',
+  'kitsu:',
+  'mal:',
+  'anidb:',
+  'tmdb:',
+  'tvdb:',
+  'tvmaze:',
+];
+
+/**
+ * Parse the extra parameter Stremio sends for the `calendar-videos` catalog.
+ * Supports bare and `calendarVideosIds=` forms, keeps IMDb `tt` ids, and
+ * deduplicates while preserving request order.
+ */
+export function extractCalendarVideoIds(extra: string): string[] {
+  let ids = extra;
+  if (ids.startsWith('calendarVideosIds=')) {
+    ids = ids.substring('calendarVideosIds='.length);
+  }
+  ids = decodeURIComponent(ids);
+
+  const unique = new Set<string>();
+  for (const id of ids.split(',')) {
+    if (id.startsWith('tt') || CALENDAR_VIDEO_ID_PREFIXES.some(prefix => id.startsWith(prefix))) {
+      unique.add(id);
+    }
+  }
+  return [...unique];
+}

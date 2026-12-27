@@ -42,7 +42,7 @@ const database = require('./lib/database');
 const { loadConfigFromDatabase, loadRouteConfig, loadSharedConfig } = require('./lib/configApi');
 const { getTrending } = require("./lib/getTrending");
 const { resolveProxyRatingPosterUrl, parseAnimeCatalogMetaBatch } = require("./utils/parseProps");
-const { extractIdsFromMeta, extractCanonicalIdFromDynamicUpNextId } = require("./utils/metaIds");
+const { extractIdsFromMeta, extractCanonicalIdFromDynamicUpNextId, extractCalendarVideoIds } = require("./utils/metaIds");
 const { sleep } = require("./utils/concurrency");
 const { resolveMdblistKey, mdblistCacheKey } = require("./utils/mdblistUtils");
 const { normalizeTraktEndpoint, resolveTraktProxyAuthMode } = require("./utils/traktProxyRoutes");
@@ -5024,17 +5024,7 @@ const catalogRoute = async function (req, res) {
     const logger = consola.withTag('Calendar');
     
     try {
-      // Extract IDs from extra parameter (format: calendarVideosIds=id1,id2,...)
-      let ids = extra;
-      if (extra.startsWith('calendarVideosIds=')) {
-        ids = decodeURIComponent(extra.substring('calendarVideosIds='.length));
-      } else {
-        ids = decodeURIComponent(extra);
-      }
-      
-      const uniqueIDs = [...new Set(ids.split(',')
-        .filter(id => id.startsWith("anilist:") || id.startsWith("kitsu:") || id.startsWith("mal:") || id.startsWith("anidb:") || id.startsWith("tmdb:") || id.startsWith("tvdb:") || id.startsWith("tvmaze:"))
-      )];
+      const uniqueIDs = extractCalendarVideoIds(extra);
 
       logger.debug(`Processing calendar request for ${uniqueIDs.length} IDs`);
 
