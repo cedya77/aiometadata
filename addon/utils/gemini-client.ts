@@ -154,7 +154,8 @@ async function generateContent({ apiKey, model, prompt, systemPrompt, useGroundi
     requestTracker.trackProviderCall('gemini', responseTime, true);
 
     const candidate = data?.candidates?.[0];
-    const text = candidate?.content?.parts?.[0]?.text || null;
+    // An answer can come in several parts, and thoughts are not part of it.
+    const text = (candidate?.content?.parts ?? []).filter((part: any) => !part?.thought).map((part: any) => part?.text ?? '').join('') || null;
     const groundingMetadata = candidate?.groundingMetadata || null;
 
     return {
