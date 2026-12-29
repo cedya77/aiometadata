@@ -3652,14 +3652,13 @@ async function getMergedCatalog(
     : null;
   const sourceGenre = picked ? '' : genre;
 
+  const entryOf = (s: any) => config.catalogs?.find((c: any) => c.id === s.catalogId && c.type === s.catalogType);
   const usableSources = sources.filter((s: any) => {
     if (s.catalogId.startsWith('merged.')) {
       logger.warn(`[Merged] Skipping nested merge reference: ${s.catalogId}`);
       return false;
     }
-    const entry = config.catalogs?.find((c: any) =>
-      c.id === s.catalogId && c.type === s.catalogType
-    );
+    const entry = entryOf(s);
     if (!entry) {
       logger.warn(`[Merged] Source ${s.catalogId} (${s.catalogType}) no longer exists in config`);
       return false;
@@ -3737,7 +3736,8 @@ async function getMergedCatalog(
         }
       }
 
-      items = await applyCatalogFilters(items, { type, config, catalogConfig, cleanId: catalogId });
+      // Each source keeps its own choices, such as hiding what was watched.
+      items = await applyCatalogFilters(items, { type: src.catalogType, config, catalogConfig: entryOf(src), cleanId: src.catalogId });
 
       const artSource = `${src.catalogId}:${src.catalogType}`;
       return { items: items.map((meta: any) => (meta && typeof meta === 'object' ? { ...meta, _artSource: artSource } : meta)), rawLength: raw.length };
