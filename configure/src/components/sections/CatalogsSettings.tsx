@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import React, { useState, useMemo, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
-import { useWindowVirtualizer } from '@tanstack/react-virtual';
+import { defaultRangeExtractor, useWindowVirtualizer, type Range } from '@tanstack/react-virtual';
 import { motion } from 'framer-motion';
 import { MDBListIntegration } from './MDBListIntegration';
 import { TraktIntegration } from './TraktIntegration';
@@ -4725,8 +4725,17 @@ function CatalogsSettingsContent({
     return () => window.removeEventListener('resize', measure);
   }, [isLargeList, listItems.length]);
 
+  // The row being dragged stays mounted when the page scrolls it out of range, or it would vanish from under the pointer.
+  const [draggedKey, setDraggedKey] = useState<string | null>(null);
+  const draggedIndex = draggedKey === null ? -1 : catalogItemIds.indexOf(draggedKey);
+  const rangeExtractor = useCallback((range: Range) => {
+    const indexes = defaultRangeExtractor(range);
+    return draggedIndex < 0 || indexes.includes(draggedIndex) ? indexes : [...indexes, draggedIndex].sort((a, b) => a - b);
+  }, [draggedIndex]);
+
   const rowVirtualizer = useWindowVirtualizer({
     enabled: isLargeList,
+    rangeExtractor,
     count: listItems.length,
     estimateSize: () => ESTIMATED_ROW_HEIGHT,
     overscan: 8,
@@ -6076,7 +6085,7 @@ function CatalogsSettingsContent({
           />
         )}
         
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={({ active }) => setDraggedKey(String(active.id))} onDragCancel={() => setDraggedKey(null)} onDragEnd={(event) => { setDraggedKey(null); handleDragEnd(event); }}>
           <SortableContext
             items={catalogItemIds}
             strategy={isLargeList ? undefined : verticalListSortingStrategy}
@@ -6096,7 +6105,7 @@ function CatalogsSettingsContent({
                       data-index={virtualRow.index}
                       ref={rowVirtualizer.measureElement}
                       className="absolute left-0 top-0 w-full pb-2"
-                      style={{ transform: `translateY(${virtualRow.start - rowVirtualizer.options.scrollMargin}px)` }}
+                      style={{ transform: `translateY(${virtualRow.start - rowVirtualizer.options.scrollMargin}px)`, zIndex: item.key === draggedKey ? 30 : undefined }}
                     >
                       {renderListItem(item)}
                     </div>
