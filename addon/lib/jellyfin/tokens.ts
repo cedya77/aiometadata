@@ -35,6 +35,8 @@ export interface TokenSession {
   userUUID: string;
   /** The user the client signed in as; null is the main user. */
   profileId: string | null;
+  /** Opened with that user's own password, so it proves nothing about the others. */
+  own?: boolean;
 }
 
 export function hashOf(token: string): string {
@@ -61,11 +63,11 @@ function sweepIdle(now: number): void {
     .catch((error: any) => logger.debug(`Idle sign-in sweep failed: ${error.message}`));
 }
 
-export async function mintToken(userUUID: string, profileId: string | null = null): Promise<string> {
+export async function mintToken(userUUID: string, profileId: string | null = null, own = false): Promise<string> {
   const token = crypto.randomBytes(24).toString('hex');
   const now = Date.now();
-  await database.insertJellyfinToken(hashOf(token), userUUID, profileId, now);
-  memo.set(token, { session: { userUUID, profileId }, touchedAt: now });
+  await database.insertJellyfinToken(hashOf(token), userUUID, profileId, now, own);
+  memo.set(token, { session: { userUUID, profileId, own }, touchedAt: now });
   sweepIdle(now);
   return token;
 }
@@ -111,7 +113,7 @@ export async function readTokenSession(token: string | undefined): Promise<Token
       await database.deleteJellyfinToken(hash).catch(() => undefined);
       return null;
     }
-    session = { userUUID: String(row.user_uuid), profileId: row.profile_id ? String(row.profile_id) : null };
+    session = { userUUID: String(row.user_uuid), profileId: row.profile_id ? String(row.profile_id) : null, own: Boolean(Number(row.own)) };
     if (now - Number(row.last_used_at) >= touchIntervalMs()) await database.touchJellyfinToken(hash, now);
   } else {
     session = await adoptLegacy(token, now);

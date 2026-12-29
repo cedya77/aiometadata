@@ -9,8 +9,10 @@ import { Toaster } from "@/components/ui/sonner";
 import { useConfig } from './contexts/ConfigContext';
 import { SectionErrorBoundary } from './components/settings/SectionErrorBoundary';
 import { isOwnPage } from './lib/ownPage';
+import { joinSlug } from './lib/ownSignIn';
 
 const LazyOwnPage = lazy(() => import('./components/dashboard/OwnPage'));
+const LazyJoinPage = lazy(() => import('./components/join/JoinPage'));
 
 function AppContent() {
   const { config } = useConfig();
@@ -47,8 +49,18 @@ function AppContent() {
 }
 
 function App() {
+  const blank = <main className="min-h-screen w-full bg-[#0a0b0d]" />;
+  const slug = joinSlug();
+  if (slug) {
+    return (
+      <SectionErrorBoundary label="Your profile" fallback={blank}>
+        <Suspense fallback={blank}>
+          <LazyJoinPage slug={slug} />
+        </Suspense>
+      </SectionErrorBoundary>
+    );
+  }
   if (isOwnPage()) {
-    const blank = <main className="min-h-screen w-full bg-[#0a0b0d]" />;
     return (
       <SectionErrorBoundary label="Your viewing page" fallback={blank}>
         <Suspense fallback={blank}>

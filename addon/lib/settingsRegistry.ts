@@ -3567,6 +3567,16 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     min: 1,
   },
   {
+    key: 'JELLYFIN_INVITE_DAYS',
+    envVar: 'JELLYFIN_INVITE_DAYS',
+    label: 'Invite Link Life (days)',
+    description: 'How long an invite to choose a password for a profile stays open when nobody uses it.',
+    category: 'Sign-In & Access',
+    type: 'number',
+    default: 3,
+    min: 1,
+  },
+  {
     key: 'JELLYFIN_QUICK_CONNECT_TTL',
     envVar: 'JELLYFIN_QUICK_CONNECT_TTL',
     label: 'Quick Connect Code Life (seconds)',

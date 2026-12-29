@@ -209,7 +209,7 @@ const scopedConfigs = new WeakMap<object, Map<string, any>>();
 
 export async function attachJellyfinContext(req: any, _res: any, next: any): Promise<void> {
   const userUUID = req.params?.userUUID;
-  req.jellyfin = { userUUID, token: extractToken(req), authenticated: false, config: null, profileId: null };
+  req.jellyfin = { userUUID, token: extractToken(req), authenticated: false, config: null, profileId: null, own: false };
 
   if (!userUUID) {
     next();
@@ -229,6 +229,7 @@ export async function attachJellyfinContext(req: any, _res: any, next: any): Pro
     } else if (session && session.userUUID === userUUID) {
       req.jellyfin.authenticated = true;
       req.jellyfin.profileId = session.profileId;
+      req.jellyfin.own = session.own === true;
       markSeen(userUUID);
     }
   } catch (error: any) {

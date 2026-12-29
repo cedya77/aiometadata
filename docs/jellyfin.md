@@ -31,6 +31,10 @@ Treat the address like the install URL: anyone holding it and a password can bro
 
 **Client password.** A separate password that only opens this address. Replacing it signs every client out, which is the quickest way to revoke a device you no longer trust.
 
+**A person's own password.** On **People**, **Invite** gives someone a link, or a QR code, to choose a password only they know. It signs in to their profile and no other: their app needs a password again before it switches to anyone else, and it opens neither the configuration nor the viewing page. The page then shows the server address and their user name, and takes the code of a TV's Quick Connect. They can bookmark it and add devices later without you. A link works once and closes after three days. A new invite replaces a forgotten password, and **Remove access** signs them out everywhere while their history stays.
+
+**A PIN in any app.** An app that never asks for a PIN takes it in its password box, after the password and a slash: `password/PIN`. Someone signing in with their own password does not need it.
+
 **Quick Connect.** The client shows a code, you enter it in the Jellyfin tab, and the client is signed in without any password, as the person picked above the code. The code is approved as soon as its sixth digit is typed or pasted. Codes expire after ten minutes. Clients that lack Quick Connect use the client password.
 
 A sign-in lasts until the client goes thirty days without using it (`JELLYFIN_TOKEN_TTL`, seconds); every use starts the thirty days again. Sign-ins are kept in the database, so a restart or an update never signs a client out.
@@ -330,6 +334,7 @@ All of these are in the dashboard under **Server**, or as environment variables,
 | `JELLYFIN_PICTURE_UPLOADS_ENABLED` | `false` | Let people upload profile pictures, kept in this server's database. Leave it off on a public server. Switching it off hides pictures already uploaded without deleting them. |
 | `JELLYFIN_CUSTOM_CSS` | | CSS for Jellyfin web clients and the AIOStreams apps. |
 | `JELLYFIN_TOKEN_TTL` (env) | `2592000` | How long a sign-in lasts unused, in seconds. |
+| `JELLYFIN_INVITE_DAYS` | `3` | How many days an unused invite link stays open. |
 | `JELLYFIN_QUICK_CONNECT_TTL` (env) | `600` | How long a Quick Connect code is valid. |
 | `JELLYFIN_LIBRARY_DESCENDANTS_ENABLED` | `false` | List every aired season and episode of a series library when an app asks for them across the whole library, as Infuse's Library Mode does. The first such request reads the details of every show in the library, so leave it off on a public instance. |
 | `JELLYFIN_LIBRARY_DESCENDANTS_MAX_SHOWS` | `500` | Shows per library, from its start, whose seasons and episodes are listed that way. Infuse leaves out the shows past it. |
@@ -429,7 +434,7 @@ Clients differ in what they ask for, and a few things are worth knowing when a r
 - **Infuse** in Library Mode asks a whole library for its episodes and hides every show that has none, so its TV libraries stay empty until `JELLYFIN_LIBRARY_DESCENDANTS_ENABLED` is on. The first sync of a large library can then take minutes while its shows are read, and an app that gives up finds the read further along when it syncs again. Browsing through Files works either way.
 - **Web clients** cache the server's views; a library that was just tagged away or added appears after a reload.
 - **AIOStreams' web app** finds more to offer on this server than on plain Jellyfin: the server logo and a link to your configuration, switching between users, marking a show watched up to an episode in one step, dropping a show, the stream addon's own name and description for each version, and looking the versions up again. Its version search, quick filters and badges can also read a version's file name, and with AIOStreams as the stream addon its resolution, quality, tags, languages, release group, indexer, service, SeaDex mark and matched expressions. Switching to a user with a PIN asks for it.
-- **Settings for everyone.** In AIOStreams' app the main user gets **Settings for** at the top of **Settings**, once there is another user. **Everyone** holds defaults for the app's settings and for the audio and subtitle settings, and picking a user changes theirs. A user's own choice wins over everyone's. Other Jellyfin clients start on everyone's audio and subtitle settings too. Audio and subtitle settings saved before this existed count as the user's own only where they differ from Jellyfin's defaults. Users who share the main user's history follow everyone's settings but are not listed. Anyone signed in can switch to a main user without a PIN, so set one to keep these settings to yourself.
+- **Settings for everyone.** In AIOStreams' app the main user gets **Settings for** at the top of **Settings**, once there is another user. **Everyone** holds defaults for the app's settings and for the audio and subtitle settings, and picking a user changes theirs. A user's own choice wins over everyone's. Other Jellyfin clients start on everyone's audio and subtitle settings too. Audio and subtitle settings saved before this existed count as the user's own only where they differ from Jellyfin's defaults. Users who share the main user's history follow everyone's settings but are not listed. Anyone signed in can switch to a main user without a PIN, so set one to keep these settings to yourself. Someone signed in with their own password is asked for a password instead.
 
 ## Troubleshooting
 

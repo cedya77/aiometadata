@@ -247,6 +247,7 @@ export class DatabaseCore {
     await this.ensureWatchlistMetaType();
     await this.ensureTrackerOutboxProfile();
     await this.ensureRatingsMetaType();
+    await this.ensureTokenOwn();
   }
 
   /** Keeps token_refs in step with every write to user_configs, whichever code makes it. */
@@ -504,6 +505,21 @@ export class DatabaseCore {
       }
     } catch (error: any) {
       logger.warn(`Could not add jellyfin_ratings.meta_type: ${error.message}`);
+    }
+  }
+
+  async ensureTokenOwn(): Promise<void> {
+    try {
+      if (this.type === 'sqlite') {
+        const existing = await this.allQuery(`PRAGMA table_info(jellyfin_tokens)`);
+        if (existing.some((column: any) => column.name === 'own')) return;
+        await this.runQuery(`ALTER TABLE jellyfin_tokens ADD COLUMN own INTEGER NOT NULL DEFAULT 0`);
+        logger.info('Migrated jellyfin_tokens: rows record whose password opened them');
+      } else {
+        await this.runQuery(`ALTER TABLE jellyfin_tokens ADD COLUMN IF NOT EXISTS own INTEGER NOT NULL DEFAULT 0`);
+      }
+    } catch (error: any) {
+      logger.error(`Could not add jellyfin_tokens.own, so apps cannot sign in: ${error.message}`);
     }
   }
 
@@ -2567,20 +2583,20 @@ export class DatabaseCore {
     return Number(result?.changes ?? result?.rowCount ?? 0);
   }
 
-  async insertJellyfinToken(tokenHash: string, userUUID: string, profileId: string | null, now: number): Promise<void> {
+  async insertJellyfinToken(tokenHash: string, userUUID: string, profileId: string | null, now: number, own = false): Promise<void> {
     const query = this.type === 'sqlite'
-      ? 'INSERT INTO jellyfin_tokens (token_hash, user_uuid, profile_id, created_at, last_used_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (token_hash) DO NOTHING'
-      : 'INSERT INTO jellyfin_tokens (token_hash, user_uuid, profile_id, created_at, last_used_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (token_hash) DO NOTHING';
-    await this.runQuery(query, [tokenHash, userUUID, profileId, now, now]);
+      ? 'INSERT INTO jellyfin_tokens (token_hash, user_uuid, profile_id, created_at, last_used_at, own) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (token_hash) DO NOTHING'
+      : 'INSERT INTO jellyfin_tokens (token_hash, user_uuid, profile_id, created_at, last_used_at, own) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (token_hash) DO NOTHING';
+    await this.runQuery(query, [tokenHash, userUUID, profileId, now, now, own ? 1 : 0]);
   }
 
   // Read from the primary: a replica behind it would reject a token minted a moment ago.
-  async findJellyfinToken(tokenHash: string): Promise<{ user_uuid: string; profile_id: string | null; last_used_at: number } | null> {
+  async findJellyfinToken(tokenHash: string): Promise<{ user_uuid: string; profile_id: string | null; last_used_at: number; own: number } | null> {
     if (!this.initialized) await this.initialize();
     if (this.type === 'sqlite') {
-      return this.getQuery('SELECT user_uuid, profile_id, last_used_at FROM jellyfin_tokens WHERE token_hash = ?', [tokenHash]);
+      return this.getQuery('SELECT user_uuid, profile_id, last_used_at, own FROM jellyfin_tokens WHERE token_hash = ?', [tokenHash]);
     }
-    const result = await this.db.query('SELECT user_uuid, profile_id, last_used_at FROM jellyfin_tokens WHERE token_hash = $1', [tokenHash]);
+    const result = await this.db.query('SELECT user_uuid, profile_id, last_used_at, own FROM jellyfin_tokens WHERE token_hash = $1', [tokenHash]);
     const row = result.rows[0];
     return row ? { ...row, last_used_at: Number(row.last_used_at) } : null;
   }

@@ -32,6 +32,7 @@ export class FeatureDatabase extends DatabaseCore {
     await this.deleteTrackerTrail(userUUID).catch(() => undefined);
     await this.deleteYearReviews(userUUID).catch(() => undefined);
     await this.deleteHandpicked(userUUID).catch(() => undefined);
+    await this.runQuery(`DELETE FROM jellyfin_own_sign_ins WHERE user_uuid = ${this.type === 'sqlite' ? '?' : '$1'}`, [userUUID]).catch(() => undefined);
     await this.deleteViewingData(userUUID).catch((error: any) =>
       logger.error(`Viewing data of ${userUUID} was not fully deleted: ${error?.message || error}`)
     );
@@ -837,6 +838,56 @@ export class FeatureDatabase extends DatabaseCore {
     return Number(result?.changes ?? result?.rowCount ?? 0) > 0;
   }
 
+  async listOwnSignIns(userUUID: string): Promise<any[]> {
+    return this.allPrimaryQuery(`SELECT * FROM jellyfin_own_sign_ins WHERE user_uuid = ${this.type === 'sqlite' ? '?' : '$1'}`, [userUUID]);
+  }
+
+  async getOwnSignIn(userUUID: string, profileId: string): Promise<any | null> {
+    const where = this.type === 'sqlite' ? 'user_uuid = ? AND profile_id = ?' : 'user_uuid = $1 AND profile_id = $2';
+    return (await this.allPrimaryQuery(`SELECT * FROM jellyfin_own_sign_ins WHERE ${where}`, [userUUID, profileId]))[0] ?? null;
+  }
+
+  async getOwnSignInBySlug(slug: string): Promise<any | null> {
+    return (await this.allPrimaryQuery(`SELECT * FROM jellyfin_own_sign_ins WHERE slug = ${this.type === 'sqlite' ? '?' : '$1'}`, [slug]))[0] ?? null;
+  }
+
+  /** A new invite replaces the open one and leaves the password as it is; the address stays the person's own. */
+  async saveInvite(userUUID: string, profileId: string, slug: string, secret: string, expires: number): Promise<void> {
+    const values = this.type === 'sqlite' ? '?, ?, ?, ?, ?' : '$1, $2, $3, $4, $5';
+    await this.runQuery(
+      `INSERT INTO jellyfin_own_sign_ins (user_uuid, profile_id, slug, invite_secret, invite_expires) VALUES (${values})
+       ON CONFLICT (user_uuid, profile_id) DO UPDATE SET invite_secret = excluded.invite_secret, invite_expires = excluded.invite_expires`,
+      [userUUID, profileId, slug, secret, expires]
+    );
+  }
+
+  async cancelInvite(userUUID: string, profileId: string): Promise<void> {
+    const where = this.type === 'sqlite' ? 'user_uuid = ? AND profile_id = ?' : 'user_uuid = $1 AND profile_id = $2';
+    await this.runQuery(`UPDATE jellyfin_own_sign_ins SET invite_secret = NULL, invite_expires = NULL WHERE ${where}`, [userUUID, profileId]);
+    await this.runQuery(`DELETE FROM jellyfin_own_sign_ins WHERE ${where} AND password_hash IS NULL`, [userUUID, profileId]);
+  }
+
+  /** Uses an invite up and stores the password, in one step so a link opened twice works once. */
+  async takeInvite(slug: string, secret: string, passwordHash: string, now: number): Promise<boolean> {
+    const query = this.type === 'sqlite'
+      ? 'UPDATE jellyfin_own_sign_ins SET password_hash = ?, joined_at = ?, invite_secret = NULL, invite_expires = NULL WHERE slug = ? AND invite_secret = ? AND invite_expires > ?'
+      : 'UPDATE jellyfin_own_sign_ins SET password_hash = $1, joined_at = $2, invite_secret = NULL, invite_expires = NULL WHERE slug = $3 AND invite_secret = $4 AND invite_expires > $5';
+    const result = await this.runQuery(query, [passwordHash, now, slug, secret, now]);
+    return Number(result?.changes ?? result?.rowCount ?? 0) > 0;
+  }
+
+  async deleteOwnSignIn(userUUID: string, profileId: string): Promise<void> {
+    const where = this.type === 'sqlite' ? 'user_uuid = ? AND profile_id = ?' : 'user_uuid = $1 AND profile_id = $2';
+    await this.runQuery(`DELETE FROM jellyfin_own_sign_ins WHERE ${where}`, [userUUID, profileId]);
+  }
+
+  /** Devices still signed in, by the user they are signed in as. */
+  async countJellyfinTokens(userUUID: string, usedSince: number): Promise<Record<string, number>> {
+    const where = this.type === 'sqlite' ? 'user_uuid = ? AND last_used_at >= ?' : 'user_uuid = $1 AND last_used_at >= $2';
+    const rows = await this.allPrimaryQuery(`SELECT profile_id, COUNT(*) AS held FROM jellyfin_tokens WHERE ${where} GROUP BY profile_id`, [userUUID, usedSince]);
+    return Object.fromEntries(rows.map((row: any) => [row.profile_id ?? '', Number(row.held) || 0]));
+  }
+
   async listHandpickedLists(userUUID: string): Promise<any[]> {
     return this.allPrimaryQuery(`SELECT id, data, updated_at FROM handpicked_lists WHERE user_uuid = ${this.type === 'sqlite' ? '?' : '$1'} ORDER BY updated_at DESC`, [userUUID]);
   }
@@ -1172,6 +1223,16 @@ export class FeatureDatabase extends DatabaseCore {
 }
 
 const FEATURE_SQLITE_TABLES = [
+      `CREATE TABLE IF NOT EXISTS jellyfin_own_sign_ins (
+        user_uuid TEXT NOT NULL,
+        profile_id TEXT NOT NULL,
+        slug TEXT NOT NULL UNIQUE,
+        password_hash TEXT,
+        invite_secret TEXT,
+        invite_expires INTEGER,
+        joined_at INTEGER,
+        PRIMARY KEY (user_uuid, profile_id)
+      )`,
       `CREATE TABLE IF NOT EXISTS handpicked_lists (
         user_uuid TEXT NOT NULL,
         id TEXT NOT NULL,
@@ -1336,6 +1397,16 @@ const FEATURE_SQLITE_TABLES = [
     ];
 
 const FEATURE_POSTGRES_TABLES = [
+      `CREATE TABLE IF NOT EXISTS jellyfin_own_sign_ins (
+        user_uuid VARCHAR(64) NOT NULL,
+        profile_id VARCHAR(64) NOT NULL,
+        slug VARCHAR(64) NOT NULL UNIQUE,
+        password_hash TEXT,
+        invite_secret TEXT,
+        invite_expires BIGINT,
+        joined_at BIGINT,
+        PRIMARY KEY (user_uuid, profile_id)
+      )`,
       `CREATE TABLE IF NOT EXISTS handpicked_lists (
         user_uuid VARCHAR(64) NOT NULL,
         id VARCHAR(64) NOT NULL,

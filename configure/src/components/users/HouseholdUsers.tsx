@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Activity, ArrowRight, Camera, LayoutGrid, Link2, Loader2, MoreHorizontal, Pencil, Plus, Trash2, Upload, UserRound } from 'lucide-react';
+import { Activity, ArrowRight, Camera, KeyRound, LayoutGrid, Link2, Loader2, MoreHorizontal, Pencil, Plus, Trash2, Upload, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useSave } from '@/contexts/SaveContext';
@@ -28,6 +28,7 @@ import { SkipSourcePicker } from '@/components/jellyfin/SkipSourcePicker';
 import { StreamAddonField } from '@/components/jellyfin/StreamAddonField';
 import { LiveTvGroups } from '@/components/jellyfin/LiveTvGroups';
 import { Face } from '@/components/users/Face';
+import { OwnPassword, signInWord, usePeopleSignIns } from '@/components/users/OwnPassword';
 import { isPictureLink, isUploadedPicture, pictureFromFile } from '@/components/users/picture';
 import { JellyfinGlyph } from '@/components/settings/JellyfinGlyph';
 import { CARD_SERVICES, connectedServices, handoffNameClash, isHolder, mainConnectedServices, mainPersonName, newPersonId, personNameTaken, pinInvalid, showsAlsoKnownAs, trackerOptionsFor, watchlistOptionsFor } from '@/lib/cardAccounts';
@@ -267,6 +268,10 @@ interface Person {
   onChange: (patch: Partial<JellyfinUser>) => void;
   onRemove?: () => void;
   onForget?: () => void;
+  /** Under their name, once they were invited or have a password of their own. */
+  signInNote?: string | null;
+  /** Their own password, on an instance that runs the Jellyfin server. */
+  ownPassword?: ReactNode;
   /** Their own accounts, for someone else. */
   accountsEditor?: ReactNode;
 }
@@ -294,7 +299,7 @@ interface PersonDetailProps {
 function PersonSummary({ person, className }: { person: Person; className?: string }) {
   const user = person.user;
   const parts: ReactNode[] = [];
-  if (!person.main) parts.push(user.trackers === true ? 'You, on fewer catalogs' : 'Someone else');
+  if (!person.main) parts.push(person.signInNote ?? (user.trackers === true ? 'You, on fewer catalogs' : 'Someone else'));
   if (person.services.length && user.trackers !== true) {
     parts.push(
       <span className="flex items-center gap-1">
@@ -544,6 +549,22 @@ function PersonDetail({ person, allTags, hasPmdb, mainSkipSource, mainContinueWa
       ) : null}
 
       <div className="space-y-8 px-4 py-6 sm:px-6">
+        {jellyfin ? (
+          <Group anchor={`${key}.sign-in`} title="Sign-in" icon={<KeyRound className="h-3.5 w-3.5" />}>
+            {person.ownPassword ? (
+              <SettingRow label="Their own password" description={`${name || 'This person'} picks it. You never see it.`}>{person.ownPassword}</SettingRow>
+            ) : null}
+            <SettingRow
+              label="PIN"
+              description={main ? 'Asked when someone switches to you, and on your viewing page.' : 'Asked when someone signed in with your password opens this profile.'}
+            >
+              <div className="space-y-3">
+                <PinField name={name} pin={user.pin} main={main} onChange={(pin) => onChange({ pin })} />
+                <p className="max-w-prose text-xs leading-relaxed text-muted-foreground">In an app that never asks for a PIN, type it after the password with a slash: <span className="font-mono">password/PIN</span></p>
+              </div>
+            </SettingRow>
+          </Group>
+        ) : null}
         {hasProfile ? (
           <Group anchor={`${key}.profile`} title="Profile" icon={<UserRound className="h-3.5 w-3.5" />}>
             {main ? null : (
@@ -711,11 +732,6 @@ function PersonDetail({ person, allTags, hasPmdb, mainSkipSource, mainContinueWa
 
         {jellyfin ? (
           <Group anchor={`${key}.jellyfin`} title="Jellyfin" icon={<JellyfinGlyph className="h-3.5 w-3.5" />}>
-            <SettingRow
-              label="PIN"
-              description={main ? 'Asked when someone switches to you, and on your viewing page.' : `Asked when someone switches to ${name || 'this person'}.`}
-              control={<PinField name={name} pin={user.pin} main={main} onChange={(pin) => onChange({ pin })} />}
-            />
             {main ? (
               <SettingRow
                 label="Stream addon, skip markers and Continue Watching image"
@@ -869,7 +885,7 @@ function linkedPerson(): string | null {
 /** Everyone watching on this configuration, on Stremio profiles and Jellyfin sign-ins alike. */
 export function HouseholdUsers() {
   const { config, setConfig, auth } = useConfig();
-  const { isSaving } = useSave();
+  const { isSaving, persistedConfig } = useSave();
   const jellyfin = useJellyfinServer();
   const userUUID = auth.userUUID ?? '';
   const mainName = mainPersonName(config, userUUID);
@@ -982,6 +998,9 @@ export function HouseholdUsers() {
       },
     };
   };
+
+  const signIns = usePeopleSignIns(userUUID, auth.password || undefined, jellyfin.enabled && !isSaving);
+  const savedPeople = new Set((persistedConfig?.jellyfinUsers ?? []).map((user) => user.id));
 
   const [newUserName, setNewUserName] = useState('');
   const updateUser = (id: string, patch: Partial<JellyfinUser>) =>
@@ -1113,6 +1132,10 @@ export function HouseholdUsers() {
       watchedPoint: watchedPointFor(user.id, user.name),
       watchedNote,
       services: holder ? connectedServices(user) : [],
+      signInNote: signInWord(signIns.held?.[user.id]),
+      ownPassword: jellyfin.enabled
+        ? <OwnPassword person={user.id} name={user.name || 'this person'} own={signIns.held?.[user.id]} signIns={signIns} unsaved={!userUUID || !savedPeople.has(user.id)} />
+        : undefined,
       onChange: (patch) => updateUser(user.id, patch),
       onRemove: () => { void removeUser(user); },
       onForget: canForget ? () => setForgetFor({ profile: user.id, name: user.name }) : undefined,

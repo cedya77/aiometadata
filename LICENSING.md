@@ -37,6 +37,7 @@ whole folder):
 - `configure/src/components/dashboard/**`
 - `configure/src/components/handpicked/**`
 - `configure/src/components/jellyfin/**`
+- `configure/src/components/join/**`
 - `configure/src/components/notifications/**`
 - `addon/lib/catalogKeyArgs.ts`
 - `addon/lib/collectionBuilder/catalogCopy.ts`
@@ -73,6 +74,7 @@ whole folder):
 - `configure/src/components/users/Face.tsx`
 - `configure/src/components/users/HouseholdUsers.tsx`
 - `configure/src/components/users/InstallLinks.tsx`
+- `configure/src/components/users/OwnPassword.tsx`
 - `configure/src/components/users/picture.ts`
 - `configure/src/hooks/useDashboardQueries.ts`
 - `configure/src/hooks/useJellyfinServer.ts`
@@ -87,6 +89,7 @@ whole folder):
 - `configure/src/lib/notifications.ts`
 - `configure/src/lib/nuvioAccount.ts`
 - `configure/src/lib/ownPage.ts`
+- `configure/src/lib/ownSignIn.ts`
 - `configure/src/lib/phoneSheet.ts`
 - `configure/src/lib/radioKeys.ts`
 - `configure/src/lib/recommendationJobs.ts`

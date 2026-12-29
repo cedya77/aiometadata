@@ -22,6 +22,8 @@ export interface QuickConnectRequest {
   authenticated: boolean;
   /** The user the device signs in as, chosen by whoever approved it. */
   profileId: string | null;
+  /** Approved by that user's own password, so the device is held to that user. */
+  own?: boolean;
 }
 
 function ttlSeconds(): number {
@@ -124,7 +126,7 @@ export async function readQuickConnect(userUUID: string, secret: string | undefi
   }
 }
 
-export async function authorizeQuickConnect(userUUID: string, code: string, profileId: string | null = null): Promise<QuickConnectRequest | null> {
+export async function authorizeQuickConnect(userUUID: string, code: string, profileId: string | null = null, own = false): Promise<QuickConnectRequest | null> {
   const clean = normaliseCode(code);
   if (clean.length !== 6) return null;
 
@@ -136,6 +138,7 @@ export async function authorizeQuickConnect(userUUID: string, code: string, prof
 
   request.authenticated = true;
   request.profileId = profileId;
+  request.own = own;
   await save(request);
   return request;
 }

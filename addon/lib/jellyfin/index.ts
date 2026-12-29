@@ -21,6 +21,9 @@ import {
   clientListed,
 } from './context';
 import { mintToken, readToken, revokeToken } from './tokens';
+import { clientAddress } from '../authRoutes';
+import { ownPageAddressLimit } from './ownPage';
+import { approveOwnDevice, cancelInvite, choosePassword, invitePerson, openJoin, ownPasswordOpens, ownSignIns, removeOwnSignIn } from './ownSignIn';
 import { admitPlaySession, issuePlaySession, PLAYBACK_PATHS, playSessionAsked, SUBTITLE_PATHS, VIDEO_PATHS } from './playSessions';
 import { pinOpens, splitSecret } from './pins';
 import {
@@ -814,9 +817,9 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
   // --- Authentication ---
 
   /** Compared in constant time so a wrong guess reveals nothing by how long it took. */
-  const signIn = async (req: any, res: any, userUUID: string, config: any, profile: Profile): Promise<void> => {
+  const signIn = async (req: any, res: any, userUUID: string, config: any, profile: Profile, own = false): Promise<void> => {
     const serverId = serverIdFor(userUUID);
-    const token = await mintToken(userUUID, profile.id);
+    const token = await mintToken(userUUID, profile.id, own);
     // Known before the client can open a socket with only this token.
     rememberTokenDevice(userUUID, token, clientInfo(req));
 
@@ -845,6 +848,17 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     return stored?.jellyfinAppPassword && matchesAppPassword(stored.jellyfinAppPassword, password) ? stored : null;
   };
 
+  /** The person whose name and own password these are. Any other name is nobody, never the main user. */
+  const personByOwnPassword = async (req: any, userUUID: string, password: string): Promise<{ config: any; profile: Profile } | null> => {
+    const name = String(req.body?.Username ?? req.body?.username ?? '').trim().toLowerCase();
+    const config = name && password ? await database.getUserConfig(userUUID).catch(() => null) : null;
+    if (!config) return null;
+    for (const profile of listProfiles(config, userUUID)) {
+      if (profile.id && profile.name.toLowerCase() === name && (await ownPasswordOpens(userUUID, profile, password, clientAddress(req)))) return { config, profile };
+    }
+    return null;
+  };
+
   router.post('/Users/AuthenticateByName', loginRateLimit, async (req: any, res: any) => {
     const userUUID = req.params.userUUID;
     const password = String(req.body?.Pw ?? req.body?.pw ?? req.body?.Password ?? '');
@@ -859,6 +873,11 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       }
     }
     if (!config) {
+      const person = await personByOwnPassword(req, userUUID, password);
+      if (person) {
+        await signIn(req, res, userUUID, person.config, person.profile, true);
+        return;
+      }
       logger.debug(`Rejected Jellyfin login for ${userUUID}`);
       res.status(401).json({ Message: 'Invalid username or password' });
       return;
@@ -892,7 +911,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       return;
     }
 
-    await signIn(req, res, userUUID, config, profile);
+    await signIn(req, res, userUUID, config, profile, request.own === true);
   });
 
   router.post('/Sessions/Logout', async (req: any, res: any) => {
@@ -937,11 +956,25 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     res.json({ ...systemInfo(serverIdFor(req.params.userUUID), baseFor(req)), aiostreams: extensionInfo(localAddress(req)) });
   });
 
-  // Every user of a configuration signs in with its one password, so a session has
-  // already proved it and only a PIN tells users apart. A user with a PIN asks for it on
-  // every switch, back to itself too, or handing over a signed-in device would hand it over.
-  type Secret = 'pin';
-  const switchNeeds = (_req: any, target: Profile): Secret | null => (target.pin ? 'pin' : null);
+  // A session opened with the configuration's password has proved it, so only a PIN tells
+  // its users apart. A user with a PIN asks for it on every switch, back to itself too, or
+  // handing over a signed-in device would hand it over. A session opened with one user's own
+  // password has proved nothing about the others, so they ask for a password as well.
+  type Secret = 'pin' | 'password' | 'password-pin';
+  const heldTo = (req: any, target: Profile): boolean => req.jellyfin?.own === true && target.id !== (req.jellyfin?.profileId ?? null);
+  const switchNeeds = (req: any, target: Profile): Secret | null => {
+    if (heldTo(req, target)) return target.pin ? 'password-pin' : 'password';
+    return target.pin ? 'pin' : null;
+  };
+
+  /** Whether what was typed opens `target` from this session, and whether by that user's own password. */
+  const switchOpens = async (req: any, userUUID: string, target: Profile, typed: string): Promise<{ own: boolean } | null> => {
+    if (!heldTo(req, target)) return !target.pin || (await pinOpens(userUUID, target, typed)) ? { own: req.jellyfin?.own === true } : null;
+    for (const candidate of typed ? splitSecret(typed) : []) {
+      if (await configForPassword(userUUID, candidate.password)) return (await pinOpens(userUUID, target, candidate.pin)) ? { own: false } : null;
+    }
+    return (await ownPasswordOpens(userUUID, target, typed, clientAddress(req))) ? { own: true } : null;
+  };
 
   router.get('/AIOStreams/Users', async (req: any, res: any) => {
     const userUUID = req.params.userUUID;
@@ -967,12 +1000,12 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       res.status(404).json({ Message: 'User not found' });
       return;
     }
-    const needs = switchNeeds(req, profile);
-    if (needs && !(await pinOpens(userUUID, profile, String(req.body?.Pw ?? '')))) {
+    const opened = await switchOpens(req, userUUID, profile, String(req.body?.Pw ?? ''));
+    if (!opened) {
       res.status(401).json({ Message: 'Invalid password' });
       return;
     }
-    await signIn(req, res, userUUID, config, profile);
+    await signIn(req, res, userUUID, config, profile, opened.own);
   });
 
   router.get('/AIOStreams/Activity', async (req: any, res: any) => {
@@ -1135,7 +1168,7 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
       res.status(403).json({ Message: 'Switch to this user to approve a device for them' });
       return;
     }
-    const request = await authorizeQuickConnect(req.params.userUUID, String(req.query.code ?? req.query.Code ?? ''), profile.id);
+    const request = await authorizeQuickConnect(req.params.userUUID, String(req.query.code ?? req.query.Code ?? ''), profile.id, req.jellyfin?.own === true);
     if (!request) {
       res.status(404).json({ Message: 'Unknown quick connect code' });
       return;
@@ -1166,7 +1199,8 @@ export function createJellyfinRouter(options: { loginRateLimit?: any } = {}): an
     const serverId = serverIdFor(userUUID);
     const config = await database.getUserConfig(userUUID);
     const profile = (req.params.userId && profileByUserId(config, userUUID, req.params.userId)) || sessionProfile(req, config);
-    res.json(await userFor(profile, serverId, await giveConfiguration(req.jellyfin.token, userUUID, profile.id ?? ''), { config, userUUID }));
+    const configuration = heldTo(req, profile) ? undefined : await giveConfiguration(req.jellyfin.token, userUUID, profile.id ?? '');
+    res.json(await userFor(profile, serverId, configuration, { config, userUUID }));
   };
   router.get('/Users/Me', meHandler);
 
@@ -5333,6 +5367,33 @@ export function register(addon: any, options: { loginRateLimit?: any; enabled?: 
 
     res.json({ approved: true, device: request.deviceName, app: request.appName, profile: profile.name });
   });
+
+  const answered = (work: (req: any) => Promise<{ status: number; body: any }>) => async (req: any, res: any) => {
+    try {
+      const { status, body } = await work(req);
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(status).json(body);
+    } catch (error: any) {
+      logger.error(`Own sign-in request failed: ${error?.message || error}`);
+      res.status(500).json({ error: 'That did not work. Try again in a moment.' });
+    }
+  };
+
+  // Each person's own sign-in, managed by whoever holds the configuration.
+  const held = (work: (userUUID: string, config: any, person: unknown) => Promise<{ status: number; body: any }>) => answered(async (req) => {
+    const userUUID = String(req.params.userUUID);
+    const access = await require('../configAccess').resolveConfigAccess(req, userUUID, typeof req.body?.password === 'string' ? req.body.password : null);
+    return access ? work(userUUID, access.config, req.body?.person) : { status: 401, body: { error: 'Sign in or enter the configuration password to manage sign-ins' } };
+  });
+  addon.post('/api/jellyfin/:userUUID/sign-ins', gate, approveRateLimit, held(async (userUUID) => ({ status: 200, body: await ownSignIns(userUUID) })));
+  addon.post('/api/jellyfin/:userUUID/sign-ins/invite', gate, approveRateLimit, held(invitePerson));
+  addon.post('/api/jellyfin/:userUUID/sign-ins/cancel', gate, approveRateLimit, held((userUUID, _config, person) => cancelInvite(userUUID, person)));
+  addon.post('/api/jellyfin/:userUUID/sign-ins/remove', gate, approveRateLimit, held((userUUID, _config, person) => removeOwnSignIn(userUUID, person)));
+
+  // The person's side, opened by the link's secret or their own password.
+  addon.post('/api/join/:slug/open', gate, ownPageAddressLimit, answered((req) => openJoin(req.params.slug, req.body, clientAddress(req))));
+  addon.post('/api/join/:slug/password', gate, ownPageAddressLimit, answered((req) => choosePassword(req.params.slug, req.body)));
+  addon.post('/api/join/:slug/approve', gate, ownPageAddressLimit, answered((req) => approveOwnDevice(req.params.slug, req.body, clientAddress(req))));
 
   addon.post('/api/jellyfin/:userUUID/played-thresholds', gate, approveRateLimit, async (req: any, res: any) => {
     const userUUID = String(req.params.userUUID);

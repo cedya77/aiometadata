@@ -7083,6 +7083,21 @@ addon.get(["/jellyfin-page/:userUUID", "/jellyfin-page/:userUUID/{*page}"], (req
   }
 });
 
+// Where an invited person chooses the password of their profile. The page fetches nothing until the link's secret is sent.
+addon.get("/join/:slug", (req, res) => {
+  try {
+    const html = fs.readFileSync(clientIndexPath, 'utf8')
+      .replace(/<title>.*?<\/title>/, '<title>Your profile</title>')
+      .replace('</head>', '    <meta name="robots" content="noindex" />\n  <script>window.JOIN_MODE = true;</script>\n</head>');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.type('html').send(html);
+  } catch (error) {
+    consola.error('[Join] Page failed:', error);
+    res.status(500).send('The page could not be loaded');
+  }
+});
+
 // Dedicated Dashboard Page Route
 addon.get(["/dashboard", "/dashboard/{*page}"], (req, res) => {
   // Serve the same HTML but with dashboard-specific handling
