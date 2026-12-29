@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import consola from 'consola';
+import type { AccountService } from '../../lib/accounts';
+import { ID_ONLY_TRACKERS, collectTrackerRows, trackerVersion, type IdOnlyTracker } from './trackerHistory';
 
 const logger = consola.withTag('Recommendations');
 
@@ -65,7 +67,7 @@ export interface WatchedRow {
   totalEpisodes?: number;
   /** 'completed' or 'dropped'. A drop is a negative signal worth as much as a low score. */
   status: string;
-  source: 'simkl' | 'mdblist' | 'local';
+  source: HistoryService;
 }
 
 function toYear(value: any): number | undefined {
@@ -248,7 +250,10 @@ async function collectMdblistRows(config: any, apiKey: string): Promise<WatchedR
 
 /** A title can come from both services; the richer row wins, in practice Simkl,
  *  the only one reporting a user rating. */
-export type HistorySource = 'simkl' | 'mdblist' | 'both' | 'local';
+export type HistorySource = 'simkl' | 'mdblist' | 'both' | 'local' | HistoryService[];
+
+/** Every history there is to read: this server's own, and each tracker's. */
+export type HistoryService = 'local' | AccountService;
 
 export interface Viewer {
   key: string;
@@ -268,15 +273,20 @@ export function viewerKey(config: any, userUUID: string): string {
   return viewerOf(config, userUUID).key;
 }
 
-function trackerKeys(config: any): { simkl?: string; mdblist?: string } {
+function trackerKeys(config: any): Partial<Record<AccountService, string>> {
   if (!viewerOf(config, '').trackers) return {};
-  const { credentialOf }: any = require('../../lib/accounts');
-  return { simkl: credentialOf(config, 'simkl'), mdblist: credentialOf(config, 'mdblist') };
+  const { credentialOf, ACCOUNT_SERVICE_LIST }: any = require('../../lib/accounts');
+  return Object.fromEntries(ACCOUNT_SERVICE_LIST.map((service: AccountService) => [service, credentialOf(config, service)]));
 }
 
 export function trackerAvailability(config: any): { simkl: boolean; mdblist: boolean } {
   const keys = trackerKeys(config);
   return { simkl: !!keys.simkl, mdblist: !!keys.mdblist };
+}
+
+/** Every history this viewer has. */
+export function historyServices(config: any): HistoryService[] {
+  return ['local', ...Object.entries(trackerKeys(config)).flatMap(([service, key]) => (key ? [service as AccountService] : []))];
 }
 
 /** A profile that keeps its own history; one that shares the main user's is read as the main user. */
@@ -308,23 +318,41 @@ export async function canReadHistory(config: any, userUUID: string): Promise<boo
   return database.hasPlays(userUUID).catch(() => false);
 }
 
-type Sources = { simkl: boolean; mdblist: boolean; local: boolean; choice: HistorySource | 'all' };
+type Sources = { simkl: boolean; mdblist: boolean; local: boolean; others: IdOnlyTracker[]; choice: string };
+
+/** `true` reads what recommendations know of, 'trackers' every tracker there is. */
+type Everything = boolean | 'trackers';
 
 /** Kept separate from "is it connected": connecting Simkl for watchlist catalogs
  *  should not enrol a viewing history into a model prompt. */
-export function resolveSources(config: any, everything = false): Sources {
+export function resolveSources(config: any, everything: Everything = false): Sources {
   const keys = trackerKeys(config);
   const hasSimkl = !!keys.simkl;
   const hasMdblist = !!keys.mdblist;
-  if (everything) return { simkl: hasSimkl, mdblist: hasMdblist, local: true, choice: 'all' };
+  const chosen = (services: HistoryService[], choice: string): Sources => ({
+    simkl: hasSimkl && services.includes('simkl'),
+    mdblist: hasMdblist && services.includes('mdblist'),
+    local: services.includes('local'),
+    others: ID_ONLY_TRACKERS.filter(service => keys[service] && services.includes(service)),
+    choice,
+  });
+  if (everything === 'trackers') return chosen(historyServices(config), 'trackers');
+  if (everything) return { simkl: hasSimkl, mdblist: hasMdblist, local: true, others: [], choice: 'all' };
   const { profile } = viewerOf(config, '');
   const own = profile ? config?.recommendations?.profiles?.[profile]?.sources : undefined;
   const choice: HistorySource = (own && own !== 'same' ? own : config?.recommendations?.sources) || 'both';
 
-  if (choice === 'simkl' && hasSimkl) return { simkl: true, mdblist: false, local: false, choice: 'simkl' };
-  if (choice === 'mdblist' && hasMdblist) return { simkl: false, mdblist: true, local: false, choice: 'mdblist' };
-  if (choice === 'local') return { simkl: false, mdblist: false, local: true, choice: 'local' };
-  return { simkl: hasSimkl, mdblist: hasMdblist, local: true, choice: 'both' };
+  if (Array.isArray(choice)) {
+    const held = historyServices(config).filter(service => choice.includes(service));
+    // The three recommendations read under "both" are named so here too, and share its taste profile.
+    const usual = held.every(service => service !== 'publicmetadb' && service !== 'anilist' && service !== 'mal')
+      && held.includes('local') && held.includes('simkl') === hasSimkl && held.includes('mdblist') === hasMdblist && (hasSimkl || hasMdblist);
+    return chosen(held, usual ? 'both' : held.sort().join('+') || 'none');
+  }
+  if (choice === 'simkl' && hasSimkl) return { simkl: true, mdblist: false, local: false, others: [], choice: 'simkl' };
+  if (choice === 'mdblist' && hasMdblist) return { simkl: false, mdblist: true, local: false, others: [], choice: 'mdblist' };
+  if (choice === 'local') return { simkl: false, mdblist: false, local: true, others: [], choice: 'local' };
+  return { simkl: hasSimkl, mdblist: hasMdblist, local: true, others: [], choice: 'both' };
 }
 
 /**
@@ -332,7 +360,7 @@ export function resolveSources(config: any, everything = false): Sources {
  * a sync found something new, and the local play state. Empty when a sync failed,
  * so the clock takes over.
  */
-async function historyFingerprint(config: any, userUUID: string, sources: { simkl: boolean; mdblist: boolean; local: boolean }): Promise<string> {
+async function historyFingerprint(config: any, userUUID: string, sources: Sources): Promise<string> {
   const { syncMirror }: any = require('../../lib/jellyfin/trackerMirror');
   const { localPlayVersion }: any = require('./localHistory');
   const keys = trackerKeys(config);
@@ -341,16 +369,17 @@ async function historyFingerprint(config: any, userUUID: string, sources: { simk
     if (sources.simkl) parts.push(`s${await syncMirror('simkl', keys.simkl, config)}`);
     if (sources.mdblist) parts.push(`m${await syncMirror('mdblist', keys.mdblist, config)}`);
     if (sources.local) parts.push(`l${await localPlayVersion(userUUID, viewerOf(config, userUUID).profile)}`);
+    parts.push(...await Promise.all(sources.others.map(async service => `${service}${await trackerVersion(service, keys[service]!, config)}`)));
     return parts.join('.');
   } catch {
     return '';
   }
 }
 
-export async function collectWatchedRows(config: any, userUUID?: string, options: { everything?: boolean } = {}): Promise<WatchedRow[]> {
+export async function collectWatchedRows(config: any, userUUID?: string, options: { everything?: Everything } = {}): Promise<WatchedRow[]> {
   // The profile pass and the ranking pass both need this, and so does every
   // catalog, so it is held until one of the histories changes.
-  const everything = options.everything === true;
+  const everything = options.everything ?? false;
   if (!userUUID) return readWatchedRows(config, undefined, everything);
 
   const sources = resolveSources(config, everything);
@@ -365,16 +394,19 @@ export async function collectWatchedRows(config: any, userUUID?: string, options
   );
 }
 
-async function readWatchedRows(config: any, userUUID?: string, everything = false): Promise<WatchedRow[]> {
+async function readWatchedRows(config: any, userUUID?: string, everything: Everything = false): Promise<WatchedRow[]> {
   const sources = resolveSources(config, everything);
   const keys = trackerKeys(config);
   const { collectLocalRows }: any = require('./localHistory');
-  const [simkl, mdblist, local] = await Promise.all([
+  const [simkl, mdblist, local, others] = await Promise.all([
     sources.simkl ? collectSimklRows(config, keys.simkl!).catch(() => [] as WatchedRow[]) : Promise.resolve([] as WatchedRow[]),
     sources.mdblist ? collectMdblistRows(config, keys.mdblist!).catch(() => [] as WatchedRow[]) : Promise.resolve([] as WatchedRow[]),
     sources.local && userUUID
       ? collectLocalRows(config, userUUID, viewerOf(config, userUUID).profile).catch(() => [] as WatchedRow[])
       : Promise.resolve([] as WatchedRow[]),
+    Promise.all(sources.others.map(service => (userUUID
+      ? collectTrackerRows(service, keys[service]!, config, userUUID, !everything).catch(() => [] as WatchedRow[])
+      : Promise.resolve([] as WatchedRow[])))).then(rows => rows.flat()),
   ]);
 
   // Keyed by imdb id where there is one, so a title without one is matched on an
@@ -393,7 +425,7 @@ async function readWatchedRows(config: any, userUUID?: string, everything = fals
     const tmdbType = (first.tmdbId === tmdbId ? first.tmdbType : undefined) ?? (second.tmdbId === tmdbId ? second.tmdbType : undefined);
     return { tmdbId, tmdbType };
   };
-  for (const row of [...local, ...mdblist, ...simkl]) {
+  for (const row of [...local, ...others, ...mdblist, ...simkl]) {
     const at = [row.key, ...identities(row).map(key => holder.get(key))]
       .find((key): key is string => !!key && merged.has(key) && agrees(merged.get(key)!, row)) ?? row.key;
     const existing = merged.get(at);
@@ -407,6 +439,7 @@ async function readWatchedRows(config: any, userUUID?: string, everything = fals
       next = {
         ...existing,
         ...row,
+        ...(row.title ? {} : { title: existing.title, year: existing.year }),
         key: at,
         watchedAt: newest,
         rating: row.rating ?? existing.rating,
@@ -421,7 +454,7 @@ async function readWatchedRows(config: any, userUUID?: string, everything = fals
   }
 
   const rows = [...merged.values()];
-  logger.debug(`Collected ${rows.length} watched titles from ${sources.choice} (simkl ${simkl.length}, mdblist ${mdblist.length}, local ${local.length})`);
+  logger.debug(`Collected ${rows.length} watched titles from ${sources.choice} (simkl ${simkl.length}, mdblist ${mdblist.length}, local ${local.length}, others ${others.length})`);
   return rows;
 }
 
@@ -439,10 +472,10 @@ export function titleKeys(entry: { kind: string; tmdbId?: number; tmdbType?: 'mo
 }
 
 /** Rows are capped for the prompt; the keys cover every play, so the filter does not depend on a title being named. */
-export async function watchedIndex(config: any, userUUID: string): Promise<{ rows: WatchedRow[]; keys: Set<string> }> {
+export async function watchedIndex(config: any, userUUID: string, everything: Everything = true): Promise<{ rows: WatchedRow[]; keys: Set<string> }> {
   const { localWatchedKeys }: any = require('./localHistory');
   const [rows, local] = await Promise.all([
-    collectWatchedRows(config, userUUID, { everything: true }),
+    collectWatchedRows(config, userUUID, { everything }),
     localWatchedKeys(config, userUUID, viewerOf(config, userUUID).profile).catch(() => [] as string[]),
   ]);
   const keys = new Set<string>(local);
@@ -450,4 +483,4 @@ export async function watchedIndex(config: any, userUUID: string): Promise<{ row
   return { rows, keys };
 }
 
-module.exports = { collectWatchedRows, isWatched, isAnimeRow, rowKind, resolveSources, viewerKey, viewerOf, trackerAvailability, hasOwnHistory, runAsProfile, canReadHistory, titleKeys, watchedIndex };
+module.exports = { collectWatchedRows, isWatched, isAnimeRow, rowKind, resolveSources, viewerKey, viewerOf, trackerAvailability, historyServices, hasOwnHistory, runAsProfile, canReadHistory, titleKeys, watchedIndex };

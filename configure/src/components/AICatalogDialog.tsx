@@ -1,24 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { useState, useRef, useEffect } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { Cpu, Database } from 'lucide-react';
+import { toast } from "sonner";
 import { useConfig, type CatalogConfig } from '@/contexts/ConfigContext';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Badge } from '@/components/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import type { Provider } from '@/components/handpicked/api';
+import { FiltersStage } from '@/components/handpicked/FiltersStage';
+import { HandpickedAction, HandpickedRail } from '@/components/handpicked/HandpickedRail';
+import { HandpickedStage } from '@/components/handpicked/HandpickedStage';
+import { Choices, MainButton, Note, OptionGroup, Problem, RequestBox, Studio } from '@/components/handpicked/Studio';
+import { useHandpicked } from '@/components/handpicked/useHandpicked';
 import { GEMINI_MODELS, resolveCatalogModel } from '@/data/ai-models';
 import { useOpenRouterModels } from '@/hooks/useOpenRouterModels';
-import { Loader2, Sparkles, Check, AlertCircle } from 'lucide-react';
-import { toast } from "sonner";
-import { motion, AnimatePresence } from 'framer-motion';
 
 interface AICatalogDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  embedded?: boolean;
-  onCatalogsCreated?: (catalogs: CatalogConfig[]) => void;
+  /** Opens this handpicked list instead of the builder. */
+  listId?: string;
 }
+
+type BuilderMode = 'handpicked' | 'filters';
+
+const MODES: ReadonlyArray<readonly [BuilderMode, string]> = [['handpicked', 'Handpicked'], ['filters', 'Filters']];
+const FULL_PAGE = 'left-0 top-0 block h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none border-0 bg-background p-0 data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100 sm:max-h-none sm:w-full sm:p-0 [&>button]:hidden';
 
 type AICatalogGenerationMode = 'auto' | 'tmdb' | 'anilist' | 'mal' | 'tvdb' | 'simkl';
 
@@ -76,65 +84,62 @@ const EXAMPLE_PROMPTS: Record<AICatalogGenerationMode, string[]> = {
   ],
 };
 
-type DialogState = 'idle' | 'generating' | 'resolving' | 'success' | 'error';
+export function AICatalogDialog({ isOpen, onClose, listId }: AICatalogDialogProps) {
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className={FULL_PAGE}>
+        <Builder listId={listId} />
+      </DialogContent>
+    </Dialog>
+  );
+}
 
-export function AICatalogDialog({ isOpen, onClose, embedded, onCatalogsCreated }: AICatalogDialogProps) {
+/** Mounted while the dialog is open, so every opening starts clean. */
+function Builder({ listId }: { listId?: string }) {
   const { config, setConfig, auth, aiCatalogMaxPerRequest, jikanEnabled, aiCustomEndpoint } = useConfig();
-  const [query, setQuery] = useState('');
-  const [state, setState] = useState<DialogState>('idle');
-  const [error, setError] = useState<string | null>(null);
-  const [createdCatalogs, setCreatedCatalogs] = useState<Array<{ name: string; source: string }>>([]);
-  const [warnings, setWarnings] = useState<string[]>([]);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [exampleIndex, setExampleIndex] = useState(0);
+  // A picked list is held with a saved configuration, so without one only filters work.
+  const [mode, setMode] = useState<BuilderMode>(listId || auth.userUUID ? 'handpicked' : 'filters');
+  const [editing, setEditing] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
 
   const hasBothProviders = !!(config.apiKeys?.openrouter && config.apiKeys?.gemini);
-  const defaultProvider = config.apiKeys?.openrouter ? 'openrouter' : 'gemini';
-  const [provider, setProvider] = useState<'openrouter' | 'gemini'>(defaultProvider);
-  const [generationMode, setGenerationMode] = useState<AICatalogGenerationMode>('auto');
-  const [model, setModel] = useState(() => resolveCatalogModel(config, defaultProvider, !!aiCustomEndpoint));
+  const defaultProvider: Provider = config.apiKeys?.openrouter ? 'openrouter' : 'gemini';
+  const usualModel = (from: Provider) => resolveCatalogModel(config, from, !!aiCustomEndpoint);
+  const [ai, setAi] = useState(() => ({ provider: defaultProvider, model: usualModel(defaultProvider) }));
+  const { provider, model } = ai;
   const { models: openRouterModels, loading: openRouterModelsLoading } = useOpenRouterModels(config.apiKeys?.openrouter, aiCustomEndpoint);
-
-  useEffect(() => {
-    setModel(resolveCatalogModel(config, provider, !!aiCustomEndpoint));
-  }, [provider, isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
-
+  const usual = useRef(ai);
+  const onModel = useCallback((from?: Provider, name?: string) => setAi(from && name ? { provider: from, model: name } : usual.current), []);
+  const chooseModel = (next: { provider: Provider; model: string }) => {
+    usual.current = next;
+    setAi(next);
+  };
   const handleModelChange = (value: string) => {
-    setModel(value);
-    setConfig(prev => ({
+    chooseModel({ provider, model: value });
+    setConfig((prev) => ({
       ...prev,
-      ai_catalog: {
-        ...prev.ai_catalog,
-        [provider === 'openrouter' ? 'openrouter_model' : 'gemini_model']: value,
-      },
+      ai_catalog: { ...prev.ai_catalog, [provider === 'openrouter' ? 'openrouter_model' : 'gemini_model']: value },
     }));
   };
 
-  useEffect(() => {
-    if (isOpen) {
-      setExampleIndex(Math.floor(Math.random() * EXAMPLE_PROMPTS.tmdb.length));
-      setState('idle');
-      setError(null);
-      setCreatedCatalogs([]);
-      setWarnings([]);
-      setProvider(defaultProvider);
-      setGenerationMode('auto');
-    }
-  }, [isOpen, defaultProvider]);
+  const lists = useHandpicked({ active: mode === 'handpicked', listId, provider, model, onModel });
 
-  const providerLabel = provider === 'openrouter' ? 'OpenRouter' : 'Gemini';
+  const [query, setQuery] = useState('');
+  const [generationMode, setGenerationMode] = useState<AICatalogGenerationMode>('auto');
+  const [firstExample, setFirstExample] = useState(() => Math.floor(Math.random() * EXAMPLE_PROMPTS.auto.length));
+  const [open, setOpen] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState<CatalogConfig[]>([]);
+  const [warnings, setWarnings] = useState<string[]>([]);
 
   const handleCreate = async () => {
-    if (!query.trim()) return;
-
-    setState('generating');
+    if (!query.trim() || busy) return;
+    setBusy(true);
     setError(null);
-    setCreatedCatalogs([]);
+    setCreated([]);
     setWarnings([]);
-
     try {
-      setState('generating');
-
       const response = await fetch('/api/ai/create-catalog', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -149,273 +154,123 @@ export function AICatalogDialog({ isOpen, onClose, embedded, onCatalogsCreated }
           openrouterKey: config.apiKeys?.openrouter || undefined,
         }),
       });
-
       const data = await response.json();
-
-      if (!response.ok) {
-        const msg = data.warnings?.length
-          ? `${data.error}. ${data.warnings.join('. ')}`
-          : data.error || 'Failed to create catalog';
-        throw new Error(msg);
-      }
-
-      setState('resolving');
-      await new Promise(r => setTimeout(r, 300));
-
-      const catalogs = data.catalogs || [];
-      if (catalogs.length === 0) {
-        throw new Error('No catalogs were generated');
-      }
-
-      if (onCatalogsCreated) {
-        onCatalogsCreated(catalogs);
-      } else {
-        setConfig(prev => ({
-          ...prev,
-          catalogs: [...prev.catalogs, ...catalogs],
-        }));
-      }
-
-      setCreatedCatalogs(catalogs.map((c: any) => ({ name: c.name, source: c.source })));
-      if (data.warnings?.length) setWarnings(data.warnings);
-      setState('success');
-
-      const count = catalogs.length;
-      toast.success(
-        count === 1 ? 'AI Catalog created' : `${count} AI Catalogs created`,
-        { description: catalogs.map((c: any) => c.name).join(', ') }
-      );
-    } catch (err: any) {
-      setState('error');
-      setError(err.message || 'Something went wrong');
+      if (!response.ok) throw new Error(data.warnings?.length ? `${data.error}. ${data.warnings.join('. ')}` : data.error || 'Failed to create catalog');
+      const catalogs: CatalogConfig[] = data.catalogs || [];
+      if (!catalogs.length) throw new Error('No catalogs were generated');
+      setConfig((prev) => ({ ...prev, catalogs: [...prev.catalogs, ...catalogs] }));
+      setCreated(catalogs);
+      setWarnings(data.warnings ?? []);
+      toast.success(catalogs.length === 1 ? 'AI Catalog created' : `${catalogs.length} AI Catalogs created`, { description: catalogs.map((one) => one.name).join(', ') });
+    } catch (problem: any) {
+      setError(problem.message || 'Something went wrong');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleExampleClick = (example: string) => {
-    setQuery(example);
-    textareaRef.current?.focus();
-  };
-
-  const handleClose = () => {
-    setQuery('');
-    setState('idle');
-    setError(null);
-    onClose();
-  };
-
-  const activeExamples = EXAMPLE_PROMPTS[generationMode];
-  const visibleExamples = [
-    activeExamples[exampleIndex % activeExamples.length],
-    activeExamples[(exampleIndex + 1) % activeExamples.length],
-    activeExamples[(exampleIndex + 2) % activeExamples.length],
-    activeExamples[(exampleIndex + 3) % activeExamples.length],
-  ];
-
-  const formContent = (
-    <div className="space-y-4 py-2">
-      <AnimatePresence mode="wait">
-        {state === 'success' ? (
-          <motion.div
-            key="success"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="space-y-3"
-          >
-            <div className="flex items-center gap-2 text-green-500">
-              <Check className="h-5 w-5" />
-              <span className="font-medium">
-                {createdCatalogs.length === 1 ? 'Catalog created!' : `${createdCatalogs.length} catalogs created!`}
-              </span>
-            </div>
-            <div className="space-y-1.5">
-              {createdCatalogs.map((c, i) => (
-                <div key={i} className="flex items-center gap-2 text-sm">
-                  <Badge variant="secondary" className="text-xs">{c.source.toUpperCase()}</Badge>
-                  <span>{c.name}</span>
-                </div>
-              ))}
-            </div>
-            {warnings.length > 0 && (
-              <div className="text-xs text-muted-foreground mt-2">
-                {warnings.map((w, i) => <p key={i}>{w}</p>)}
-              </div>
-            )}
-            <div className="flex gap-2 pt-2">
-              <Button size="sm" variant="outline" onClick={() => { setState('idle'); setQuery(''); }}>
-                Create more
-              </Button>
-              {!embedded && (
-                <Button size="sm" onClick={handleClose}>
-                  Done
-                </Button>
-              )}
-            </div>
-          </motion.div>
+  const modelFields = (
+    <>
+      {hasBothProviders && (
+        <Choices label="Provider" value={provider} options={[['openrouter', 'OpenRouter'], ['gemini', 'Gemini']] as const} onChange={(next) => chooseModel({ provider: next, model: usualModel(next) })} />
+      )}
+      <div>
+        <label htmlFor="ai-catalog-model" className="mb-2 block text-[13px] font-medium">Model</label>
+        {provider === 'openrouter' ? (
+          <>
+            <Input id="ai-catalog-model" list="ai-catalog-openrouter-models" value={model} onChange={(event) => handleModelChange(event.target.value)} placeholder={openRouterModelsLoading ? 'Loading models...' : 'e.g. google/gemini-2.5-flash'} className="h-11" />
+            <datalist id="ai-catalog-openrouter-models">{openRouterModels.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}</datalist>
+          </>
         ) : (
-          <motion.div key="form" initial={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-4">
-            <div className="space-y-2">
-              <textarea
-                ref={textareaRef}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={`e.g. "${activeExamples[exampleIndex % activeExamples.length]}"`}
-                className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 resize-none"
-                disabled={state === 'generating' || state === 'resolving'}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey && query.trim()) {
-                    e.preventDefault();
-                    handleCreate();
-                  }
-                }}
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {visibleExamples.map((example) => (
-                  <button
-                    key={example}
-                    onClick={() => handleExampleClick(example)}
-                    disabled={state === 'generating' || state === 'resolving'}
-                    className="text-xs px-2 py-1 rounded-md bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
-                  >
-                    {example}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {state === 'error' && error && (
-              <div className="flex items-start gap-2 text-sm text-destructive bg-destructive/10 rounded-md p-3">
-                <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-muted-foreground">Mode</span>
-                <Select
-                  value={generationMode}
-                  onValueChange={(value) => {
-                    setGenerationMode(value as AICatalogGenerationMode);
-                    setExampleIndex(0);
-                  }}
-                  disabled={state === 'generating' || state === 'resolving'}
-                >
-                  <SelectTrigger className="h-8 w-32 rounded-md text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {GENERATION_MODE_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value} disabled={option.value === 'mal' && !jikanEnabled}>
-                        {option.value === 'mal' && !jikanEnabled ? 'MAL (Disabled)' : option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-muted-foreground">Model</span>
-                {provider === 'openrouter' ? (
-                  <>
-                    <Input
-                      list="ai-catalog-openrouter-models"
-                      value={model}
-                      onChange={(e) => handleModelChange(e.target.value)}
-                      placeholder={openRouterModelsLoading ? 'Loading models...' : 'e.g. google/gemini-2.5-flash'}
-                      disabled={state === 'generating' || state === 'resolving'}
-                      className="h-8 w-48 rounded-md text-xs"
-                    />
-                    <datalist id="ai-catalog-openrouter-models">
-                      {openRouterModels.map(m => (
-                        <option key={m.id} value={m.id}>{m.name}</option>
-                      ))}
-                    </datalist>
-                  </>
-                ) : (
-                  <Select
-                    value={model}
-                    onValueChange={handleModelChange}
-                    disabled={state === 'generating' || state === 'resolving'}
-                  >
-                    <SelectTrigger className="h-8 w-48 rounded-md text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {GEMINI_MODELS.map(m => (
-                        <SelectItem key={m.id} value={m.id}>
-                          {m.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between">
-              {hasBothProviders ? (
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => setProvider('openrouter')}
-                    className={`text-xs px-2 py-1 rounded-md transition-colors ${provider === 'openrouter' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'}`}
-                    disabled={state === 'generating' || state === 'resolving'}
-                  >
-                    OpenRouter
-                  </button>
-                  <button
-                    onClick={() => setProvider('gemini')}
-                    className={`text-xs px-2 py-1 rounded-md transition-colors ${provider === 'gemini' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'}`}
-                    disabled={state === 'generating' || state === 'resolving'}
-                  >
-                    Gemini
-                  </button>
-                </div>
-              ) : (
-                <Badge variant="outline" className="text-xs text-muted-foreground">
-                  via {providerLabel}
-                </Badge>
-              )}
-              <Button
-                onClick={handleCreate}
-                disabled={!query.trim() || state === 'generating' || state === 'resolving'}
-                size="sm"
-              >
-                {(state === 'generating' || state === 'resolving') ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    {state === 'generating' ? 'Generating...' : 'Resolving...'}
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4 mr-2" />
-                    Create
-                  </>
-                )}
-              </Button>
-            </div>
-          </motion.div>
+          <Select value={model} onValueChange={handleModelChange}>
+            <SelectTrigger id="ai-catalog-model" className="h-11"><SelectValue /></SelectTrigger>
+            <SelectContent>{GEMINI_MODELS.map((one) => <SelectItem key={one.id} value={one.id}>{one.name}</SelectItem>)}</SelectContent>
+          </Select>
         )}
-      </AnimatePresence>
-    </div>
+      </div>
+    </>
   );
 
-  if (embedded) return formContent;
+  const toRequest = () => {
+    box.current?.focus();
+    box.current?.scrollIntoView({ block: 'center' });
+  };
+  const inCatalogs = new Set(config.catalogs.map((catalog) => catalog.id));
+  const studio = { mode, modes: MODES, onMode: setMode };
 
+  if (mode === 'handpicked') {
+    const results = lists.view === 'results';
+    return (
+      <Studio<BuilderMode>
+        {...studio}
+        hideModes={!!listId}
+        modesLocked={lists.view === 'finding'}
+        about="Say what you feel like watching and AI picks the titles one by one. The list then keeps itself fresh."
+        phone={lists.view === 'start' ? 'both' : results && editing ? 'rail' : 'stage'}
+        rail={<HandpickedRail lists={lists} boxRef={box} provider={provider} model={model} modelFields={modelFields} customEndpoint={!!aiCustomEndpoint} />}
+        action={(
+          <div onClickCapture={() => setEditing(false)}>
+            <HandpickedAction lists={lists} provider={provider} model={model} />
+            {results && editing && <button type="button" className="mt-1 min-h-11 w-full text-sm text-muted-foreground lg:hidden">Back to the list</button>}
+          </div>
+        )}
+        stage={<HandpickedStage lists={lists} inCatalogs={inCatalogs} onIdea={toRequest} onEdit={() => setEditing(true)} />}
+      />
+    );
+  }
+
+  const examples = EXAMPLE_PROMPTS[generationMode];
+  const ideas = Array.from({ length: 4 }, (_, index) => ({ text: examples[(firstExample + index) % examples.length], detail: GENERATION_MODE_OPTIONS.find((one) => one.value === generationMode)!.label }));
+  const sources = GENERATION_MODE_OPTIONS.filter((one) => one.value !== 'mal' || jikanEnabled).map((one) => [one.value, one.label] as const);
+  const group = (id: string) => ({ open: open === id, onOpen: (on: boolean) => setOpen(on ? id : '') });
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-purple-500" />
-            AI Catalog Builder
-          </DialogTitle>
-          <DialogDescription>
-            Describe what you want to watch and AI will create the perfect catalog for you.
-            You can request up to {aiCatalogMaxPerRequest} catalogs at once.
-          </DialogDescription>
-        </DialogHeader>
-        {formContent}
-      </DialogContent>
-    </Dialog>
+    <Studio<BuilderMode>
+      {...studio}
+      modesLocked={busy}
+      about="Describe a kind of catalog and AI sets the filters. It keeps up with new titles by itself."
+      phone={created.length ? 'both' : busy ? 'rail' : 'both'}
+      rail={(
+        <>
+          <RequestBox ref={box} label="Describe the catalog" value={query} onChange={setQuery} onSubmit={() => void handleCreate()} placeholder={ideas[0].text} disabled={busy}>
+            <span className="px-1.5 text-[13px] text-muted-foreground">Up to {aiCatalogMaxPerRequest} catalogs at once</span>
+          </RequestBox>
+          <div className="mt-3">
+            <OptionGroup icon={Database} title="Source" value={GENERATION_MODE_OPTIONS.find((one) => one.value === generationMode)!.label} {...group('source')}>
+              <Choices
+                hidden
+                label="Where the titles come from"
+                value={generationMode}
+                options={sources}
+                onChange={(next) => {
+                  setGenerationMode(next);
+                  setFirstExample(0);
+                }}
+              />
+              {!jikanEnabled && <Note>MAL is turned off on this server.</Note>}
+            </OptionGroup>
+            <OptionGroup icon={Cpu} title="AI model" value={model.split('/').pop() ?? ''} {...group('model')}>{modelFields}</OptionGroup>
+          </div>
+        </>
+      )}
+      action={(
+        <div className="space-y-2.5">
+          {error && <Problem text={error} />}
+          <MainButton busy={busy} disabled={busy || !query.trim()} onClick={() => void handleCreate()}>{busy ? 'Creating' : created.length ? 'Create more' : 'Create'}</MainButton>
+        </div>
+      )}
+      stage={(
+        <FiltersStage
+          busy={busy}
+          created={created}
+          warnings={warnings}
+          ideas={ideas}
+          onIdea={(index) => {
+            setQuery(ideas[index].text);
+            toRequest();
+          }}
+          userUUID={auth.userUUID}
+        />
+      )}
+    />
   );
 }

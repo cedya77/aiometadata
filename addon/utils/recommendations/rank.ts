@@ -186,7 +186,7 @@ export function eraBrief(rows: WatchedRow[], kind: RecommendKind, want: number, 
 
 /** A model follows "French (France)" more reliably than "fr-FR", so the tag is
  *  spelled out in English. A tag that cannot be named is passed on as it is. */
-function languageName(tag: string): string {
+export function languageName(tag: string): string {
   try {
     const names = new Intl.DisplayNames(['en'], { type: 'language', languageDisplay: 'standard', fallback: 'none' });
     return names.of(tag) || tag;
@@ -243,7 +243,7 @@ function buildPrompt(
   ].join('\n');
 }
 
-function parsePicks(raw: string): Suggestion[] {
+export function parsePicks(raw: string): Suggestion[] {
   const trimmed = raw.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
   const start = trimmed.indexOf('{');
   const end = trimmed.lastIndexOf('}');
@@ -276,7 +276,7 @@ type Genres = { movie: Array<{ id: number; name: string }>; series: Array<{ id: 
 
 /** Search hits carry genre ids, not names. Both lists, since the anime row
  *  resolves films and series alike. */
-async function genreLists(config: any): Promise<Genres> {
+export async function genreLists(config: any): Promise<Genres> {
   const { getGenreList }: any = require('../../lib/getGenreList');
   const language = config?.language || 'en-US';
   try {
@@ -302,7 +302,7 @@ function isAnimeTitle(hit: any, kind: 'movie' | 'series', genres: Genres): boole
   return isAnime(hit, kind === 'series' ? genres.series : genres.movie);
 }
 
-async function resolveSuggestion(pick: Suggestion, config: any, genres: Genres): Promise<any | null> {
+export async function resolveSuggestion(pick: Suggestion, config: any, genres: Genres): Promise<any | null> {
   try {
     const matched = await matchTitle(pick, config);
     const hit = matched?.hit;
@@ -520,4 +520,4 @@ export async function recommend(
   return picks;
 }
 
-module.exports = { recommend, parsePicks, eraBrief, picksKey };
+module.exports = { recommend, parsePicks, eraBrief, picksKey, genreLists, resolveSuggestion, languageName };

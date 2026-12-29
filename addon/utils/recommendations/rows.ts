@@ -15,13 +15,14 @@ export interface Tuning {
 
 export const DEFAULT_TUNING: Tuning = { staleDays: 180, stalledWeight: 'note' };
 
+export const STALLED_WEIGHTS: StalledWeight[] = ['ignore', 'note', 'mild', 'dislike'];
+
 export function tuningFrom(config: any): Tuning {
   const settings = config?.recommendations || {};
-  const weights: StalledWeight[] = ['ignore', 'note', 'mild', 'dislike'];
   const days = Number(settings.stale_after_days);
   return {
     staleDays: Number.isFinite(days) && days >= 7 ? days : DEFAULT_TUNING.staleDays,
-    stalledWeight: weights.includes(settings.stalled_weight)
+    stalledWeight: STALLED_WEIGHTS.includes(settings.stalled_weight)
       ? settings.stalled_weight
       : DEFAULT_TUNING.stalledWeight,
   };
@@ -48,7 +49,7 @@ export function standingOf(row: WatchedRow, total?: number, tuning: Tuning = DEF
   // An explicit "completed" from a source that tracks states is taken at its
   // word; one that says it about everything is not.
   const episodes = row.totalEpisodes || total;
-  const unfinished = (row.source === 'mdblist' || row.source === 'local')
+  const unfinished = (row.source === 'mdblist' || row.source === 'local' || row.source === 'publicmetadb')
     && !!episodes && !!row.watchedEpisodes && row.watchedEpisodes < episodes;
   if (unfinished) return stale ? 'stalled' : 'watching';
 
@@ -214,6 +215,7 @@ export function formatHistory(
 }
 
 module.exports = {
+  STALLED_WEIGHTS,
   summarise, stratify, formatRow, formatHistory, standingOf, isNegative,
   tuningFrom, DEFAULT_TUNING, DEFAULT_LIMIT,
 };

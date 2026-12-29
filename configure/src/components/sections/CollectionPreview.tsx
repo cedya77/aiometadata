@@ -60,7 +60,7 @@ function configIdFromUrl(): string | null {
  * will actually hold. Falls back to placeholders while loading, for a catalog that
  * is only staged, and on any failure — the preview is decoration, never a blocker.
  */
-function useCatalogPeek(
+export function useCatalogPeek(
   source: SourceDraft | null | undefined,
   userUUID: string | null,
   want: number,

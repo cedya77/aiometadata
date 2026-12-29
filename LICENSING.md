@@ -29,11 +29,13 @@ keeps the headers in line with the map below.
 whole folder):
 
 <!-- fsl-paths:start -->
+- `addon/lib/handpicked/**`
 - `addon/lib/jellyfin/**`
 - `addon/lib/mediaServers/**`
 - `addon/lib/notifications/**`
 - `addon/lib/trackers/**`
 - `configure/src/components/dashboard/**`
+- `configure/src/components/handpicked/**`
 - `configure/src/components/jellyfin/**`
 - `configure/src/components/notifications/**`
 - `addon/lib/catalogKeyArgs.ts`
@@ -53,6 +55,7 @@ whole folder):
 - `addon/lib/trackerActivity.ts`
 - `addon/utils/bodyBuffers.ts`
 - `addon/utils/gzipResponse.ts`
+- `addon/utils/recommendations/trackerHistory.ts`
 - `addon/utils/socksProxy.ts`
 - `addon/utils/titleMatch.ts`
 - `addon/utils/yieldEvery.ts`

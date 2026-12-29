@@ -26,11 +26,15 @@ function kindFor(id: string): RecommendKind {
 }
 
 
+async function fetchMeta(pick: any, config: any, userUUID: string): Promise<any> {
+  const { getMeta }: any = require('../../lib/getMeta');
+  const type = pick.kind === 'series' ? 'series' : 'movie';
+  return (await getMeta(type, config?.language || 'en-US', `tmdb:${pick.tmdbId}`, config, userUUID, false))?.meta;
+}
+
 /** Through getMeta, so a row gets the art, filtering and id mapping every other
  *  row gets. The model's reason leads the description. */
-async function hydrate(picks: any[], config: any, userUUID: string): Promise<any[]> {
-  const { getMeta }: any = require('../../lib/getMeta');
-  const language = config?.language || 'en-US';
+export async function hydrate(picks: any[], config: any, userUUID: string, load: (pick: any) => Promise<any> = (pick) => fetchMeta(pick, config, userUUID)): Promise<any[]> {
 
   // Bounded: a page is twenty titles and each one fans out to its providers.
   const limit = parseInt(process.env.RECOMMENDATION_HYDRATE_CONCURRENCY || '6', 10);
@@ -42,10 +46,8 @@ async function hydrate(picks: any[], config: any, userUUID: string): Promise<any
       const index = cursor;
       cursor += 1;
       const pick = picks[index];
-      const type = pick.kind === 'series' ? 'series' : 'movie';
       try {
-        const result = await getMeta(type, language, `tmdb:${pick.tmdbId}`, config, userUUID, false);
-        const meta = result?.meta;
+        const meta = await load(pick);
         if (!meta) continue;
         out[index] = {
           ...meta,
@@ -146,6 +148,7 @@ module.exports = {
   isRecommendationCatalog,
   getRecommendationCatalog,
   arrange,
+  hydrate,
 };
 
 /** Builds the saved configuration's rows off the request path, on save: it is

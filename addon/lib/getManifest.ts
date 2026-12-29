@@ -1153,6 +1153,9 @@ async function getManifest(config: any, opts: { tags?: string[]; hiddenTags?: st
           || process.env.GEMINI_API_KEY || process.env.BUILT_IN_GEMINI_API_KEY || process.env.OPENROUTER_API_KEY);
         return hasHistory && hasModel;
       }
+      if (userCatalog.id.startsWith('handpicked.')) {
+        return true;
+      }
       if (userCatalog.id.startsWith('movielens.')) {
         return !!config.apiKeys?.movieLensCredId;
       }
@@ -1228,8 +1231,8 @@ async function getManifest(config: any, opts: { tags?: string[]; hiddenTags?: st
           logger.debug(`Simkl catalog result:`, result ? 'success' : 'failed');
           return result;
       }
-      if (userCatalog.id.startsWith('recommendations.')) {
-          logger.debug(`Processing recommendation catalog: ${userCatalog.id}`);
+      if (userCatalog.id.startsWith('recommendations.') || userCatalog.id.startsWith('handpicked.')) {
+          logger.debug(`Processing picked catalog: ${userCatalog.id}`);
           // No genre filter; off the home board a required extra keeps it to Discover.
           return {
             id: userCatalog.id,

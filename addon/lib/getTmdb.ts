@@ -518,6 +518,14 @@ export async function tvInfo(params: any, config: UserConfig) {
   );
 }
 
+export async function alternativeTitles(kind: 'movie' | 'tv', id: number | string, config: UserConfig): Promise<string[]> {
+  const found = await cachedTmdb(`tmdb:${kind}:alternative_titles:${id}`, () =>
+    makeTmdbRequest(`/${kind}/${id}/alternative_titles`, getApiKey(config), {}, 'GET', null, config),
+    tmdbApiTtl()
+  );
+  return (found?.titles ?? found?.results ?? []).map((one: any) => one?.title).filter(Boolean);
+}
+
 export async function movieRecommendations(params: any, config: UserConfig) {
   const { id, ...queryParams } = params;
   const normalizedQueryParams = normalizeTmdbCacheQueryParams(queryParams);
@@ -1182,6 +1190,7 @@ module.exports = {
   hasTmdbKey,
   tmdbKeyId,
   makeTmdbRequest,
+  alternativeTitles,
   movieRecommendations,
   tvRecommendations,
   movieInfo,

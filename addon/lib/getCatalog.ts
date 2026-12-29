@@ -40,6 +40,8 @@ import { resolveDynamicTmdbDiscoverParams } from './tmdbDiscoverDateTokens.js';
 import { roundRobinInterleaveTagged, mergedDedupKey, filterMetasByGenre, normalizeGenreKey } from '../utils/mergedCatalog.js';
 const { getTvmazeScheduleCatalog } = require('./tvmazeScheduleCatalog');
 const { getServerWatchlistCatalog, isServerWatchlistCatalog } = require('./serverWatchlist');
+const { getHandpickedCatalog } = require('./handpicked/catalog');
+const { isHandpickedCatalog } = require('./handpicked/types');
 const movielens = require('./movielens');
 
 const consola = require('consola');
@@ -162,6 +164,9 @@ async function getCatalog(type: string, language: string, page: number, id: stri
       const { getRecommendationCatalog }: any = require('../utils/recommendations/catalog');
       const picks = await getRecommendationCatalog(type, id, page, config, userUUID);
       return { metas: picks };
+    }
+    else if (isHandpickedCatalog(id)) {
+      return { metas: await getHandpickedCatalog(id, page, config, userUUID) };
     }
     else if (id.startsWith('movielens.')) {
       logger.debug(`Routing to MovieLens catalog handler for id: ${id}`);

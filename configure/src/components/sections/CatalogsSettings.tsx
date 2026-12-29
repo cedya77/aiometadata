@@ -20,6 +20,7 @@ import { CustomManifestIntegration } from './CustomManifestIntegration';
 import { StreamingTop10Integration } from './StreamingTop10Integration';
 import { AIOMetadataIntegration } from './AIOMetadataIntegration';
 import { QuickAddDialog } from '@/components/QuickAddDialog';
+import { mergeLeftShort, reconcileMergedReferences, withoutCatalog } from '@/lib/removeCatalog';
 import { AICatalogDialog } from '@/components/AICatalogDialog';
 import { CacheTTLField } from '@/components/CacheTTLField';
 import { useConfig } from '@/contexts/ConfigContext';
@@ -317,54 +318,6 @@ const ANILIST_SORT_OPTIONS: { value: AniListSortOption; label: string }[] = [
   { value: 'REPEAT', label: 'Repeat' },
   { value: 'PROGRESS_VOLUMES', label: 'Progress (Volumes)' },
 ];
-
-function reconcileMergedReferences(catalogs: CatalogConfig[]): CatalogConfig[] {
-  const liveIdSet = new Set(catalogs.map(c => `${c.id}-${c.type}`));
-
-  // 1) For each merged catalog, prune dead source refs and decide if it survives.
-  type MergedSurvivor = { id: string; sources: NonNullable<NonNullable<CatalogConfig['metadata']>['mergedSources']> };
-  const mergedSurvivors = new Map<string, MergedSurvivor>();
-  const droppedMergedSources = new Map<string, NonNullable<NonNullable<CatalogConfig['metadata']>['mergedSources']>>();
-
-  let next: CatalogConfig[] = catalogs.map(c => {
-    if (c.source !== 'merged') return c;
-    const sources = c.metadata?.mergedSources || [];
-    const filtered = sources.filter(s => liveIdSet.has(`${s.catalogId}-${s.catalogType}`));
-    if (filtered.length >= 2) {
-      mergedSurvivors.set(c.id, { id: c.id, sources: filtered });
-      return filtered.length === sources.length
-        ? c
-        : { ...c, metadata: { ...c.metadata, mergedSources: filtered } };
-    }
-    // Doesn't survive; remember sources so we can restore them in step 3.
-    droppedMergedSources.set(c.id, filtered);
-    return c;
-  });
-
-  // 2) Drop merged catalogs that didn't survive.
-  next = next.filter(c => c.source !== 'merged' || mergedSurvivors.has(c.id));
-
-  // 3) Restore originalEnabled/originalShowInHome on sources of dropped merges,
-  //    and clear stale mergedInto flags whose target is gone.
-  next = next.map(c => {
-    if (!c.mergedInto) return c;
-    if (mergedSurvivors.has(c.mergedInto)) return c;
-
-    const dropped = droppedMergedSources.get(c.mergedInto);
-    const original = dropped?.find(s => s.catalogId === c.id && s.catalogType === c.type);
-    const { mergedInto, ...rest } = c;
-    if (original) {
-      return {
-        ...rest,
-        enabled: original.originalEnabled,
-        showInHome: original.originalShowInHome,
-      };
-    }
-    return rest;
-  });
-
-  return next;
-}
 
 import { sourceBadgeStyles, sourceBadgeLabels } from '@/lib/sourceBadges';
 import { isDuplicableMdblist, supportsMdblistScoreFilters } from '@/utils/catalogUtils';
@@ -3342,6 +3295,8 @@ const SortableCatalogItem = React.memo(({ catalog, onEditDiscover, onCustomize, 
   const [showSettings, setShowSettings] = useState(false);
   const [showRowOptions, setShowRowOptions] = useState(false);
   const [showDeleteWarning, setShowDeleteWarning] = useState(false);
+  const [showList, setShowList] = useState(false);
+  const isHandpicked = catalog.source === 'handpicked';
   const SettingsDialog = resolveSettingsDialog(catalog);
   // Latched during render: once opened the dialog stays mounted for this row.
   const settingsOpened = useRef(false);
@@ -3456,67 +3411,10 @@ const SortableCatalogItem = React.memo(({ catalog, onEditDiscover, onCustomize, 
 
   const handleEditCancel = () => setShowEditDialog(false);
 
-  const wouldDisbandMerge = (): string | null => {
-    const targetKey = `${catalog.id}-${catalog.type}`;
-    for (const c of config.catalogs) {
-      if (c.source !== 'merged') continue;
-      const sources = c.metadata?.mergedSources || [];
-      const remaining = sources.filter(s => `${s.catalogId}-${s.catalogType}` !== targetKey);
-      if (remaining.length < sources.length && remaining.length < 2) return c.name || c.id;
-    }
-    return null;
-  };
-
-  const executeDelete = () => {
-    setConfig(prev => {
-      const targetKey = `${catalog.id}-${catalog.type}`;
-      let next = prev.catalogs;
-
-      next = next.map(c => {
-        if (c.source !== 'merged') return c;
-        const sources = c.metadata?.mergedSources || [];
-        const filtered = sources.filter(s => `${s.catalogId}-${s.catalogType}` !== targetKey);
-        if (filtered.length === sources.length) return c;
-        return { ...c, metadata: { ...c.metadata, mergedSources: filtered } };
-      });
-
-      const orphans = next.filter(c =>
-        c.source === 'merged' && (c.metadata?.mergedSources?.length || 0) < 2
-      );
-      for (const merged of orphans) {
-        const sources = merged.metadata?.mergedSources || [];
-        next = next
-          .filter(c => !(c.id === merged.id && c.type === merged.type))
-          .map(c => {
-            const src = sources.find(s => s.catalogId === c.id && s.catalogType === c.type);
-            if (!src) return c;
-            const { mergedInto, ...rest } = c;
-            return {
-              ...rest,
-              enabled: src.originalEnabled,
-              showInHome: src.originalShowInHome,
-            };
-          });
-      }
-
-      const liveMergedIds = new Set(
-        next.filter(c => c.source === 'merged').map(c => c.id)
-      );
-      next = next.map(c => {
-        if (!c.mergedInto) return c;
-        if (liveMergedIds.has(c.mergedInto)) return c;
-        const { mergedInto, ...rest } = c;
-        return rest;
-      });
-
-      next = next.filter(c => !(c.id === catalog.id && c.type === catalog.type));
-
-      return { ...prev, catalogs: reconcileMergedReferences(next) };
-    });
-  };
+  const executeDelete = () => setConfig(prev => ({ ...prev, catalogs: withoutCatalog(prev.catalogs, catalog) }));
 
   const handleDelete = () => {
-    const mergeName = wouldDisbandMerge();
+    const mergeName = mergeLeftShort(config.catalogs, catalog);
     const usage = findCollectionUsage(
       config.collections,
       new Set(catalogUsageKeys(catalog))
@@ -3708,6 +3606,12 @@ const SortableCatalogItem = React.memo(({ catalog, onEditDiscover, onCustomize, 
                     Move to Bottom
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
+                  {isHandpicked && (
+                    <DropdownMenuItem onClick={() => setShowList(true)}>
+                      <Sparkles className="h-4 w-4 mr-2 text-purple-400" />
+                      Open the list
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem onClick={() => setShowSettings(true)}>
                     <Settings className="h-4 w-4 mr-2 text-muted-foreground" />
                     Settings
@@ -4117,6 +4021,17 @@ const SortableCatalogItem = React.memo(({ catalog, onEditDiscover, onCustomize, 
             </Tooltip>
           )}
 
+          {isHandpicked && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" onClick={() => setShowList(true)} aria-label="Open the list" className="active:scale-90 transition-transform">
+                  <Sparkles className="h-5 w-5 text-purple-400" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Open the list</TooltipContent>
+            </Tooltip>
+          )}
+
           {/* Edit button for discover catalogs with formState */}
           {canDuplicate && (
             <>
@@ -4210,6 +4125,7 @@ const SortableCatalogItem = React.memo(({ catalog, onEditDiscover, onCustomize, 
           onClose={() => setShowSettings(false)}
         />
       )}
+      {showList && <AICatalogDialog isOpen onClose={() => setShowList(false)} listId={catalog.id.slice('handpicked.'.length)} />}
 
       <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
         <DialogContent>

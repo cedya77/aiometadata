@@ -17,6 +17,8 @@ import redis from '../redisClient';
 import type { CatalogRef } from './views';
 import { viewerAccountOwner, viewerMarksUnaired, viewerProfile, viewerReadsExtensions, viewerWantsPeople } from './viewer';
 import { SERVER_WATCHLIST_PREFIX } from '../serverWatchlist';
+import { stampOf } from '../handpicked/store';
+import { isHandpickedCatalog } from '../handpicked/types';
 import { isLandscapeCatalogConfig } from '../../utils/catalogPosterShape';
 import { configCatalogFor } from '../collectionBuilder/homeOrder';
 import { shuffleMetas } from '../../utils/mergedCatalog';
@@ -472,6 +474,10 @@ const isRecommendationRow = (catalog: CatalogRef): boolean => catalog.id.startsW
 const rowViewer = (userUUID: string): string => (viewerProfile() ? `${userUUID}#${viewerProfile()}` : userUUID);
 
 async function readRowGeneration(userUUID: string, catalogs: CatalogRef[]): Promise<void> {
+  if (catalogs.some((catalog) => isHandpickedCatalog(catalog.id))) {
+    const lists = stampOf(userUUID);
+    rowGenerations.set(lists, await require('../../utils/recommendations/refresh').rowStamp(lists).catch(() => ''));
+  }
   if (!catalogs.some(isRecommendationRow)) return;
   const viewer = rowViewer(userUUID);
   const stamp = await require('../../utils/recommendations/refresh').rowStamp(viewer).catch(() => '');
@@ -481,8 +487,9 @@ async function readRowGeneration(userUUID: string, catalogs: CatalogRef[]): Prom
 function lengthKeyFor(userUUID: string, catalog: CatalogRef, extras: Record<string, string>, tags: string[], keepKey = ''): string {
   const owner = viewerAccountOwner();
   const row = isRecommendationRow(catalog);
-  const viewer = catalog.id.startsWith(SERVER_WATCHLIST_PREFIX) || row ? viewerProfile() : '';
-  const generation = row ? rowGenerations.get(rowViewer(userUUID)) : '';
+  const picked = isHandpickedCatalog(catalog.id);
+  const viewer = catalog.id.startsWith(SERVER_WATCHLIST_PREFIX) || row || picked ? viewerProfile() : '';
+  const generation = row ? rowGenerations.get(rowViewer(userUUID)) : picked ? rowGenerations.get(stampOf(userUUID)) : '';
   return `${userUUID}|${catalog.type}|${catalog.id}|${extras.genre ?? ''}|${extras.search ?? ''}|${tags.join(',')}|${keepKey}${owner ? `|@${owner}` : ''}${viewer ? `|#${viewer}` : ''}${generation ? `|g${generation}` : ''}${catalog.unreleased ? '|unreleased' : ''}`;
 }
 

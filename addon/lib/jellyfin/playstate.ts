@@ -963,6 +963,19 @@ export async function recordPlayed(req: any, body: any, source: PlaySourceId = '
   await markEach(req, body, 'played', null, source, at);
 }
 
+/** Marks what of a title is not watched yet, and answers with exactly those items, so the mark can be taken back alone. */
+export async function recordRestPlayed(req: any, itemId: string, source: PlaySourceId): Promise<string[]> {
+  const userUUID = req.params?.userUUID;
+  const config = userUUID ? await require('./context').loadConfig(req) : null;
+  if (!config) return [];
+  const { profileKey } = require('./profiles');
+  const profile = profileKey(config);
+  const marked = await markedItemIds(userUUID, itemId);
+  const ids = await stillToMark(userUUID, config, profile, marked.ids, true);
+  if (ids.length) await markItems(userUUID, config, profile, { ...marked, ids }, 'played', source, null, appFor(req, source));
+  return ids;
+}
+
 /** A played date a client sent, read as ISO time; one still to come is now, and one that is no date is none. */
 export function clientPlayedAt(value: unknown): number | null {
   if (typeof value !== 'string' || !value.trim()) return null;

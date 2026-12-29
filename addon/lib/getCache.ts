@@ -1721,7 +1721,7 @@ async function cacheWrapCatalog(userUUID: string, catalogKey: string, method: ()
     }
   }
 
-  if (idOnly.startsWith('aiom.watchlist.')) {
+  if (idOnly.startsWith('aiom.watchlist.') || idOnly.startsWith('handpicked.')) {
     cacheTTL = 0;
     cachingDisabled = true;
   }

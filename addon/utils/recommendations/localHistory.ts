@@ -27,7 +27,7 @@ export async function localPlayVersion(userUUID: string, profile: string): Promi
 }
 
 /** A play's IMDb and TMDB ids, from its own id and the mapping tables already in memory. */
-function mappedIds(parsed: any, series: boolean): { imdb?: string; tmdb?: string } {
+export function mappedIds(parsed: any, series: boolean): { imdb?: string; tmdb?: string } {
   if (!parsed?.base) return {};
   const idMapper: any = require('../../lib/id-mapper');
   const idMappings: any = require('../../lib/id-mappings');
@@ -63,7 +63,7 @@ function mappedIds(parsed: any, series: boolean): { imdb?: string; tmdb?: string
 }
 
 /** Metadata only if it is already cached; nothing is fetched to answer. */
-async function cachedMeta(config: any, userUUID: string, type: string, id: string): Promise<any> {
+export async function cachedMeta(config: any, userUUID: string, type: string, id: string): Promise<any> {
   const { cacheWrapMetaSmart }: any = require('../../lib/getCache');
   return (await cacheWrapMetaSmart(userUUID, id, async () => ({ meta: null }), undefined, { config }, type, false))?.meta ?? null;
 }
@@ -232,4 +232,4 @@ export async function collectLocalRows(config: any, userUUID: string, profile: s
   return [...merged.values()].map(({ row, episodic, episodes }) => (episodic ? { ...row, watchedEpisodes: episodes.size } : row));
 }
 
-module.exports = { collectLocalRows, localPlayVersion, localWatchedKeys };
+module.exports = { collectLocalRows, localPlayVersion, localWatchedKeys, mappedIds, cachedMeta };

@@ -13,6 +13,14 @@ const PICTURE_IN_USE = `EXISTS (
   SELECT 1 FROM user_configs c WHERE c.user_uuid = profile_pictures.user_uuid AND CAST(c.config_data AS TEXT) LIKE '%' || profile_pictures.hash || '%'
 )`;
 
+export interface MarkRow {
+  person: string;
+  title_key: string;
+  mark: string;
+  title: string;
+  year: number | null;
+}
+
 export class FeatureDatabase extends DatabaseCore {
   protected async deleteFeatureData(userUUID: string): Promise<void> {
     await this.deleteCalendarFeed(userUUID, null).catch(() => undefined);
@@ -23,6 +31,7 @@ export class FeatureDatabase extends DatabaseCore {
     await this.deleteHistoryImport(userUUID).catch(() => undefined);
     await this.deleteTrackerTrail(userUUID).catch(() => undefined);
     await this.deleteYearReviews(userUUID).catch(() => undefined);
+    await this.deleteHandpicked(userUUID).catch(() => undefined);
     await this.deleteViewingData(userUUID).catch((error: any) =>
       logger.error(`Viewing data of ${userUUID} was not fully deleted: ${error?.message || error}`)
     );
@@ -828,6 +837,55 @@ export class FeatureDatabase extends DatabaseCore {
     return Number(result?.changes ?? result?.rowCount ?? 0) > 0;
   }
 
+  async listHandpickedLists(userUUID: string): Promise<any[]> {
+    return this.allPrimaryQuery(`SELECT id, data, updated_at FROM handpicked_lists WHERE user_uuid = ${this.type === 'sqlite' ? '?' : '$1'} ORDER BY updated_at DESC`, [userUUID]);
+  }
+
+  async getHandpickedList(userUUID: string, id: string): Promise<any | null> {
+    const query = this.type === 'sqlite'
+      ? 'SELECT id, data, updated_at FROM handpicked_lists WHERE user_uuid = ? AND id = ?'
+      : 'SELECT id, data, updated_at FROM handpicked_lists WHERE user_uuid = $1 AND id = $2';
+    return (await this.allPrimaryQuery(query, [userUUID, id]))[0] ?? null;
+  }
+
+  async saveHandpickedList(userUUID: string, id: string, data: string, updatedAt: number): Promise<void> {
+    const query = this.type === 'sqlite'
+      ? 'INSERT INTO handpicked_lists (user_uuid, id, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_uuid, id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at'
+      : 'INSERT INTO handpicked_lists (user_uuid, id, data, updated_at) VALUES ($1, $2, $3, $4) ON CONFLICT (user_uuid, id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at';
+    await this.runQuery(query, [userUUID, id, data, updatedAt]);
+  }
+
+  async deleteHandpickedList(userUUID: string, id: string): Promise<void> {
+    const query = this.type === 'sqlite'
+      ? 'DELETE FROM handpicked_lists WHERE user_uuid = ? AND id = ?'
+      : 'DELETE FROM handpicked_lists WHERE user_uuid = $1 AND id = $2';
+    await this.runQuery(query, [userUUID, id]);
+  }
+
+  async listHandpickedMarks(userUUID: string): Promise<MarkRow[]> {
+    return this.allPrimaryQuery(`SELECT person, title_key, mark, title, year FROM handpicked_seen WHERE user_uuid = ${this.type === 'sqlite' ? '?' : '$1'} ORDER BY marked_at DESC`, [userUUID]);
+  }
+
+  /** A title marked as seen or refused in the picked lists; no mark takes it back. */
+  async setHandpickedMark(userUUID: string, person: string, titleKey: string, mark: string | null, title: string, year: number | null, markedAt: number): Promise<void> {
+    if (!mark) {
+      await this.runQuery(this.type === 'sqlite'
+        ? 'DELETE FROM handpicked_seen WHERE user_uuid = ? AND person = ? AND title_key = ?'
+        : 'DELETE FROM handpicked_seen WHERE user_uuid = $1 AND person = $2 AND title_key = $3', [userUUID, person, titleKey]);
+      return;
+    }
+    const query = this.type === 'sqlite'
+      ? 'INSERT INTO handpicked_seen (user_uuid, person, title_key, mark, title, year, marked_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_uuid, person, title_key) DO UPDATE SET mark = excluded.mark, marked_at = excluded.marked_at'
+      : 'INSERT INTO handpicked_seen (user_uuid, person, title_key, mark, title, year, marked_at) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (user_uuid, person, title_key) DO UPDATE SET mark = EXCLUDED.mark, marked_at = EXCLUDED.marked_at';
+    await this.runQuery(query, [userUUID, person, titleKey, mark, title, year, markedAt]);
+  }
+
+  async deleteHandpicked(userUUID: string): Promise<void> {
+    const at = this.type === 'sqlite' ? '?' : '$1';
+    await this.runQuery(`DELETE FROM handpicked_lists WHERE user_uuid = ${at}`, [userUUID]);
+    await this.runQuery(`DELETE FROM handpicked_seen WHERE user_uuid = ${at}`, [userUUID]);
+  }
+
   /** The runtimes listPlayedForProfile would give for these videos, read by key. */
   async listPlayedRuntimes(userUUID: string, profile: string, videoIds: string[]): Promise<Array<{ video_id: string; runtime_ms: number }>> {
     const sqlite = this.type === 'sqlite';
@@ -1114,6 +1172,23 @@ export class FeatureDatabase extends DatabaseCore {
 }
 
 const FEATURE_SQLITE_TABLES = [
+      `CREATE TABLE IF NOT EXISTS handpicked_lists (
+        user_uuid TEXT NOT NULL,
+        id TEXT NOT NULL,
+        data TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (user_uuid, id)
+      )`,
+      `CREATE TABLE IF NOT EXISTS handpicked_seen (
+        user_uuid TEXT NOT NULL,
+        person TEXT NOT NULL,
+        title_key TEXT NOT NULL,
+        mark TEXT NOT NULL,
+        title TEXT NOT NULL,
+        year INTEGER,
+        marked_at INTEGER NOT NULL,
+        PRIMARY KEY (user_uuid, person, title_key)
+      )`,
       `CREATE TABLE IF NOT EXISTS tracker_activity (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         source_key TEXT NOT NULL,
@@ -1261,6 +1336,23 @@ const FEATURE_SQLITE_TABLES = [
     ];
 
 const FEATURE_POSTGRES_TABLES = [
+      `CREATE TABLE IF NOT EXISTS handpicked_lists (
+        user_uuid VARCHAR(64) NOT NULL,
+        id VARCHAR(64) NOT NULL,
+        data TEXT NOT NULL,
+        updated_at BIGINT NOT NULL,
+        PRIMARY KEY (user_uuid, id)
+      )`,
+      `CREATE TABLE IF NOT EXISTS handpicked_seen (
+        user_uuid VARCHAR(64) NOT NULL,
+        person VARCHAR(64) NOT NULL,
+        title_key VARCHAR(64) NOT NULL,
+        mark VARCHAR(64) NOT NULL,
+        title TEXT NOT NULL,
+        year INTEGER,
+        marked_at BIGINT NOT NULL,
+        PRIMARY KEY (user_uuid, person, title_key)
+      )`,
       `CREATE TABLE IF NOT EXISTS tracker_activity (
         id BIGSERIAL PRIMARY KEY,
         source_key VARCHAR(64) NOT NULL,

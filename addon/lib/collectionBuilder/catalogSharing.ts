@@ -49,6 +49,7 @@ const USER_SPECIFIC_PATTERNS = [
   'anilist.repeating',
   'stremthru.',
   'recommendations.',
+  'handpicked.',
   'movielens.',
   'aiom.watchlist.',
 ];
