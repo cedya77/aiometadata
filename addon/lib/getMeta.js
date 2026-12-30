@@ -3395,7 +3395,7 @@ async function buildKitsuAnimeResponse(stremioId, kitsuData, genres, includeObje
       }
     }
     const imdbRating = (imdbId ? await getImdbRating(imdbId, stremioType) : "N/A") || "N/A";
-    const kitsuTitle = Utils.getKitsuLocalizedTitle(kitsuData.attributes.titles, config.language) || kitsuData.attributes.canonicalTitle;
+    const kitsuTitle = Utils.getKitsuLocalizedTitle(kitsuData.attributes.titles, config.language, kitsuData.attributes.canonicalTitle);
     const links = [];
     if (imdbId) {
       links.push(Utils.parseImdbLink(imdbRating, imdbId));
@@ -3409,7 +3409,7 @@ async function buildKitsuAnimeResponse(stremioId, kitsuData, genres, includeObje
         return null;
       }
       return {
-        name: Utils.getKitsuLocalizedTitle(relationshipData?.attributes?.titles, config.language) || relationshipData?.attributes?.canonicalTitle,
+        name: Utils.getKitsuLocalizedTitle(relationshipData?.attributes?.titles, config.language, relationshipData?.attributes?.canonicalTitle),
         category: relationship.attributes?.role,
         url: `stremio:///detail/series/kitsu:${relationshipData?.id}`
       }

@@ -2326,6 +2326,11 @@ async function reconstructMetaFromComponentsWithConfig({ config, metaId, type = 
   const reconstructedMeta: any = {};
   const bd = basicComponent.data;
 
+  if (bd._metaProvider === 'kitsu' && bd.name === 'Unknown') {
+    updateCacheHealth(`meta:reconstructed:${metaId}`, 'miss', true);
+    return { errorReason: 'saved without a title' };
+  }
+
   const ordered = includeVideos ? withEpisodeOrder(config, bd._tvdbId) : config;
   if (ordered !== config) {
     const videos = await readVideosComponent({ config: ordered, metaId, type, useShowPoster, hashKey, basicTtl });

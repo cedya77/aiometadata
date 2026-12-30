@@ -2299,7 +2299,7 @@ async function parseAnimeCatalogMetaBatch(animes, config, language, includeVideo
         const meta = {
           id: `kitsu:${item.id}`,
           type: stremioType,
-          name: getKitsuLocalizedTitle(item.attributes.titles, language) || item.attributes.canonicalTitle,
+          name: getKitsuLocalizedTitle(item.attributes.titles, language, item.attributes.canonicalTitle),
           background: await getAnimeBg({malId: id, imdbId: imdbId, tvdbId: tvdbId, tmdbId: tmdbId, mediaType: stremioType, malPosterUrl: item.attributes.coverImage?.original}, config),
           logo: await getAnimeLogo({malId: id, imdbId: imdbId, tvdbId: tvdbId, tmdbId: tmdbId, mediaType: stremioType}, config),
           poster: finalPosterUrl,
@@ -3463,8 +3463,8 @@ function isReleasedDigitally(meta) {
   return false;
 }
 
-function getKitsuLocalizedTitle(titles, language = '') {
-  if (!titles) return 'Unknown';
+function getKitsuLocalizedTitle(titles, language = '', canonicalTitle = null) {
+  if (!titles) return canonicalTitle || 'Unknown';
   // logger.debug(`[getKitsuLocalizedTitle] language: ${language}`);
 
   // Normalize the locale (e.g., "fr-FR" -> "fr_fr", "en-US" -> "en_us")
@@ -3485,8 +3485,7 @@ function getKitsuLocalizedTitle(titles, language = '') {
     if (titles[key]) return titles[key];
   }
 
-  // Fallback to canonical title or "Unknown"
-  return titles.canonicalTitle || 'Unknown';
+  return canonicalTitle || 'Unknown';
 }
 
 module.exports = {
