@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { buildProxyArtUrl } from './posterCache/proxyArt';
+import { artLink, buildProxyArtUrl } from './posterCache/proxyArt';
 import { extractIdsFromMeta } from '../utils/metaIds';
 
 export function applyMetaArt(meta: any, config: any, type: string, userAgent: string): void {
@@ -21,70 +21,25 @@ export function applyMetaArt(meta: any, config: any, type: string, userAgent: st
         }
       } else {
         const resolved = resolveCustomArtUrl(metaPosterPattern, ids, metaType, config, { userAgent, shape: posterShapeOf(meta) });
-        if (resolved) {
-          if (config.usePosterProxy) {
-            const proxyId = ids.imdbId || (ids.tmdbId ? `tmdb:${ids.tmdbId}` : (ids.tvdbId ? `tvdb:${ids.tvdbId}` : null));
-            if (proxyId) {
-              meta.poster = buildProxyArtUrl({ base: `${host}/poster-cache/proxy`, imageClass: 'poster', type: metaType, id: proxyId, fallback: meta.poster, url: resolved });
-            } else {
-              meta.poster = resolved;
-            }
-          } else {
-            meta.poster = resolved;
-          }
-        }
+        if (resolved) meta.poster = artLink({ config, host, imageClass: 'poster', type: metaType, ids, current: meta.poster, resolved });
       }
     }
   }
   if (config.customBackgroundUrlPattern) {
     const resolved = resolveCustomArtUrl(config.customBackgroundUrlPattern, ids, metaType, config, { userAgent, shape: 'landscape' });
-    if (resolved) {
-      if (config.usePosterProxy) {
-        const proxyId = ids.imdbId || (ids.tmdbId ? `tmdb:${ids.tmdbId}` : (ids.tvdbId ? `tvdb:${ids.tvdbId}` : null));
-        if (proxyId) {
-          meta.background = buildProxyArtUrl({ base: `${host}/poster-cache/proxy`, imageClass: 'background', type: metaType, id: proxyId, fallback: meta.background, url: resolved });
-        } else {
-          meta.background = resolved;
-        }
-      } else {
-        meta.background = resolved;
-      }
-    }
+    if (resolved) meta.background = artLink({ config, host, imageClass: 'background', type: metaType, ids, current: meta.background, resolved });
   }
   if (metaLandscapePattern) {
     const resolved = resolveCustomArtUrl(metaLandscapePattern, ids, metaType, config, { userAgent, shape: 'landscape' });
-    if (resolved) {
-      if (config.usePosterProxy) {
-        const proxyId = ids.imdbId || (ids.tmdbId ? `tmdb:${ids.tmdbId}` : (ids.tvdbId ? `tvdb:${ids.tvdbId}` : null));
-        if (proxyId) {
-          meta.landscapePoster = buildProxyArtUrl({ base: `${host}/poster-cache/proxy`, imageClass: 'landscape', type: metaType, id: proxyId, fallback: meta.landscapePoster, url: resolved });
-        } else {
-          meta.landscapePoster = resolved;
-        }
-      } else {
-        meta.landscapePoster = resolved;
-      }
-    }
+    if (resolved) meta.landscapePoster = artLink({ config, host, imageClass: 'landscape', type: metaType, ids, current: meta.landscapePoster, resolved });
   }
   if (config.customLogoUrlPattern) {
     const resolved = resolveCustomArtUrl(config.customLogoUrlPattern, ids, metaType, config, { userAgent });
-    if (resolved) {
-      if (config.usePosterProxy) {
-        const proxyId = ids.imdbId || (ids.tmdbId ? `tmdb:${ids.tmdbId}` : (ids.tvdbId ? `tvdb:${ids.tvdbId}` : null));
-        if (proxyId) {
-          meta.logo = buildProxyArtUrl({ base: `${host}/poster-cache/proxy`, imageClass: 'logo', type: metaType, id: proxyId, fallback: meta.logo, url: resolved });
-        } else {
-          meta.logo = resolved;
-        }
-      } else {
-        meta.logo = resolved;
-      }
-    }
+    if (resolved) meta.logo = artLink({ config, host, imageClass: 'logo', type: metaType, ids, current: meta.logo, resolved });
   }
   // Apply thumbnail pattern to episode videos
   const thumbnailPattern = resolveThumbnailPattern(config);
   if (thumbnailPattern && meta.videos && Array.isArray(meta.videos)) {
-    const thumbnailProxyId = ids.imdbId || (ids.tmdbId ? `tmdb:${ids.tmdbId}` : (ids.tvdbId ? `tvdb:${ids.tvdbId}` : null));
     for (const video of meta.videos) {
       const idParts = video.id?.split(':');
       if (idParts && idParts.length >= 3) {
@@ -104,12 +59,8 @@ export function applyMetaArt(meta: any, config: any, type: string, userAgent: st
             userAgent,
           });
           if (resolved) {
-            if (config.usePosterProxy && thumbnailProxyId) {
-              // All episodes share the show's id; the per-episode url keeps proxy cache entries distinct.
-              video.thumbnail = buildProxyArtUrl({ base: `${host}/poster-cache/proxy`, imageClass: 'background', type: metaType, id: thumbnailProxyId, fallback: originalThumb || '', url: resolved });
-            } else {
-              video.thumbnail = resolved;
-            }
+            // All episodes share the show's id; the per-episode url keeps proxy cache entries distinct.
+            video.thumbnail = artLink({ config, host, imageClass: 'background', type: metaType, ids, current: originalThumb || '', resolved });
           }
         }
       }

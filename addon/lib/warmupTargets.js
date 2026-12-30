@@ -3,6 +3,7 @@
 
 const { buildProxyArtUrl } = require('./posterCache/proxyArt.js');
 const posterCacheConfig = require('./posterCache/config.js');
+const { needsServerKey } = require('./serverRatingKey');
 
 function extractIdsFromWarmerMeta(meta) {
   const ids = {};
@@ -98,7 +99,7 @@ function collectWarmupTargets(metas, config, fallbackType, deps) {
       } else {
         const resolved = resolveCustomArtUrl(posterPattern, ids, type, config, { shape: posterShapeOf(meta) });
         if (resolved) {
-          if (config.usePosterProxy) {
+          if (config.usePosterProxy || needsServerKey(resolved)) {
             if (proxyArtBase && cachePosters && !posterCacheConfig.isBypassed(resolved)) {
               addRendered(
                 buildProxyArtUrl({ base: proxyArtBase, imageClass: 'poster', type: type, id: proxyId, fallback: meta.poster, url: resolved }),
@@ -127,7 +128,7 @@ function collectWarmupTargets(metas, config, fallbackType, deps) {
       const pattern = customArtPatterns[field];
       const resolved = pattern ? resolveCustomArtUrl(pattern, ids, type, config, field === 'logo' ? undefined : { shape: 'landscape' }) : null;
       if (resolved) {
-        if (config.usePosterProxy && proxyId) {
+        if ((config.usePosterProxy || needsServerKey(resolved)) && proxyId) {
           if (proxyArtBase
             && posterCacheConfig.isClassEnabled(imageClass)
             && !posterCacheConfig.isBypassed(resolved)) {

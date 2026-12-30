@@ -323,7 +323,8 @@ async function configLoadRateLimitMiddleware(req, res, next) {
 
 
 const posterCacheConfig = require('./lib/posterCache/config.js');
-const { buildProxyArtUrl, followableFallback, proxyArtUrlVouched } = require('./lib/posterCache/proxyArt.js');
+const { artLink, buildProxyArtUrl, followableFallback, proxyArtUrlVouched } = require('./lib/posterCache/proxyArt.js');
+const { serverRpdbKey, withServerKey } = require('./lib/serverRatingKey');
 const { applyMetaArt } = require('./lib/metaArt');
 const { serveStoreResult, servePassThrough, openArtStream } = require('./lib/posterCache/artProxyServe.js');
 
@@ -646,6 +647,7 @@ const respond = function (req, res, data, opts?) {
       sourceCodeUrl: sourceCodeUrl(),
       hasBuiltInTvdb: !!getSetting('BUILT_IN_TVDB_API_KEY'),
       hasBuiltInTmdb: !!getSetting('BUILT_IN_TMDB_API_KEY'),
+      hasBuiltInRpdb: !!getSetting('BUILT_IN_RPDB_API_KEY'),
       hasBuiltInMdblist: !!getSetting('BUILT_IN_MDBLIST_API_KEY'),
       hasBuiltInGemini: !!getSetting('BUILT_IN_GEMINI_API_KEY'),
       aiCustomEndpoint: require('./utils/ai-endpoint').isCustomAiEndpoint(),
@@ -5147,6 +5149,7 @@ const catalogRoute = async function (req, res) {
   // Check if user has either RPDB, Top Poster API key, or a custom poster pattern
   const hasRatingPosterKey =
     (config.apiKeys?.rpdb && config.apiKeys.rpdb.trim().length > 0) ||
+    (config.posterRatingProvider === 'rpdb' && serverRpdbKey()) ||
     (config.apiKeys?.topPoster && config.apiKeys.topPoster.trim().length > 0) ||
     (config.customPosterUrlPattern && config.customPosterUrlPattern.trim().length > 0);
 
@@ -5552,64 +5555,20 @@ const catalogRoute = async function (req, res) {
             }
           } else {
             const resolved = resolveCustomArtUrl(art.posterPattern, ids, type, config, { shape: posterShapeOf(meta) });
-            if (resolved) {
-              if (config.usePosterProxy) {
-                const proxyId = ids.imdbId || (ids.tmdbId ? `tmdb:${ids.tmdbId}` : (ids.tvdbId ? `tvdb:${ids.tvdbId}` : null));
-                if (proxyId) {
-                  meta.poster = buildProxyArtUrl({ base: `${host}/poster-cache/proxy`, imageClass: 'poster', type: type, id: proxyId, fallback: meta.poster, url: resolved });
-                } else {
-                  meta.poster = resolved;
-                }
-              } else {
-                meta.poster = resolved;
-              }
-            }
+            if (resolved) meta.poster = artLink({ config, host, imageClass: 'poster', type: type, ids, current: meta.poster, resolved });
           }
         }
         if (art.backgroundPattern) {
           const resolved = resolveCustomArtUrl(art.backgroundPattern, ids, type, config, { shape: 'landscape' });
-          if (resolved) {
-            if (config.usePosterProxy) {
-              const proxyId = ids.imdbId || (ids.tmdbId ? `tmdb:${ids.tmdbId}` : (ids.tvdbId ? `tvdb:${ids.tvdbId}` : null));
-              if (proxyId) {
-                meta.background = buildProxyArtUrl({ base: `${host}/poster-cache/proxy`, imageClass: 'background', type: type, id: proxyId, fallback: meta.background, url: resolved });
-              } else {
-                meta.background = resolved;
-              }
-            } else {
-              meta.background = resolved;
-            }
-          }
+          if (resolved) meta.background = artLink({ config, host, imageClass: 'background', type: type, ids, current: meta.background, resolved });
         }
         if (art.landscapePattern) {
           const resolved = resolveCustomArtUrl(art.landscapePattern, ids, type, config, { shape: 'landscape' });
-          if (resolved) {
-            if (config.usePosterProxy) {
-              const proxyId = ids.imdbId || (ids.tmdbId ? `tmdb:${ids.tmdbId}` : (ids.tvdbId ? `tvdb:${ids.tvdbId}` : null));
-              if (proxyId) {
-                meta.landscapePoster = buildProxyArtUrl({ base: `${host}/poster-cache/proxy`, imageClass: 'landscape', type: type, id: proxyId, fallback: meta.landscapePoster, url: resolved });
-              } else {
-                meta.landscapePoster = resolved;
-              }
-            } else {
-              meta.landscapePoster = resolved;
-            }
-          }
+          if (resolved) meta.landscapePoster = artLink({ config, host, imageClass: 'landscape', type: type, ids, current: meta.landscapePoster, resolved });
         }
         if (art.logoPattern) {
           const resolved = resolveCustomArtUrl(art.logoPattern, ids, type, config);
-          if (resolved) {
-            if (config.usePosterProxy) {
-              const proxyId = ids.imdbId || (ids.tmdbId ? `tmdb:${ids.tmdbId}` : (ids.tvdbId ? `tvdb:${ids.tvdbId}` : null));
-              if (proxyId) {
-                meta.logo = buildProxyArtUrl({ base: `${host}/poster-cache/proxy`, imageClass: 'logo', type: type, id: proxyId, fallback: meta.logo, url: resolved });
-              } else {
-                meta.logo = resolved;
-              }
-            } else {
-              meta.logo = resolved;
-            }
-          }
+          if (resolved) meta.logo = artLink({ config, host, imageClass: 'logo', type: type, ids, current: meta.logo, resolved });
         }
       }
     }
@@ -6639,7 +6598,8 @@ const handlePosterProxy = async function (req, res) {
       posterUrl = resolveProxyRatingPosterUrl(type, id, lang, key, fallback);
     }
 
-    if (!posterUrl) {
+    const address = posterUrl && withServerKey(posterUrl, sig);
+    if (!address) {
       return sendFallback();
     }
 
@@ -6649,7 +6609,7 @@ const handlePosterProxy = async function (req, res) {
     if (!bypassed && (isRatingPoster ? isProcessedImageCacheEnabled() : posterCacheConfig.isClassEnabled('poster'))) {
       const posterCacheStore = require('./lib/posterCache/store.js');
       const { fetchImage } = require('./lib/posterCache/upstream.js');
-      const fetchUpstream = (validators) => fetchImage(posterUrl, { allowPrivateHost, validators });
+      const fetchUpstream = (validators) => fetchImage(address, { allowPrivateHost, validators });
       const result = isRatingPoster
         ? await posterCacheStore.getOrFetch('processed', `rating-poster:${posterUrl}`, (validators) => produceProcessedBytes(posterUrl, () => fetchUpstream(validators)))
         : await posterCacheStore.getOrFetch('poster', posterUrl, fetchUpstream);
@@ -6661,7 +6621,7 @@ const handlePosterProxy = async function (req, res) {
       });
     }
 
-    const openUpstream = openArtStream({ url: posterUrl, allowPrivateHost, minContentLength: 100 });
+    const openUpstream = openArtStream({ url: address, allowPrivateHost, minContentLength: 100 });
     await servePassThrough(req, res, {
       imageClass: 'poster',
       url: posterUrl,
@@ -6700,6 +6660,10 @@ function streamArtWithFallback(assetName) {
     if (!customUrl) {
       return followable ? res.redirect(302, followable) : res.status(404).end();
     }
+    const address = withServerKey(customUrl, sig);
+    if (!address) {
+      return followable ? res.redirect(302, followable) : res.status(404).end();
+    }
     const bypassed = posterCacheConfig.isBypassed(customUrl);
     // A property of the URL, not of whether we are storing it — see handlePosterProxy.
     const allowPrivateHost = proxyArtUrlVouched(customUrl, sig);
@@ -6708,7 +6672,7 @@ function streamArtWithFallback(assetName) {
         const posterCacheStore = require('./lib/posterCache/store.js');
         const { fetchImage } = require('./lib/posterCache/upstream.js');
         const result = await posterCacheStore.getOrFetch(assetName, customUrl, (validators) =>
-          fetchImage(customUrl, { allowPrivateHost, validators }));
+          fetchImage(address, { allowPrivateHost, validators }));
         return await serveStoreResult(req, res, {
           imageClass: assetName,
           url: customUrl,
@@ -6718,7 +6682,7 @@ function streamArtWithFallback(assetName) {
       }
 
       // No size floor here: a 1×1 logo is small but legitimate.
-      const openUpstream = openArtStream({ url: customUrl, allowPrivateHost });
+      const openUpstream = openArtStream({ url: address, allowPrivateHost });
       await servePassThrough(req, res, {
         imageClass: assetName,
         url: customUrl,

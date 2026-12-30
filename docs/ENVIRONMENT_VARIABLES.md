@@ -158,8 +158,9 @@ to every visitor, so which one you reach for depends on who uses the instance.
 
 #### `BUILT_IN_TMDB_API_KEY`, `BUILT_IN_TVDB_API_KEY`, `BUILT_IN_FANART_API_KEY`, `BUILT_IN_RPDB_API_KEY`
 - **Optional**: Yes
-- **Description**: Used for any user who has not supplied their own key. They are never sent to the browser: `/api/config` publishes only `hasBuiltInTmdb` and `hasBuiltInTvdb`, so the UI can hide the field without seeing the key. This is the way to fund an instance other people use.
+- **Description**: Used for any user who has not supplied their own key. They are never sent to the browser: `/api/config` publishes only that they are set (`hasBuiltInTmdb`, `hasBuiltInTvdb`, `hasBuiltInRpdb`), so the UI can say so without seeing the key. This is the way to fund an instance other people use.
 - **Note**: Every request from every user is billed to these keys, so mind the provider's rate limits.
+- **RPDB**: Posters fetched with the server's key always pass through this server, also for users who have **Proxy Rating & Custom Art** off, because an RPDB address contains the key. It is only sent to `api.ratingposterdb.com`. Set `IMAGE_PROXY_SIGNING_SECRET` or `ADMIN_KEY` so that only links this server issued can use it.
 
 #### `BUILT_IN_MDBLIST_API_KEY`, `BUILT_IN_GEMINI_API_KEY`
 - **Optional**: Yes

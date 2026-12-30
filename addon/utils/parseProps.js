@@ -24,6 +24,7 @@ const { getTmdbMovieCertificationForCountry, getTmdbTvCertificationForCountry, g
 const idMappings = require('../lib/id-mappings.js');
 function CATALOG_TTL() { return parseInt(process.env.CATALOG_TTL || 1 * 24 * 60 * 60, 10); }
 const buildInfo = require('../lib/buildInfo');
+const { needsServerKey, rpdbStandIn, serverRpdbKey, takesServerKey } = require('../lib/serverRatingKey');
 // Dynamic import to avoid circular dependency
 
 const host = process.env.HOST_NAME.startsWith('http')
@@ -123,7 +124,7 @@ function resolvePattern(pattern, ids, type, config, extra) {
     '{language}': lang,
     '{language_short}': lang.split('-')[0],
     '{tmdb_key}': config?.apiKeys?.tmdb || '',
-    '{rpdb_key}': config?.apiKeys?.rpdb || '',
+    '{rpdb_key}': config?.apiKeys?.rpdb || rpdbStandIn(pattern.trim()),
     '{top_key}': config?.apiKeys?.topPoster || '',
     '{mdblist_key}': config?.apiKeys?.mdblist || '',
     '{fanart_key}': config?.apiKeys?.fanart || '',
@@ -160,12 +161,12 @@ function resolvePattern(pattern, ids, type, config, extra) {
     }
   }
 
-  if (url.includes('ratingposterdb.com') && (/(t0)-/.test(url) || /^(t0)-/.test(config?.apiKeys?.rpdb || ''))) {
+  if (url.includes('ratingposterdb.com') && (/(t0)-/.test(url) || /^(t0)-/.test(config?.apiKeys?.rpdb || serverRpdbKey()))) {
     try {
       const parsedUrl = new URL(url);
       if (parsedUrl.searchParams.has('lang')) {
         parsedUrl.searchParams.delete('lang');
-        url = parsedUrl.toString();
+        url = needsServerKey(url) ? decodeArtPlaceholders(parsedUrl.toString()) : parsedUrl.toString();
       }
     } catch (e) {
       url = url.replace(/([?&])lang=[^&]*/g, (match, p1) => p1 === '?' ? '?' : '')
@@ -173,6 +174,7 @@ function resolvePattern(pattern, ids, type, config, extra) {
                .replace(/\?$/, '');
     }
   }
+  if (needsServerKey(url) && !takesServerKey(url)) return null;
 
   return url;
 }

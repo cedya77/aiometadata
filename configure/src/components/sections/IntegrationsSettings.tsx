@@ -115,7 +115,7 @@ const ApiKeyInput = ({
 const API_KEY_FIELDS: ApiKeyId[] = ['gemini', 'openrouter', 'tmdb', 'tvdb', 'fanart', 'rpdb', 'topPoster', 'mdblist', 'publicmetadb'];
 
 export function IntegrationsSettings() {
-  const { config, aiCustomEndpoint } = useConfig();
+  const { config, aiCustomEndpoint, hasBuiltInRpdb } = useConfig();
   const { engines: searchEngines, instance: searchInstance } = useWebSearch();
   const keyEngines = useMemo(() => searchEngines.filter((engine) => engine.userKeys), [searchEngines]);
   const keyFields = useMemo(() => [...API_KEY_FIELDS, ...keyEngines.map((engine) => engine.id)], [keyEngines]);
@@ -433,6 +433,7 @@ export function IntegrationsSettings() {
           id="rpdb"
           label="RPDB API Key"
           linkHref="https://ratingposterdb.com/"
+          placeholder={hasBuiltInRpdb ? "Optional: this instance has a key, used when you add none" : undefined}
           validationStatus={validationStatus.rpdb || 'idle'}
           onKeyChange={handleKeyChange}
           forceShow={showAllKeys || undefined}

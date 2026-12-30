@@ -109,6 +109,27 @@ export function followableFallback(fallback: unknown, fsig: unknown): string | n
   return typeof fsig === 'string' && matches(fsig, signFallback(fallback)) ? fallback : null;
 }
 
+export interface ArtLinkOptions {
+  config: any;
+  host: string;
+  imageClass: ProxyArtUrlOptions['imageClass'];
+  type: string;
+  ids: { imdbId?: string; tmdbId?: string | number; tvdbId?: string | number };
+  /** The title's own art, shown when the pattern's cannot be. */
+  current?: string;
+  resolved: string;
+}
+
+/** What a client is sent for art a URL pattern gave: the address itself, or this server's route to it. */
+export function artLink(options: ArtLinkOptions): string | undefined {
+  const { config, host, imageClass, type, ids, current, resolved } = options;
+  const keyed = require('../serverRatingKey').needsServerKey(resolved);
+  if (!config.usePosterProxy && !keyed) return resolved;
+  const id = ids.imdbId || (ids.tmdbId ? `tmdb:${ids.tmdbId}` : (ids.tvdbId ? `tvdb:${ids.tvdbId}` : null));
+  if (id) return buildProxyArtUrl({ base: `${host}/poster-cache/proxy`, imageClass, type, id, fallback: current, url: resolved });
+  return keyed ? current : resolved;
+}
+
 export interface ProxyArtUrlOptions {
   base: string;
   imageClass: 'poster' | 'logo' | 'background' | 'landscape';

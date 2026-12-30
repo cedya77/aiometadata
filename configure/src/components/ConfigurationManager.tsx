@@ -62,7 +62,7 @@ function ConfigurationSectionFallback() {
 }
 
 export function ConfigurationManager() {
-  const { config, setConfig, auth, setAuth, hasBuiltInTvdb, hasBuiltInTmdb, hasBuiltInGemini, isLoading: contextLoading, manifestChangedSinceInstall, markManifestInstalled } = useConfig();
+  const { config, setConfig, auth, setAuth, hasBuiltInTvdb, hasBuiltInTmdb, hasBuiltInGemini, hasBuiltInRpdb, isLoading: contextLoading, manifestChangedSinceInstall, markManifestInstalled } = useConfig();
   const { requestSave, isSaving, error, savedConfig, canSave, missingKeys, openInstall } = useSave();
   const [selectedTagNames, setSelectedTagNames] = useState<string[]>([]);
 
@@ -74,10 +74,10 @@ export function ConfigurationManager() {
   const [isLoadingLoad, setIsLoadingLoad] = useState(false);
   const [isUUIDTrusted, setIsUUIDTrusted] = useState<boolean | null>(null);
 
-  const caps = { hasBuiltInTmdb, hasBuiltInTvdb, hasBuiltInGemini };
+  const caps = { hasBuiltInTmdb, hasBuiltInTvdb, hasBuiltInGemini, hasBuiltInRpdb };
   const statuses = useMemo(
     () => keyStatuses(config, caps),
-    [config, hasBuiltInTmdb, hasBuiltInTvdb, hasBuiltInGemini] // eslint-disable-line react-hooks/exhaustive-deps
+    [config, hasBuiltInTmdb, hasBuiltInTvdb, hasBuiltInGemini, hasBuiltInRpdb] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const identity: SavedConfig | null = useMemo(

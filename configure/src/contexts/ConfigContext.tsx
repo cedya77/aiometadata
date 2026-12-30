@@ -36,6 +36,7 @@ interface ConfigContextType {
   hasBuiltInTvdb: boolean;
   hasBuiltInTmdb: boolean;
   hasBuiltInMdblist: boolean;
+  hasBuiltInRpdb: boolean;
   hasBuiltInGemini: boolean;
   /** OpenRouter requests go to another OpenAI-compatible API the instance names; null until the instance answers. */
   aiCustomEndpoint: boolean | null;
@@ -430,6 +431,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
   const [hasBuiltInTvdb, setHasBuiltInTvdb] = useState(false);
   const [hasBuiltInTmdb, setHasBuiltInTmdb] = useState(false);
   const [hasBuiltInMdblist, setHasBuiltInMdblist] = useState(false);
+  const [hasBuiltInRpdb, setHasBuiltInRpdb] = useState(false);
   const [hasBuiltInGemini, setHasBuiltInGemini] = useState(false);
   const [aiCustomEndpoint, setAiCustomEndpoint] = useState<boolean | null>(null);
   const [webSearch, setWebSearch] = useState<{ engines: WebSearchEngineInfo[]; instance: string | null }>({ engines: [], instance: null });
@@ -494,6 +496,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         setHasBuiltInTvdb(!!envApiKeys.hasBuiltInTvdb);
         setHasBuiltInTmdb(!!envApiKeys.hasBuiltInTmdb);
         setHasBuiltInMdblist(!!envApiKeys.hasBuiltInMdblist);
+        setHasBuiltInRpdb(!!envApiKeys.hasBuiltInRpdb);
         setHasBuiltInGemini(!!envApiKeys.hasBuiltInGemini);
         setAiCustomEndpoint(!!envApiKeys.aiCustomEndpoint);
         setWebSearch({ engines: Array.isArray(envApiKeys.webSearch?.engines) ? envApiKeys.webSearch.engines : [], instance: envApiKeys.webSearch?.instance ?? null });
@@ -580,7 +583,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <ConfigContext.Provider value={{ config, setConfig, addonVersion, resetConfig, auth, setAuth, hasBuiltInTvdb, hasBuiltInTmdb, hasBuiltInMdblist, hasBuiltInGemini, aiCustomEndpoint, webSearch, catalogTTL, maxCatalogs, collectionImportCatalogCap, maxEpisodeOrders, refreshInstanceLimits, isLoading, sessionId, setSessionId, anilistRequiresAuth, traktSearchEnabled, simklSearchEnabled, lumiereEnabled, jikanEnabled, aiCatalogMaxPerRequest, manifestFingerprint, manifestChangedSinceInstall, markManifestInstalled }}>
+    <ConfigContext.Provider value={{ config, setConfig, addonVersion, resetConfig, auth, setAuth, hasBuiltInTvdb, hasBuiltInTmdb, hasBuiltInMdblist, hasBuiltInRpdb, hasBuiltInGemini, aiCustomEndpoint, webSearch, catalogTTL, maxCatalogs, collectionImportCatalogCap, maxEpisodeOrders, refreshInstanceLimits, isLoading, sessionId, setSessionId, anilistRequiresAuth, traktSearchEnabled, simklSearchEnabled, lumiereEnabled, jikanEnabled, aiCatalogMaxPerRequest, manifestFingerprint, manifestChangedSinceInstall, markManifestInstalled }}>
       {children}
     </ConfigContext.Provider>
   );

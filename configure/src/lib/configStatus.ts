@@ -17,6 +17,7 @@ export interface ConfigCaps {
   hasBuiltInTmdb: boolean;
   hasBuiltInTvdb: boolean;
   hasBuiltInGemini?: boolean;
+  hasBuiltInRpdb?: boolean;
 }
 
 export interface KeyStatus {
@@ -120,6 +121,7 @@ export function isKeyConfigured(config: ConfigLike, id: ApiKeyId, caps: ConfigCa
   const hasUserKey = !!apiKeys[id]?.trim();
   if (id === 'tmdb') return hasUserKey || caps.hasBuiltInTmdb;
   if (id === 'tvdb') return hasUserKey || caps.hasBuiltInTvdb;
+  if (id === 'rpdb') return hasUserKey || !!caps.hasBuiltInRpdb;
   return hasUserKey;
 }
 
