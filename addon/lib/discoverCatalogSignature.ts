@@ -25,6 +25,12 @@ function isDiscoverCatalogId(catalogId: string): boolean {
   return DISCOVER_CATALOG_PREFIXES.some(prefix => catalogId.startsWith(prefix));
 }
 
+function isMissingDiscoverCatalog(catalogs: any[] | undefined, catalogId: string, type: string): boolean {
+  if (!/^[a-z]+\.discover\./.test(catalogId)) return false;
+  const typed = catalogId.startsWith('tmdb.');
+  return !catalogs?.some((c) => c.id === catalogId && (!typed || c.type === type));
+}
+
 function getDiscoverParams(catalogConfig: any): any {
   return catalogConfig?.metadata?.discover?.params
     || catalogConfig?.metadata?.discoverParams
@@ -49,12 +55,14 @@ function applyDiscoverSignature(extraArgs: any, catalogConfig: any): void {
 
 export {
   isDiscoverCatalogId,
+  isMissingDiscoverCatalog,
   getDiscoverParams,
   computeDiscoverSignature,
   applyDiscoverSignature,
 };
 module.exports = {
   isDiscoverCatalogId,
+  isMissingDiscoverCatalog,
   getDiscoverParams,
   computeDiscoverSignature,
   applyDiscoverSignature,

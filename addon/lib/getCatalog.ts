@@ -50,6 +50,7 @@ import redis from './redisClient.js';
 
 const logger = consola.withTag('Catalog');
 import { cacheWrapMetaSmart, readCatalogItemsPage } from './getCache.js';
+import { isMissingDiscoverCatalog } from './discoverCatalogSignature';
 // @ts-ignore
 import { anilistListAccess, getAnilistAccessToken } from '../utils/anilistUtils';
 import { anilistRequiresAuth } from '../utils/anilistAccess';
@@ -76,6 +77,10 @@ const host = process.env.HOST_NAME?.startsWith('http')
 
 async function getCatalog(type: string, language: string, page: number, id: string, genre: string, config: UserConfig, userUUID: string, includeVideos: boolean = false, skip?: number): Promise<{ metas: any[] }> {
   try {
+    if (isMissingDiscoverCatalog(config.catalogs, id, type)) {
+      logger.debug(`Discover list ${id} (${type}) is not in this config`);
+      return { metas: [] };
+    }
     if (id === 'tvdb.collections') {
       logger.debug(`Fetching TVDB collections catalog: ${id}`);
       const metas = await getTvdbCollectionsCatalog(type, id, page, language, config);
