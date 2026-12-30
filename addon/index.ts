@@ -1939,19 +1939,14 @@ addon.get("/api/tmdb/discover/reference", async (req, res) => {
       cacheKey,
       async () => {
         const [genresData, languagesData, countriesData, certificationsData, watchRegionsData] = await Promise.all([
-          moviedb.makeTmdbRequest(`/genre/${mediaType}/list`, tmdbApiKey, { language: lang }, 'GET', null, config),
+          mediaType === 'movie' ? moviedb.genreMovieList({ language: lang }, config) : moviedb.genreTvList({ language: lang }, config),
           moviedb.makeTmdbRequest('/configuration/languages', tmdbApiKey, {}, 'GET', null, config),
           moviedb.makeTmdbRequest('/configuration/countries', tmdbApiKey, {}, 'GET', null, config),
           moviedb.makeTmdbRequest(`/certification/${mediaType}/list`, tmdbApiKey, {}, 'GET', null, config),
           moviedb.makeTmdbRequest('/watch/providers/regions', tmdbApiKey, {}, 'GET', null, config),
         ]);
 
-        let genres = Array.isArray(genresData?.genres) ? genresData.genres : [];
-        if (genres.some(genre => !genre?.name) && lang !== 'en-US') {
-          const english = await moviedb.makeTmdbRequest(`/genre/${mediaType}/list`, tmdbApiKey, { language: 'en-US' }, 'GET', null, config);
-          const names = new Map((Array.isArray(english?.genres) ? english.genres : []).map(genre => [genre.id, genre.name]));
-          genres = genres.map(genre => (genre?.name ? genre : { ...genre, name: names.get(genre?.id) ?? '' }));
-        }
+        const genres = Array.isArray(genresData?.genres) ? genresData.genres : [];
         const languages = Array.isArray(languagesData)
           ? languagesData.filter(langItem => !!langItem?.iso_639_1)
           : [];

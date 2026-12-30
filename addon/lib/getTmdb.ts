@@ -739,24 +739,39 @@ export async function searchCompany(params: any, config: UserConfig) {
   return makeTmdbRequest('/search/company', getApiKey(config), params, 'GET', null, config);
 }
 
-export async function genreMovieList(params: any, config: UserConfig) {
-  const language = params.language || 'en';
-  return cacheWrapGlobal(`tmdb:genre:movie:${language}`, () =>
-    makeTmdbRequest('/genre/movie/list', getApiKey(config), params, 'GET', null, config)
-      .then(normalizeTmdbGenreListForCache),
+/** TMDB answers with null names for a language it has not translated; those come from the English list. */
+async function fetchGenreList(kind: 'movie' | 'tv', params: any, config: UserConfig): Promise<any> {
+  const list = await makeTmdbRequest(`/genre/${kind}/list`, getApiKey(config), params, 'GET', null, config)
+    .then(normalizeTmdbGenreListForCache);
+  if (allGenresNamed(list?.genres)) return list;
+
+  const english = params.language === 'en-US' ? null : await genreList(kind, { language: 'en-US' }, config);
+  const names = new Map<number, string>((english?.genres ?? []).map((genre: any) => [genre.id, genre.name]));
+  const genres = list.genres
+    .map((genre: any) => (genre?.name ? genre : { ...genre, name: names.get(genre?.id) }))
+    .filter((genre: any) => genre.name);
+  return { ...list, genres };
+}
+
+export function allGenresNamed(genres: any): boolean {
+  return !Array.isArray(genres) || genres.every((genre) => genre?.name);
+}
+
+async function genreList(kind: 'movie' | 'tv', params: any, config: UserConfig): Promise<any> {
+  return cacheWrapGlobal(
+    `tmdb:genre:${kind}:${params.language || 'en'}`,
+    () => fetchGenreList(kind, params, config),
     30 * 24 * 60 * 60,
-    { upstream: true }
+    { upstream: true, accept: (saved: any) => allGenresNamed(saved?.genres) }
   );
 }
 
+export async function genreMovieList(params: any, config: UserConfig) {
+  return genreList('movie', params, config);
+}
+
 export async function genreTvList(params: any, config: UserConfig) {
-  const language = params.language || 'en';
-  return cacheWrapGlobal(`tmdb:genre:tv:${language}`, () =>
-    makeTmdbRequest('/genre/tv/list', getApiKey(config), params, 'GET', null, config)
-      .then(normalizeTmdbGenreListForCache),
-    30 * 24 * 60 * 60,
-    { upstream: true }
-  );
+  return genreList('tv', params, config);
 }
 
 export async function requestToken(config: UserConfig) { 
@@ -1213,6 +1228,7 @@ module.exports = {
   trending,
   genreMovieList,
   genreTvList,
+  allGenresNamed,
   requestToken,
   sessionId,
   getAccountDetails,
