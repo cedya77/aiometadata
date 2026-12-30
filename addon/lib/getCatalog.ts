@@ -1094,6 +1094,10 @@ async function getTmdbAndMdbListCatalog(type: string, id: string, genre: string,
     logger.info(`Fetching TMDB discover catalog: ${id}, Type: ${type}, Page: ${page}`);
 
     const catalogConfig = config.catalogs?.find(c => c.id === id && c.type === type);
+    if (!catalogConfig) {
+      logger.warn(`[TMDB Discover] Catalog not found in config: ${id} (${type})`);
+      return [];
+    }
     const tmdbApiKey = config.apiKeys?.tmdb || process.env.TMDB_API_KEY || process.env.TMDB_API || process.env.BUILT_IN_TMDB_API_KEY || '';
     const isMovieCatalog = type === 'movie';
     const isSeriesCatalog = type === 'series';

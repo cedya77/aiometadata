@@ -116,10 +116,12 @@ async function set(key: string, value: any): Promise<void> {
   if (value === undefined) return;
   if (value === null) {
     memory.delete(key);
+    pendingLoads.delete(key);
     return;
   }
 
   missing.delete(key);
+  pendingLoads.delete(key);
   holdInMemory(key, value);
 
   if (!redisReady()) return;
@@ -184,10 +186,10 @@ function getOrLoad(key: string, loader: Loader): Promise<any> {
     if (cached !== null && cached !== undefined) return cached;
 
     const value = await loader();
-    // A del() or clear() while the loader ran drops this record; the value is
+    // A del(), set() or clear() while the loader ran drops this record; the value is
     // still returned to the waiting callers but not cached, since it may predate
-    // the change that caused the del. If Redis went away during the load the
-    // value is not held in memory either.
+    // the change that caused the invalidation. If Redis went away during the load
+    // the value is not held in memory either.
     if (value !== null && value !== undefined && pendingLoads.get(key) === record && redisReady()) {
       set(key, value).catch((error) => {
         logger.warn(`Config cache store failed for ${shortKey(key)}...: ${errorMessage(error)}`);
