@@ -647,6 +647,7 @@ const respond = function (req, res, data, opts?) {
       hasBuiltInTvdb: !!getSetting('BUILT_IN_TVDB_API_KEY'),
       hasBuiltInTmdb: !!getSetting('BUILT_IN_TMDB_API_KEY'),
       hasBuiltInMdblist: !!getSetting('BUILT_IN_MDBLIST_API_KEY'),
+      hasBuiltInRpdb: !!getSetting('BUILT_IN_RPDB_API_KEY'),
       hasBuiltInGemini: !!getSetting('BUILT_IN_GEMINI_API_KEY'),
       aiCustomEndpoint: require('./utils/ai-endpoint').isCustomAiEndpoint(),
       webSearch: require('./utils/webSearch').webSearchInfo(),
@@ -5147,6 +5148,7 @@ const catalogRoute = async function (req, res) {
   // Check if user has either RPDB, Top Poster API key, or a custom poster pattern
   const hasRatingPosterKey =
     (config.apiKeys?.rpdb && config.apiKeys.rpdb.trim().length > 0) ||
+    Boolean((getSetting('RPDB_API_KEY') || getSetting('BUILT_IN_RPDB_API_KEY') || '').trim()) ||
     (config.apiKeys?.topPoster && config.apiKeys.topPoster.trim().length > 0) ||
     (config.customPosterUrlPattern && config.customPosterUrlPattern.trim().length > 0);
 

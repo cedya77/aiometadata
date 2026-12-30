@@ -103,6 +103,11 @@ function resolveCustomArtUrl(pattern, ids, type, config, extra) {
 /**
  * Core pattern resolution — replaces placeholders and returns the URL or null.
  */
+function resolveRpdbApiKey(config) {
+  const key = config?.apiKeys?.rpdb || process.env.RPDB_API_KEY || process.env.BUILT_IN_RPDB_API_KEY || '';
+  return typeof key === 'string' ? key.trim() : '';
+}
+
 function resolvePattern(pattern, ids, type, config, extra) {
   if (!pattern || typeof pattern !== 'string' || !pattern.trim()) return null;
 
@@ -123,7 +128,7 @@ function resolvePattern(pattern, ids, type, config, extra) {
     '{language}': lang,
     '{language_short}': lang.split('-')[0],
     '{tmdb_key}': config?.apiKeys?.tmdb || '',
-    '{rpdb_key}': config?.apiKeys?.rpdb || '',
+    '{rpdb_key}': resolveRpdbApiKey(config),
     '{top_key}': config?.apiKeys?.topPoster || '',
     '{mdblist_key}': config?.apiKeys?.mdblist || '',
     '{fanart_key}': config?.apiKeys?.fanart || '',
@@ -160,7 +165,7 @@ function resolvePattern(pattern, ids, type, config, extra) {
     }
   }
 
-  if (url.includes('ratingposterdb.com') && (/(t0)-/.test(url) || /^(t0)-/.test(config?.apiKeys?.rpdb || ''))) {
+  if (url.includes('ratingposterdb.com') && (/(t0)-/.test(url) || /^(t0)-/.test(resolveRpdbApiKey(config)))) {
     try {
       const parsedUrl = new URL(url);
       if (parsedUrl.searchParams.has('lang')) {
@@ -292,8 +297,9 @@ function getRatingPosterUrl(type, ids, language, config, fallbackUrl = null) {
   }
 
   // Default to RPDB
-  if (config.apiKeys?.rpdb) {
-    return getRpdbPoster(type, ids, language, config.apiKeys.rpdb);
+  const rpdbKey = resolveRpdbApiKey(config);
+  if (rpdbKey) {
+    return getRpdbPoster(type, ids, language, rpdbKey);
   }
 
   return null;
@@ -337,7 +343,7 @@ function getPosterRatingApiKey(config) {
   }
 
   // Default to RPDB
-  return config.apiKeys?.rpdb || null;
+  return resolveRpdbApiKey(config) || null;
 }
 
 /**
