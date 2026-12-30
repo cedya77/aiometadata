@@ -29,6 +29,7 @@ export function applyCatalogKeyArgs(args: Record<string, any>, catalogId: string
     if (catalogConfig?.sortDirection) args.sortDirection = catalogConfig.sortDirection;
     if (catalogId.startsWith('tmdb.year') && typeof catalogConfig?.minVotes === 'number') args.minVotes = catalogConfig.minVotes;
   } else if (catalogId.startsWith('mdblist.')) {
+    if (catalogId.startsWith('mdblist.discover.')) applyDiscoverSignature(args, catalogConfig);
     if (catalogConfig?.sort) args.sort = catalogConfig.sort;
     if (catalogConfig?.order) args.order = catalogConfig.order;
     if (catalogConfig?.metadata?.excludeAnime) args.excludeAnime = true;
