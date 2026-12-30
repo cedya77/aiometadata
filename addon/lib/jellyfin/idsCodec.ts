@@ -363,16 +363,16 @@ export function introClipOf(raw: unknown): string | null {
   return /^[0-9a-f]{32}$/.test(id) && id.startsWith(INTRO_PREFIX) ? id.slice(2) : null;
 }
 
-/** The anime entry a theme song was found under. */
+/** The entry a theme song was found under. */
 export interface ThemeRef {
-  site: 'mal' | 'anilist';
+  site: 'mal' | 'anilist' | 'index';
   id: number;
 }
 
 // A theme song's id carries the entry it was found under, so it needs no lookup.
 const THEME = 0xc6;
 const THEME_PREFIX = THEME.toString(16);
-const THEME_SITES: Array<ThemeRef['site']> = ['mal', 'anilist'];
+const THEME_SITES: Array<ThemeRef['site']> = ['mal', 'anilist', 'index'];
 
 export function themeIdOf(ref: ThemeRef): string {
   return `${THEME_PREFIX}${THEME_SITES.indexOf(ref.site).toString(16).padStart(2, '0')}${ref.id.toString(16).padStart(28, '0')}`;

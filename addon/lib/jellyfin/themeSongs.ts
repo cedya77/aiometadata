@@ -1,30 +1,38 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 // Copyright (C) 2026 cedya77 and AIOMetadata contributors, see NOTICE
 import consola from 'consola';
+import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { request } from 'undici';
 import { envInt } from '../../utils/envNumber';
 import { httpPost } from '../../utils/httpClient';
+import { addonFetch, addonFetchMaxBytes } from '../../utils/outboundGuard';
 import { isAnimeId } from './canonicalIds';
 import { parseStremioId, themeIdOf, themeOf, type ThemeRef } from './idsCodec';
 import { issuePlaySession } from './playSessions';
+import { themeIndex } from './themeIndex';
 
 const logger = consola.withTag('Jellyfin');
 
 const { cacheWrapGlobal, classifyResultAllowEmpty } = require('../getCache');
 const buildInfo = require('../buildInfo');
 
-interface ThemeSong {
+export interface ThemeSong {
   name: string;
   url: string;
   mimeType: string;
   size: number | null;
+  /** What the file is, when its address may not say. */
+  container?: string;
+  /** Whether its address comes from a file someone supplied, so it is fetched with care. */
+  supplied?: boolean;
 }
 
 /** Where theme songs come from: how a title is named there, and the song it has for that name. */
-interface ThemeSource {
+export interface ThemeSource {
+  sites: Array<ThemeRef['site']>;
   refFor(descriptor: any, config: any): Promise<ThemeRef | null>;
-  songFor(ref: ThemeRef): Promise<ThemeSong | null>;
+  songFor(ref: ThemeRef, config: any): Promise<ThemeSong | null>;
 }
 
 const THEME_QUERY = `query ($site: ResourceSite!, $id: [Int!]) {
@@ -44,7 +52,7 @@ const THEME_QUERY = `query ($site: ResourceSite!, $id: [Int!]) {
   }
 }`;
 
-const SITES: Record<ThemeRef['site'], string> = { mal: 'MAL', anilist: 'ANILIST' };
+const SITES: Partial<Record<ThemeRef['site'], string>> = { mal: 'MAL', anilist: 'ANILIST' };
 
 const animeThemesUrl = () => (process.env.ANIMETHEMES_BASE_URL?.trim() || 'https://rs.animethemes.moe/graphql').replace(/\/+$/, '');
 
@@ -71,6 +79,8 @@ function pickTheme(themes: any[]): ThemeSong | null {
 }
 
 const animeThemes: ThemeSource = {
+  sites: ['mal', 'anilist'],
+
   // A season is its own entry there, found through its first episode; a show is its first season.
   async refFor(descriptor, config) {
     const { videoIdAliases } = require('./aliases');
@@ -105,9 +115,11 @@ const animeThemes: ThemeSource = {
   },
 };
 
-const SOURCES: Record<string, ThemeSource> = { animethemes: animeThemes };
-
-const sourceOf = (config: any): ThemeSource | null => SOURCES[config?.jellyfinThemeSongs] ?? null;
+/** In the order they are asked. */
+const sourcesOf = (config: any): ThemeSource[] => [
+  ...(config?.jellyfinThemeSongs === 'animethemes' ? [animeThemes] : []),
+  ...(config?.jellyfinThemeSongsIndex ? [themeIndex] : []),
+];
 
 export interface ThemeDeps {
   loadConfig(req: any): Promise<any>;
@@ -119,7 +131,7 @@ export interface ThemeDeps {
 /** Whether this server passes songs on itself, for apps the source does not answer, rather than sending apps to the source. */
 const throughServer = (): boolean => require('../settingsService').getSetting('JELLYFIN_THEME_SONGS_THROUGH_SERVER') === 'true';
 
-const containerOf = (song: ThemeSong): string => /\.([a-z0-9]{2,4})$/i.exec(new URL(song.url).pathname)?.[1]?.toLowerCase() ?? 'ogg';
+const containerOf = (song: ThemeSong): string => song.container ?? /\.([a-z0-9]{2,4})$/i.exec(new URL(song.url).pathname)?.[1]?.toLowerCase() ?? 'ogg';
 
 function themeSource(song: ThemeSong, id: string): any {
   const own = throughServer();
@@ -173,7 +185,40 @@ function themeItem(song: ThemeSong, id: string, serverId: string): any {
   };
 }
 
+/** A song at a supplied address: public hosts only, redirects included, and no larger than a song. */
+async function sendSupplied(req: any, res: any, song: ThemeSong, signal: AbortSignal): Promise<void> {
+  const upstream = await addonFetch(song.url, {
+    headers: {
+      'user-agent': `AIOMetadata/${buildInfo.version}`,
+      'accept-encoding': 'identity',
+      ...(req.headers.range ? { range: String(req.headers.range) } : {}),
+    },
+    signal,
+  });
+  const drop = () => upstream.body?.cancel().catch(() => undefined);
+  const size = Number(/\/(\d+)$/.exec(upstream.headers.get('content-range') ?? '')?.[1] ?? upstream.headers.get('content-length'));
+  if (![200, 206, 416].includes(upstream.status) || (upstream.status !== 416 && !(size > 0 && size <= addonFetchMaxBytes()))) {
+    await drop();
+    throw new Error([200, 206].includes(upstream.status) ? 'the file is too large or gives no size' : `status ${upstream.status}`);
+  }
+  res.status(upstream.status);
+  for (const name of PASSED_ON) if (name !== 'content-type' && upstream.headers.get(name)) res.setHeader(name, upstream.headers.get(name));
+  // Its own type is not trusted, as this server's address would vouch for a page.
+  res.setHeader('content-type', SONG_TYPES[containerOf(song)] ?? 'application/octet-stream');
+  res.setHeader('x-content-type-options', 'nosniff');
+  if (req.method === 'HEAD' || !upstream.body) {
+    await drop();
+    res.end();
+    return;
+  }
+  await pipeline(Readable.fromWeb(upstream.body), res);
+}
+
+const SONG_TYPES: Record<string, string> = { mp3: 'audio/mpeg', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', wav: 'audio/wav' };
+
 const PASSED_ON = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified'];
+
+const SONG_DEADLINE_MS = 120_000;
 
 /** Sends the part of the file the app asked for as it arrives; nothing of it is kept. */
 async function sendSong(req: any, res: any, song: ThemeSong): Promise<void> {
@@ -181,6 +226,10 @@ async function sendSong(req: any, res: any, song: ThemeSong): Promise<void> {
   res.on('close', () => gone.abort());
   const timeout = envInt('ANIMETHEMES_TIMEOUT_MS', 5000, 500);
   try {
+    if (song.supplied) {
+      await sendSupplied(req, res, song, AbortSignal.any([gone.signal, AbortSignal.timeout(SONG_DEADLINE_MS)]));
+      return;
+    }
     const upstream = await request(song.url, {
       headers: {
         'User-Agent': `AIOMetadata/${buildInfo.version}`,
@@ -216,18 +265,20 @@ export function registerThemeSongs(router: any, deps: ThemeDeps): void {
     const itemId = String(req.params.itemId);
     const answer = (items: any[]) => ({ OwnerId: itemId, Items: items, TotalRecordCount: items.length, StartIndex: 0 });
     const config = await deps.loadConfig(req).catch(() => null);
-    const source = sourceOf(config);
-    if (!source) return answer([]);
-    try {
-      const title = await deps.titleOf(req, itemId);
-      const ref = title && (await source.refFor(title, config));
-      const song = ref && (await source.songFor(ref));
-      logger.debug(`Theme song for ${itemId}: ${song ? song.name : ref ? `none under ${ref.site}:${ref.id}` : 'not an anime with a known entry'}`);
-      return answer(song ? [themeItem(song, themeIdOf(ref), deps.serverIdFor(req.params.userUUID))] : []);
-    } catch (error: any) {
-      logger.warn(`Theme song for ${itemId} could not be read: ${error?.message || error}`);
-      return answer([]);
+    const sources = sourcesOf(config);
+    if (!sources.length) return answer([]);
+    const title = await deps.titleOf(req, itemId).catch(() => null);
+    for (const source of title ? sources : []) {
+      try {
+        const ref = await source.refFor(title, config);
+        const song = ref && (await source.songFor(ref, config));
+        logger.debug(`Theme song for ${itemId}: ${song ? song.name : ref ? `none under ${ref.site}:${ref.id}` : `not known to ${source.sites[0]}`}`);
+        if (song) return answer([themeItem(song, themeIdOf(ref), deps.serverIdFor(req.params.userUUID))]);
+      } catch (error: any) {
+        logger.warn(`Theme song for ${itemId} could not be read: ${error?.message || error}`);
+      }
     }
+    return answer([]);
   };
 
   router.get('/Items/:itemId/ThemeSongs', async (req: any, res: any) => {
@@ -242,8 +293,9 @@ export function registerThemeSongs(router: any, deps: ThemeDeps): void {
   const play = (send: (req: any, res: any, song: ThemeSong, id: string) => void) => async (req: any, res: any, next: any) => {
     const ref = themeOf(req.params?.itemId);
     if (!ref) return next();
-    const source = sourceOf(await deps.loadConfig(req).catch(() => null));
-    const song = await source?.songFor(ref).catch(() => null);
+    const config = await deps.loadConfig(req).catch(() => null);
+    const source = sourcesOf(config).find((one) => one.sites.includes(ref.site));
+    const song = await source?.songFor(ref, config).catch(() => null);
     if (!song) return res.status(404).json({ Message: 'Item not found' });
     send(req, res, song, themeIdOf(ref));
   };

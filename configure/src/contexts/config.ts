@@ -524,6 +524,8 @@ export interface AppConfig {
   jellyfinContinueWatchingArt?: ContinueWatchingArt;
   /** Where theme songs apps play on a title's page come from. None when unset. */
   jellyfinThemeSongs?: 'animethemes';
+  /** Address of a JSON file of theme songs, for what the source above has none for. */
+  jellyfinThemeSongsIndex?: string;
   /** Clips apps play before a film, picked for the version about to play. */
   jellyfinIntros?: import('@shared/introFormats').IntroClip[];
   /** Where a title's similar titles come from. TMDB when unset. */

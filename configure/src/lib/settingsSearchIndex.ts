@@ -680,6 +680,12 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: ['jellyfin', 'theme', 'music', 'song', 'opening', 'soundtrack', 'anime', 'animethemes'],
   },
   {
+    id: 'jellyfin.themeSongsIndex', section: 'jellyfin', anchor: 'theme-songs-file',
+    label: 'Theme Songs From a Link',
+    description: 'A JSON file of theme songs for shows, from any address.',
+    keywords: ['jellyfin', 'theme', 'music', 'song', 'json', 'raw', 'github', 'index', 'url', 'tv show'],
+  },
+  {
     id: 'jellyfin.resolveOnOpen', section: 'jellyfin', anchor: 'resolve-on-open',
     label: 'Wait for Streams on Open',
     description: "Load a title's versions as soon as it opens.",

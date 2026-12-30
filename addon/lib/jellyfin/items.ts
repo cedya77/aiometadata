@@ -96,6 +96,7 @@ const ART_SCOPE_SKIPPED = new Set([
   'jellyfinContinueWatchingArt',
   'jellyfinPopularReleases',
   'jellyfinThemeSongs',
+  'jellyfinThemeSongsIndex',
   'playbackReporting',
   'jellyfinScrobbling',
   'stremioScrobbling',

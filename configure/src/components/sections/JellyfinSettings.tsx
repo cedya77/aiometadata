@@ -17,6 +17,7 @@ import { PeopleList } from '@/components/jellyfin/PeopleList';
 import { QuickConnectCard } from '@/components/jellyfin/QuickConnectCard';
 import { StreamAddonField } from '@/components/jellyfin/StreamAddonField';
 import { SkipMarkersCard } from '@/components/jellyfin/SkipMarkersCard';
+import { ThemeIndexRow } from '@/components/jellyfin/ThemeIndexRow';
 import { IntrosCard } from '@/components/jellyfin/IntrosCard';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useSave } from '@/contexts/SaveContext';
@@ -218,10 +219,11 @@ export function JellyfinSettings() {
               id="theme-songs"
               label="Anime theme songs"
               hint="Plays an anime's opening on its page, in apps with theme music turned on."
-              more="Off by default. Openings come from AnimeThemes, asked by the anime's MyAnimeList or AniList id, and each season gets its own. Apps load the song from AnimeThemes, or through this server if its owner has set that. Other shows and films have none. Turn on theme music in the app as well."
+              more="Off by default. Openings come from AnimeThemes, asked by the anime's MyAnimeList or AniList id, and each season gets its own. Apps load the song from AnimeThemes, or through this server if its owner has set that. Other shows can get one from a link, below. Turn on theme music in the app as well."
               checked={config.jellyfinThemeSongs === 'animethemes'}
               onChange={(next) => setConfig((prev) => ({ ...prev, jellyfinThemeSongs: next ? 'animethemes' : undefined }))}
             />
+            <ThemeIndexRow />
             <IntrosCard />
           </div>
         </Step>

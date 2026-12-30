@@ -87,6 +87,7 @@ import { ImageQueueFull, SIZED_WIDTH, imageQueueFull, inImageSlot, shrinkToWidth
 import { IMAGE_CSP } from '../posterCache/proxyResponse';
 import { registerStubs } from './stubs';
 import { registerThemeSongs } from './themeSongs';
+import { checkIndex } from './themeIndex';
 import { createAddonReader, hash as addonHash } from './addonReader';
 import { liveTvEnabled, liveTvFor, liveTvReady, liveTvRecall, type GateDeps } from './livetv/gate';
 import { registerLiveTv } from './livetv/routes';
@@ -5389,6 +5390,11 @@ export function register(addon: any, options: { loginRateLimit?: any; enabled?: 
   addon.post('/api/jellyfin/:userUUID/sign-ins/invite', gate, approveRateLimit, held(invitePerson));
   addon.post('/api/jellyfin/:userUUID/sign-ins/cancel', gate, approveRateLimit, held((userUUID, _config, person) => cancelInvite(userUUID, person)));
   addon.post('/api/jellyfin/:userUUID/sign-ins/remove', gate, approveRateLimit, held((userUUID, _config, person) => removeOwnSignIn(userUUID, person)));
+
+  addon.post('/api/jellyfin/:userUUID/theme-index', gate, ownPageAddressLimit, answered(async (req) => {
+    const access = await require('../configAccess').resolveConfigAccess(req, String(req.params.userUUID), typeof req.body?.password === 'string' ? req.body.password : null);
+    return access ? { status: 200, body: await checkIndex(req.body?.url) } : { status: 401, body: { error: 'Sign in or enter the configuration password to check this link' } };
+  }));
 
   // The person's side, opened by the link's secret or their own password.
   addon.post('/api/join/:slug/open', gate, ownPageAddressLimit, answered((req) => openJoin(req.params.slug, req.body, clientAddress(req))));
