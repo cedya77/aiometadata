@@ -674,6 +674,20 @@ export function RecommendationsIntegration({ isOpen, onClose }: { isOpen: boolea
                       </p>
                     </div>
 
+                    <SettingRow
+                      htmlFor="recommendation-reasons"
+                      label="Say why each title was picked"
+                      description="Starts each description with a line from the model. Turn it off to see only the synopsis. Your rows are not rebuilt."
+                      control={
+                        <Switch
+                          id="recommendation-reasons"
+                          className="shrink-0"
+                          checked={draft.show_reasons !== false}
+                          onCheckedChange={checked => patch({ show_reasons: checked ? undefined : false })}
+                        />
+                      }
+                    />
+
                     <div className="space-y-2">
                       <Label className="text-sm font-medium">Write new rows</Label>
                       <div className={TRAY}>

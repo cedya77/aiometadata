@@ -443,6 +443,8 @@ export interface AppConfig {
     order?: 'suggested' | 'popular' | 'acclaimed' | 'balanced';
     /** Titles with fewer votes than this are dropped, whatever the ordering. */
     min_votes?: number;
+    /** Opens each title's description with the model's reason for it. On unless set to false. */
+    show_reasons?: boolean;
   };
   searchEnabled: boolean;
   sessionId: string;

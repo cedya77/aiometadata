@@ -135,7 +135,8 @@ export async function getRecommendationCatalog(
     const start = Math.max(0, (page - 1) * pageSize);
     const slice = ordered.slice(start, start + pageSize);
 
-    return hydrate(slice, config, userUUID);
+    const { showsReasons }: any = require('./provider');
+    return hydrate(showsReasons(config) ? slice : slice.map(({ reason, ...pick }: any) => pick), config, userUUID);
   } catch (error: any) {
     logger.error(`Recommendation catalog ${id} failed: ${error.message}`);
     return [];

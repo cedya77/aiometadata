@@ -54,6 +54,10 @@ export function voteFloor(config: any, catalogId?: string): number {
   return parseInt(process.env.RECOMMENDATION_MIN_VOTES || '100', 10);
 }
 
+export function showsReasons(config: any): boolean {
+  return config?.recommendations?.show_reasons !== false;
+}
+
 export function refreshTtl(config: any): number {
   const chosen = Number(config?.recommendations?.refresh_hours);
   if (Number.isFinite(chosen) && chosen > 0) return Math.round(chosen) * 60 * 60;
@@ -142,5 +146,5 @@ export function resolveProvider(config: any): ResolvedProvider | null {
 
 module.exports = {
   resolveProvider, instanceGeminiKey, reasoningEffort, budgetFor, stepTimeoutMs, REASONING_EFFORTS, RECOMMENDATION_EPOCH,
-  refreshTtl, REFRESH_HOURS, pickOrder, PICK_ORDERS, voteFloor, reasonLanguage,
+  refreshTtl, REFRESH_HOURS, pickOrder, PICK_ORDERS, voteFloor, showsReasons, reasonLanguage,
 };
