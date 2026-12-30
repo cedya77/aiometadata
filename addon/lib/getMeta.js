@@ -936,6 +936,33 @@ async function cinemetaForEpisodelessTvdbSeries(seriesData, episodes, allIds, in
   return imdbData;
 }
 
+// TMDB can number episodes differently, so it stands in only for a series TVDB and Cinemeta both answered they do not have.
+async function tmdbSeriesAsLastResort(stremioId, language, config, userUUID, allIds, includeVideos) {
+  try {
+    const imdbId = allIds?.imdbId;
+    let tmdbId = allIds?.tmdbId;
+    if (!tmdbId && imdbId) {
+      const found = await moviedb.find({ id: imdbId, external_source: 'imdb_id' }, config);
+      tmdbId = found?.tv_results?.[0]?.id;
+    }
+    if (!tmdbId) return null;
+
+    const [notOnTvdb, notOnCinemeta] = await Promise.all([
+      allIds.tvdbId ? true : tvdb.hasNoSeriesFor([imdbId, tmdbId], config),
+      imdbId ? imdb.isMissingFromCinemeta(imdbId, 'series') : true
+    ]);
+    if (!notOnTvdb || !notOnCinemeta) return null;
+
+    const seriesData = await fetchTmdbDetails('series', tmdbId, language, config);
+    if (!seriesData) return null;
+    logger.info(`[SeriesMeta] TVDB and Cinemeta have nothing for ${stremioId}; using TMDB ${tmdbId}.`);
+    return await buildTmdbSeriesResponse(stremioId, seriesData, language, config, userUUID, { allIds: { ...allIds, tmdbId } }, false, includeVideos);
+  } catch (e) {
+    logger.warn(`[SeriesMeta] TMDB as last resort failed for ${stremioId}: ${e.message}`);
+    return null;
+  }
+}
+
 async function getSeriesMeta(preferredProvider, stremioId, language, config, userUUID, allIds, includeVideos) {
   logger.debug(`[SeriesMeta] Starting process for ${stremioId}. Preferred: ${preferredProvider}`);
 
@@ -1084,6 +1111,10 @@ async function getSeriesMeta(preferredProvider, stremioId, language, config, use
       logger.warn(`[SeriesMeta] TVmaze by ID failed: ${e.message}`);
       degraded = true;
     }
+  }
+
+  if (preferredProvider !== 'tmdb' && !degraded) {
+    return await tmdbSeriesAsLastResort(stremioId, language, config, userUUID, allIds, includeVideos);
   }
 
   return null;

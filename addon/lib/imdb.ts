@@ -69,6 +69,18 @@ async function getMetaFromImdb(imdbId: string, type: string, stremioId?: string)
     }, TTL_24H);
 }
 
+/** Whether Cinemeta has nothing for this id. Throws when Cinemeta could not be asked. */
+async function isMissingFromCinemeta(imdbId: string, type: string): Promise<boolean> {
+    try {
+        const response = await httpGet(`https://v3-cinemeta.strem.io/meta/${type}/${imdbId}.json`);
+        if (!response.data || typeof response.data !== 'object') throw new Error('Cinemeta sent an unreadable reply');
+        return !response.data.meta;
+    } catch (error: any) {
+        if (error.response?.status === 404) return true;
+        throw error;
+    }
+}
+
 async function getMetaFromImdbIo(imdbId: string, type: string, stremioId?: string): Promise<any> {
     if (!imdbId) {
         return undefined;
@@ -513,6 +525,7 @@ async function scrapeSingleImdbResultByTitle(title: string, type: string): Promi
 
 export {
     getMetaFromImdb,
+    isMissingFromCinemeta,
     scrapeSingleImdbResultByTitle,
     getMetaFromImdbIo,
     getLogoFromImdb,
@@ -522,6 +535,7 @@ export {
 };
 module.exports = {
     getMetaFromImdb,
+    isMissingFromCinemeta,
     scrapeSingleImdbResultByTitle,
     getMetaFromImdbIo,
     getLogoFromImdb,
