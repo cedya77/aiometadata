@@ -6,6 +6,7 @@ import { stampListedAt } from "../utils/listedAt";
 import { getLanguages } from "./getLanguages.js";
 import { fetchMDBListItems, parseMDBListItems, fetchMDBListBatchMediaInfo, fetchMDBListUpNext, parseMDBListUpNextItems, usesMdblistExternalItemsEndpoint, supportsMdblistScoreFilters, ownListOf } from "../utils/mdbList.js";
 import { fetchStremThruCatalog, parseStremThruItems } from "../utils/stremthru.js";
+import { upstreamArtModeOf } from "../utils/upstreamArt.js";
 import { fetchTraktWatchlistItems, fetchTraktFavoritesItems, fetchTraktRecommendationsItems, fetchTraktListItems, fetchTraktListItemsById, parseTraktItems, fetchTraktMostFavoritedItems, fetchTraktCalendarShows, fetchTraktSearchItems, getTraktAccessToken, fetchTraktUpNextEpisodes, fetchTraktUnwatchedEpisodes, fetchTraktTrendingItems, fetchTraktPopularItems, fetchTraktAnticipatedItems } from "../utils/traktUtils.js";
 import { fetchSimklTrendingItems, fetchSimklRecipeItems, fetchSimklWatchlistItems, sortSimklItemsByRelease, sortSimklItemsByActivity, fetchSimklUpNextItems, parseSimklItems, parseSimklUpNextItems, getSimklToken, fetchSimklCalendarItems, fetchSimklGenreItems, fetchSimklDvdReleases, fetchSimklListPage } from "../utils/simklUtils.js";
 import { fetchLetterboxdList, parseLetterboxdItems, getLetterboxdGenreIdByName, hasUsableId, isPartialLetterboxdList } from "../utils/letterboxdUtils.js";
@@ -2014,9 +2015,9 @@ async function getExternalAddonCatalog(type: string, catalogId: string, genre: s
 
       for (let i = 0; i < items.length; i += batchSize) {
         const chunk = items.slice(i, i + batchSize);
-        const upstreamArt = userCatalog.metadata?.useUpstreamArt === true;
-        const parse = () => parseStremThruItems(chunk, type, genre, language, config, includeVideos, { upstreamArt });
-        let metas = includeVideos ? await parse() : await readCatalogItemsPage(config, chunk, `${language}:${upstreamArt ? 'upstreamArt' : 'art'}`, parse);
+        const upstreamArtMode = upstreamArtModeOf(userCatalog.metadata);
+        const parse = () => parseStremThruItems(chunk, type, genre, language, config, includeVideos, { upstreamArtMode });
+        let metas = includeVideos ? await parse() : await readCatalogItemsPage(config, chunk, `${language}:${upstreamArtMode}`, parse);
         metas = await applyCatalogFilters(metas, { type, config, catalogConfig: userCatalog, cleanId: catalogId });
         for (const meta of metas) {
           const id = meta?.id;

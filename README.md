@@ -119,7 +119,7 @@ Present a configuration as a Jellyfin server, so Jellyfin clients browse your ca
 
 ## ⚙️ Configuration
 
-- **Catalogs**: Add, remove, and reorder catalogs (TMDB, TVDB, MAL, AniList, MDBList, streaming, etc.).
+- **Catalogs**: Add, remove, and reorder catalogs (TMDB, TVDB, MAL, AniList, MDBList, streaming, etc.). For an imported catalog, choose **Posters only** in **Custom Manifest Settings → Artwork source** to keep its posters and use the normal AIOMetadata settings for backgrounds, logos, and landscape art.
 - **Providers**: Set preferred metadata and artwork provider for each type.
 - **Search**: Enable/disable search engines per type; enable AI search with Gemini API key.
 - **Integrations**: Connect MDBList and more for personal lists.

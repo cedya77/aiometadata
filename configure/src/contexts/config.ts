@@ -136,6 +136,7 @@ export interface CatalogConfig {
     isCustomList?: boolean;
     posterShape?: 'poster' | 'landscape';
     useUpstreamArt?: boolean;
+    upstreamArtMode?: 'posters';
     // Trakt Up Next metadata
     useShowPosterForUpNext?: boolean;
     upNextSort?: 'watched' | 'aired';

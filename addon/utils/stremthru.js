@@ -11,6 +11,7 @@ const { getImdbRating } = require("../lib/getImdbRating");
 const { resolveAllIds } = require('../lib/id-resolver');
 const consola = require('consola');
 const buildInfo = require('../lib/buildInfo');
+const { applyUpstreamArt } = require('./upstreamArt');
 
 const logger = consola.withTag('StremThru');
 
@@ -212,18 +213,6 @@ async function getGenresFromStremThruCatalog(items) {
   }
 }
 
-function _withUpstreamArt(meta, item) {
-  const art = {};
-  for (const field of ['poster', 'background', 'logo', 'landscapePoster']) {
-    if (typeof item?.[field] === 'string' && item[field]) art[field] = item[field];
-  }
-  if (!art.landscapePoster) {
-    const landscape = item?.posterShape === 'landscape' ? art.poster : art.background;
-    if (landscape) art.landscapePoster = landscape;
-  }
-  return Object.keys(art).length ? { ...meta, ...art } : meta;
-}
-
 async function parseStremThruItems(items, type, genreFilter, language, config, includeVideos = false, options = {}) {
   const animeProviders = new Set(['mal', 'kitsu', 'anidb', 'anilist']);
   
@@ -251,7 +240,8 @@ async function parseStremThruItems(items, type, genreFilter, language, config, i
       
       if (!provider || !id) {
         logger.warn(`Invalid ID format: ${item.id}`);
-        return _createFallbackMeta(item, language, config);
+        const fallback = _createFallbackMeta(item, language, config);
+        return options.upstreamArtMode === 'posters' ? applyUpstreamArt(fallback, item, 'posters') : fallback;
       }
 
       let meta;
@@ -263,13 +253,13 @@ async function parseStremThruItems(items, type, genreFilter, language, config, i
       
       // If a processor returns null (e.g., anime mapping failed), use the fallback.
       const result = meta || _createFallbackMeta(item, language, config);
-      return options.upstreamArt ? _withUpstreamArt(result, item) : result;
+      return applyUpstreamArt(result, item, options.upstreamArtMode);
 
     } catch (error) {
       markUnsettled();
       logger.error(`Error processing item ${item.id}:`, error.message);
       const fallback = _createFallbackMeta(item, language, config);
-      return options.upstreamArt ? _withUpstreamArt(fallback, item) : fallback;
+      return applyUpstreamArt(fallback, item, options.upstreamArtMode);
     }
   });
 

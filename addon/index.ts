@@ -51,6 +51,7 @@ const { resolveTmdbDiscoverApiKey, resolveTvdbDiscoverApiKey, normalizeTmdbDisco
 const { normalizeRedirectUri } = require("./utils/oauthRedirect");
 const { shuffleMetas } = require("./utils/mergedCatalog");
 const { isLandscapeCatalogConfig } = require("./utils/catalogPosterShape");
+const { upstreamArtModeOf } = require("./utils/upstreamArt");
 const { getFavorites, getWatchList } = require("./lib/getPersonalLists");
 const { resolveDynamicTmdbDiscoverParams } = require('./lib/tmdbDiscoverDateTokens');
 const { applyCatalogKeyArgs, applyCatalogKeyStamps, hiddenCatalogGenre } = require('./lib/catalogKeyArgs');
@@ -5509,7 +5510,7 @@ const catalogRoute = async function (req, res) {
     const host = process.env.HOST_NAME.startsWith('http') ? process.env.HOST_NAME : `https://${process.env.HOST_NAME}`;
     const { resolveCustomArtUrl, getPosterRatingApiKey, resolvePosterPattern, resolveLandscapePattern, posterShapeOf } = require('./utils/parseProps');
     const artSettings = (entry, entryId, starred) => {
-      const upstreamArt = !config._currentSearchCatalogId && entry?.metadata?.useUpstreamArt === true;
+      const upstreamArt = !config._currentSearchCatalogId && upstreamArtModeOf(entry?.metadata) === 'all';
       const posterPatternsEnabled = config._currentSearchCatalogId
         ? (config.search?.engineRatingPosters?.[config._currentSearchCatalogId] === true)
         : (starred && entry?.enableRatingPosters !== false && !upstreamArt);
@@ -5542,7 +5543,7 @@ const catalogRoute = async function (req, res) {
         if (!art.applies) continue;
         const ids = extractIdsFromMeta(meta);
         const type = meta.type || actualType;
-        if (art.posterApplies) {
+        if (art.posterApplies && !meta._hasUpstreamPoster) {
           if (proxyApiKey) {
             const proxyId = ids.imdbId || (ids.tmdbId ? `tmdb:${ids.tmdbId}` : (ids.tvdbId ? `tvdb:${ids.tvdbId}` : null));
             if (proxyId) {
@@ -5580,8 +5581,11 @@ const catalogRoute = async function (req, res) {
       }
     }
 
-    if (merged && Array.isArray(responseData?.metas)) {
-      for (const meta of responseData.metas) delete meta?._artSource;
+    if (Array.isArray(responseData?.metas)) {
+      for (const meta of responseData.metas) {
+        if (merged) delete meta?._artSource;
+        delete meta?._hasUpstreamPoster;
+      }
     }
 
     if ((responseData as any)?.error) {

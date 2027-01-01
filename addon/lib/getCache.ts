@@ -6,6 +6,7 @@ import { applyContentRatingProjection, ratingLinkNames, stripRatingLinks } from 
 import { applySeasonNumberingProjection, predatesSeasonNumbering } from './seasonNumberingProjection';
 import type { MetaHashEntry } from './metaHashStore';
 import { originalIdOf } from './collectionBuilder/catalogCopy';
+import { upstreamArtModeOf } from '../utils/upstreamArt';
 const redis: any = require('./redisClient');
 const { loadConfigFromDatabase }: any = require('./configApi');
 const consola: any = require('consola');
@@ -1650,8 +1651,9 @@ async function cacheWrapCatalog(userUUID: string, catalogKey: string, method: ()
     };
   }
 
-  if (catalogFromConfig?.metadata?.useUpstreamArt === true) {
-    catalogConfig.upstreamArt = true;
+  const upstreamArtMode = upstreamArtModeOf(catalogFromConfig?.metadata);
+  if (upstreamArtMode !== 'default') {
+    catalogConfig.upstreamArt = upstreamArtMode === 'all' ? true : upstreamArtMode;
   }
 
   if (EPISODE_LINK_CATALOGS.has(idOnly)) {
